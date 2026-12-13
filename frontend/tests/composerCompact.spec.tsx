@@ -1,4 +1,4 @@
-import { fireEvent, render } from '@testing-library/react';
+import { render } from '@testing-library/react';
 import { RecoilRoot } from 'recoil';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -10,7 +10,6 @@ const mockUseIsMobile = vi.fn();
 const mockSpontaneousUpload = vi.fn();
 const mockSidebarAvailable = vi.fn();
 const mockParentThreadId = vi.fn();
-const mockSidebarDispatch = vi.fn();
 const mockComposer = vi.fn();
 
 vi.mock('@/hooks/use-mobile', () => ({
@@ -39,13 +38,8 @@ vi.mock('@chainlit/react-client', () => ({
     uploadFile: vi.fn()
   }),
   useChatMessages: () => ({ firstInteraction: undefined }),
-  useElementSidebar: () => ({
-    state: { slots: [], active: null, visible: false },
-    dispatch: mockSidebarDispatch
-  }),
   // `features` is read without an optional chain by UploadButton; the upload
-  // button is the first thing in the mobile row, so it defaults to enabled —
-  // the chevron cases turn it off per test.
+  // button is the first thing in the mobile row, so it defaults to enabled.
   useConfig: () => ({
     config: {
       dataPersistence: mockSidebarAvailable(),
@@ -97,7 +91,6 @@ const renderComposer = (attachments: IAttachment[] = []) =>
 const composer = () => document.querySelector('#message-composer')!;
 const submit = () => document.querySelector('#chat-submit')!;
 const input = () => document.querySelector('#chat-input')!;
-const chevron = () => document.querySelector('#composer-chevron');
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -166,74 +159,20 @@ describe('MessageComposer, one pill on every width', () => {
     expect(submit().parentElement!.contains(attachments!)).toBe(false);
   });
 
-  it('keeps the chevron in the left slot whatever else is there', () => {
-    // Always, on both layouts. The panel is the one control here that is
-    // always available -- with nothing in it the chevron opens an empty one,
-    // which is a legal state -- and a control that comes and goes teaches
-    // nobody it exists.
-    mockUseIsMobile.mockReturnValue(true);
-    mockSpontaneousUpload.mockReturnValue(true);
-    mockParentThreadId.mockReturnValue('parent-thread');
-
-    renderComposer();
-
-    expect(chevron()).not.toBeNull();
-    expect(document.querySelector('#upload-button')).not.toBeNull();
-    expect(document.querySelector('#open-parent-thread')).not.toBeNull();
-  });
-
-  it('renders the chevron with an empty left slot too', () => {
-    mockUseIsMobile.mockReturnValue(true);
-    mockSpontaneousUpload.mockReturnValue(false);
-
-    renderComposer();
-
-    expect(chevron()).not.toBeNull();
-    expect(document.querySelector('#upload-button')).toBeNull();
-  });
-
-  it('puts the chevron last in the row, after the other two', () => {
-    // The buttons whose position people have learned must not shift when a
-    // panel appears or goes away.
-    mockUseIsMobile.mockReturnValue(true);
-    mockSpontaneousUpload.mockReturnValue(true);
-    mockParentThreadId.mockReturnValue('parent-thread');
-
-    renderComposer();
-
-    const row = Array.from(chevron()!.parentElement!.children);
-    expect(row.indexOf(document.querySelector('#upload-button')!)).toBeLessThan(
-      row.indexOf(chevron()!)
-    );
-    expect(
-      row.indexOf(document.querySelector('#open-parent-thread')!)
-    ).toBeLessThan(row.indexOf(chevron()!));
-  });
-
-  it('opens the element panel when it is clicked', () => {
-    mockUseIsMobile.mockReturnValue(true);
-
-    renderComposer();
-    fireEvent.click(chevron()!);
-
-    expect(mockSidebarDispatch).toHaveBeenCalledWith({ op: 'show' });
-  });
-
-  it('is the same button as the paperclip: variant, size and hover', () => {
-    // A bare <button> of its own 32px box sat off the paperclip's centre and
-    // lit nothing on hover; the two must be one kind of control.
+  it('carries no way to the element panel', () => {
+    // The chevron that lived here is the handle at the edge of the feed now
+    // (SidebarHandle): it could not say that something had landed in a
+    // hidden panel, and the left slot is the paperclip's and the parent
+    // thread's again.
     for (const mobile of [true, false]) {
       mockUseIsMobile.mockReturnValue(mobile);
+      mockParentThreadId.mockReturnValue('parent-thread');
       const { unmount } = renderComposer();
 
-      const own = chevron()!.className.split(/\s+/);
-      const clip = document
-        .querySelector('#upload-button')!
-        .className.split(/\s+/);
-      expect(own).toEqual(
-        expect.arrayContaining(['h-9', 'w-9', 'hover:bg-muted'])
-      );
-      expect(own.sort()).toEqual(clip.sort());
+      expect(document.querySelector('#composer-chevron')).toBeNull();
+      expect(document.querySelector('#sidebar-handle')).toBeNull();
+      const slot = document.querySelector('#composer-left-slot')!;
+      expect(slot.children).toHaveLength(2);
       unmount();
     }
   });
@@ -244,7 +183,7 @@ describe('MessageComposer, one pill on every width', () => {
 
     renderComposer();
 
-    const slot = chevron()!.parentElement!;
+    const slot = document.querySelector('#composer-left-slot')!;
     for (const cls of ['flex', 'h-10', 'items-center']) {
       expect(slot.className.split(/\s+/)).toContain(cls);
     }
@@ -253,16 +192,6 @@ describe('MessageComposer, one pill on every width', () => {
       true
     );
     expect(slot.contains(input())).toBe(false);
-  });
-
-  it('names itself for a screen reader', () => {
-    mockUseIsMobile.mockReturnValue(true);
-
-    renderComposer();
-
-    expect(chevron()!.tagName).toBe('BUTTON');
-    expect(chevron()!.getAttribute('aria-hidden')).toBeNull();
-    expect(chevron()!.getAttribute('aria-label')).toBe('Open the side panel');
   });
 });
 
@@ -277,7 +206,11 @@ describe('MessageComposer on a wide screen', () => {
     expect(composer().className).not.toContain('min-h-24');
     expect(submit().parentElement!.contains(input())).toBe(true);
     expect(submit().className).toContain('h-10');
-    expect(submit().parentElement!.contains(chevron())).toBe(true);
+    expect(
+      submit().parentElement!.contains(
+        document.querySelector('#composer-left-slot')
+      )
+    ).toBe(true);
   });
 });
 

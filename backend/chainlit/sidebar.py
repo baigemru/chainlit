@@ -216,7 +216,7 @@ class Sidebar:
         # One tab at a time, so each slot's leavings are let go with that
         # slot's own answer to "were these rows"; the model's ``clear`` would
         # hand back one list with the answer already lost. It is still called,
-        # for the panel itself: an empty panel the chevron opened is on screen
+        # for the panel itself: an empty panel the handle opened is on screen
         # with no tab to close, and ``clear`` means "away" even then.
         for slot in list(session.sidebar.slots):
             _close(session, slot.id)

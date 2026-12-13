@@ -38,26 +38,26 @@ describe('Element Sidebar', () => {
     cy.get('#side-view-content').find('.inline-image').should('have.length', 1);
 
     // Hiding is not closing: the panel goes, the contents stay, and the
-    // composer's chevron brings them back.
+    // handle at the edge of the feed brings them back.
     submitMessage('hide');
     cy.get('#side-view-content').should('not.exist');
-    cy.get('#composer-chevron').click();
+    cy.get('#sidebar-handle').click();
     cy.get('#side-view-content').find('.inline-image').should('have.length', 1);
     cy.get('#side-view-title').should('contain', 'Test title');
 
-    // The back arrow hides rather than destroys, so the chevron works again.
+    // The back arrow hides rather than destroys, so the handle works again.
     // It is a different control from the "×" beside it, which closes the slot
     // — that difference is the whole of this release.
     cy.get('#side-view-title button').not('[data-close-slot]').click();
     cy.get('#side-view-content').should('not.exist');
-    cy.get('#composer-chevron').click();
+    cy.get('#sidebar-handle').click();
     cy.get('#side-view-content').find('.inline-pdf').should('have.length', 1);
 
     // A single slot can still be closed from the UI, from the header.
     cy.get('#side-view-title [data-close-slot]').click();
     cy.get('#side-view-content').should('not.exist');
-    // Closed, not hidden: the chevron opens an empty panel.
-    cy.get('#composer-chevron').click();
+    // Closed, not hidden: the handle opens an empty panel.
+    cy.get('#sidebar-handle').click();
     cy.get('#side-view-content').should('exist');
     cy.get('#side-view-content .inline-image').should('have.length', 0);
 
@@ -66,5 +66,41 @@ describe('Element Sidebar', () => {
     submitMessage('clear');
     cy.get('#side-view-content', { timeout: 10000 }).should('not.exist');
     cy.get('#side-view-title', { timeout: 10000 }).should('not.exist');
+  });
+
+  it('lights the handle when a hidden panel is refilled', () => {
+    submitMessage('hide');
+    cy.get('#side-view-content').should('not.exist');
+    // At rest: there, and quiet.
+    cy.get('#sidebar-handle').should('not.have.attr', 'data-hot');
+
+    submitMessage('refresh');
+    cy.get('#sidebar-handle').should('have.attr', 'data-hot');
+    cy.get('#sidebar-handle [data-handle-dot]').should('exist');
+
+    // Opening it is seeing it: the handle goes, and the refilled tab says
+    // it changed while the user was looking at another.
+    cy.get('#sidebar-handle').click();
+    cy.get('#sidebar-handle').should('not.exist');
+    cy.get('#side-view-tabs [data-new]').should('contain', 'Notes');
+
+    // Hidden again, nothing new: quiet.
+    cy.get('#side-view-title button').not('[data-close-slot]').first().click();
+    cy.get('#sidebar-handle').should('not.have.attr', 'data-hot');
+  });
+
+  it('sits above the composer on a phone, and lights up there too', () => {
+    // A phone keeps a raised panel off the screen, so the slots
+    // `on_chat_start` filled are behind the handle from the start -- and
+    // that first frame is a baseline, not news.
+    cy.viewport('iphone-x');
+    cy.reload();
+    cy.get('#sidebar-handle').should('be.visible');
+    cy.get('#sidebar-handle').should('not.have.attr', 'data-hot');
+
+    submitMessage('refresh');
+    cy.get('#sidebar-handle').should('have.attr', 'data-hot');
+    cy.get('#sidebar-handle').click();
+    cy.get('#side-view-content').should('be.visible');
   });
 });

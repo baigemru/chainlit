@@ -75,7 +75,9 @@
         "stop": "Stop Task",
         "attachFiles": "Attach files",
         "openParentThread": "Back to the original chat",
-        "openSidePanel": "Open the side panel"
+        "openSidePanel": "Open the side panel",
+        "sidePanelUpdated": "Something new in the side panel: {{title}}",
+        "sidePanelUpdatedUntitled": "Something new in the side panel"
       }
     },
     "favorites": {

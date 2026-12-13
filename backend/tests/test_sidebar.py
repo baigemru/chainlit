@@ -145,7 +145,7 @@ class TestInvariants:
 
     async def test_clear_puts_an_empty_panel_away_too(self, ctx, session):
         """An empty panel on screen is legal only where the user asked for it
-        (the chevron); ``clear`` means "away", tabs or no tabs."""
+        (the handle); ``clear`` means "away", tabs or no tabs."""
         await Sidebar.show()
         assert session.sidebar.visible is True
 
@@ -155,7 +155,7 @@ class TestInvariants:
         assert last_state(session).visible is False
 
     async def test_show_on_an_empty_panel_is_legal(self, ctx, session):
-        """The composer's chevron opens the panel whatever is in it.
+        """The panel's handle opens the panel whatever is in it.
 
         A button that sometimes does nothing is worse than an empty frame,
         so an empty visible panel is a state -- reachable only this way.
@@ -696,7 +696,7 @@ class TestRows:
 
     async def test_a_scalar_move_costs_no_write(self, ctx, session):
         """A click must not cost a database write; a lost ``visible`` costs
-        the user one chevron."""
+        the user one tap on the handle."""
         writer = writer_for(session)
         await Sidebar.set_slot("cards", [text("a", eid("e1"))])
         before = len(writer.held)

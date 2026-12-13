@@ -126,9 +126,9 @@ class SidebarState(msgspec.Struct):
     * activating a slot puts the panel on screen: "bring this to the front"
       and "and leave it where nobody can see it" cannot both be true;
     * ``show`` is the one way to an empty visible panel, and it is allowed:
-      the composer's chevron opens the panel whether or not anything is in
-      it, and a button that sometimes does nothing is worse than an empty
-      frame.
+      the handle at the edge of the feed opens the panel whether or not
+      anything is in it, and a button that sometimes does nothing is worse
+      than an empty frame.
 
     Every mutation goes through a method here rather than through a caller
     that knows better. The one rule that used to live in ``cl.Sidebar`` --

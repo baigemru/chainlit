@@ -46,6 +46,15 @@ async def message(msg: cl.Message):
     if msg.content == "close":
         await cl.Sidebar.close_slot("notes")
         return
+    if msg.content == "refresh":
+        # Behind the user's back: refilled without taking the screen, which
+        # is what the handle at the edge of the feed flashes for.
+        await cl.Sidebar.set_slot(
+            "notes",
+            [cl.Text(content="Refreshed quietly", name="text1", id="text1")],
+            activate=False,
+        )
+        return
     if msg.content == "hide":
         await cl.Sidebar.hide()
         return

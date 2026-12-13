@@ -47,8 +47,8 @@ describe('applySidebarOp', () => {
   });
 
   it('shows an empty panel too', () => {
-    // The composer's chevron is always there; an empty panel is what it
-    // opens when nothing has been put in one.
+    // The handle is there whenever the panel is hidden; an empty panel is
+    // what it opens when nothing has been put in one.
     const empty: IElementSidebarState = {
       slots: [],
       active: null,

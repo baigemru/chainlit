@@ -240,7 +240,7 @@ def patch_sidebar(session: "Session") -> None:
     Only structural moves reach here -- filling a slot, closing one, clearing
     the panel, and the user closing a tab. ``hide``, ``show`` and ``activate``
     do not: a click must not cost a database write, and a ``visible`` lost to
-    a crash costs the user one chevron.
+    a crash costs the user one tap on the panel's handle.
 
     The patch merges by key, so naming ``__sidebar`` alone is enough and the
     rest of the thread's metadata is left where it is.

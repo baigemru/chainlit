@@ -4,11 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useHasLeftSidebar } from '@/hooks/useHasLeftSidebar';
 
 /**
- * The one gate for mounting the sidebar, showing the header's trigger and
- * turning the composer's chevron into a control. It is a conjunction of three
+ * The one gate for mounting the sidebar and showing the header's trigger. It is a conjunction of three
  * independent facts, so each one is failed on its own here: a spec that moved
  * two of them together would let either be deleted and stay green — and
- * deleting the `"hidden"` clause in particular buys a deployment a chevron
+ * deleting the `"hidden"` clause in particular buys a deployment a trigger
  * that toggles a sidebar no page ever mounted.
  */
 

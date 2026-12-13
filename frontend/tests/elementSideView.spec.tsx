@@ -332,7 +332,7 @@ describe('ElementSideView', () => {
   });
 
   it('renders an empty frame for an empty visible panel', () => {
-    // Owner's decision: the chevron opens the panel whatever is in it, and
+    // Owner's decision: the handle opens the panel whatever is in it, and
     // an empty frame is a truthful answer where a dead button is not.
     state = { slots: [], active: null, visible: true, rev: 1 };
 

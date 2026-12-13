@@ -9,6 +9,7 @@ import {
   askUserState,
   chatProfileState,
   currentThreadIdState,
+  elementSidebarNewsState,
   elementSidebarState,
   elementState,
   firstUserInteraction,
@@ -56,6 +57,7 @@ import type {
   ServerMsgHandlers
 } from './protocol';
 import type { HelloPayload, SessionDescriptor, SessionSink } from './transport';
+import { EMPTY_SIDEBAR, noteSidebarNews } from './useElementSidebar';
 
 /**
  * Turn a wire ask spec into the flat shape the ask components read.
@@ -192,9 +194,8 @@ const useChatSession = () => {
         // server, because the server must never decide anything by device:
         // the same conversation opened on a laptop has to behave the same
         // way.
-        const wasVisible =
-          snapshot.getLoadable(elementSidebarState).valueMaybe()?.visible ===
-          true;
+        const previous = snapshot.getLoadable(elementSidebarState).valueMaybe();
+        const wasVisible = previous?.visible === true;
         const hideOnMobile =
           msg.visible === true &&
           !wasVisible &&
@@ -202,12 +203,25 @@ const useChatSession = () => {
           isMobileViewport();
 
         const rev = msg.rev ?? 0;
-        set(elementSidebarState, {
+        const next = {
           slots,
           active: msg.active ?? null,
           visible: hideOnMobile ? false : (msg.visible ?? false),
           rev
-        });
+        };
+        set(elementSidebarState, next);
+        // Judged on what is *drawn*, after the phone rule above: a frame
+        // that would have raised the panel but was kept off a phone's screen
+        // is exactly the news the handle is for.
+        set(elementSidebarNewsState, (news) =>
+          noteSidebarNews(
+            news,
+            previous ?? EMPTY_SIDEBAR,
+            next,
+            sessionIdRef.current,
+            hideOnMobile
+          )
+        );
         if (hideOnMobile) {
           transport.send({ t: 'sidebar.user', op: 'hide', rev });
         }

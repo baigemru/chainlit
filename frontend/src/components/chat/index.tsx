@@ -14,10 +14,12 @@ import {
 } from '@chainlit/react-client';
 
 import Alert from '@/components/Alert';
+import SidebarHandle from '@/components/SidebarHandle';
 import { TaskList } from '@/components/Tasklist';
 import { Translator } from 'components/i18n';
 import { useTranslation } from 'components/i18n/Translator';
 
+import { useIsMobile } from '@/hooks/use-mobile';
 import { useUpload } from '@/hooks/useUpload';
 import { useLayoutMaxWidth } from 'hooks/useLayoutMaxWidth';
 
@@ -40,6 +42,7 @@ const Chat = () => {
   const { uploadFile } = useChatInteract();
   const uploadFileRef = useRef(uploadFile);
   const navigate = useNavigate();
+  const isMobile = useIsMobile();
 
   // Update file upload MIME types to use standard format following Mozilla's guidelines: @see https://developer.mozilla.org/en-US/docs/Web/HTML/Element/input/file#unique_file_type_specifiers
   // Instead of using '*/*' which may cause MIME type warnings, we specify exact MIME type categories:
@@ -226,24 +229,32 @@ const Chat = () => {
             <MessagesContainer navigate={navigate} />
           </div>
         </ScrollContainer>
-        <div
-          // Tighter gutters below `md`, where the composer is a pill and the
-          // desktop p-4 would frame it in more padding than it is tall. The
-          // bottom one takes the larger of that gutter and the safe-area inset:
-          // installed on iOS there is no browser chrome, and the home indicator
-          // would otherwise sit on the pill. In a browser tab `env()` is 0, so
-          // `max()` keeps the plain 0.5rem and nothing moves.
-          className="flex flex-col mx-auto w-full p-4 pt-0 max-md:px-2 max-md:pb-[max(0.5rem,env(safe-area-inset-bottom))]"
-          style={{
-            maxWidth: layoutMaxWidth
-          }}
-        >
-          <ChatFooter
-            fileSpec={fileSpec}
-            onFileUpload={onFileUpload}
-            onFileUploadError={onFileUploadError}
-            autoScrollRef={autoScrollRef}
-          />
+        {/* Desktop: a third of the way down the feed, outside the scroller
+            so it stays on the edge while the messages move under it. */}
+        {isMobile ? null : <SidebarHandle className="top-[30%]" />}
+        <div className="relative w-full">
+          {/* Phone: on top of the composer, at the screen's edge -- a grown
+              textarea or an attachment strip pushes it up with them. */}
+          {isMobile ? <SidebarHandle className="bottom-full mb-3" /> : null}
+          <div
+            // Tighter gutters below `md`, where the composer is a pill and the
+            // desktop p-4 would frame it in more padding than it is tall. The
+            // bottom one takes the larger of that gutter and the safe-area inset:
+            // installed on iOS there is no browser chrome, and the home indicator
+            // would otherwise sit on the pill. In a browser tab `env()` is 0, so
+            // `max()` keeps the plain 0.5rem and nothing moves.
+            className="flex flex-col mx-auto w-full p-4 pt-0 max-md:px-2 max-md:pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+            style={{
+              maxWidth: layoutMaxWidth
+            }}
+          >
+            <ChatFooter
+              fileSpec={fileSpec}
+              onFileUpload={onFileUpload}
+              onFileUploadError={onFileUploadError}
+              autoScrollRef={autoScrollRef}
+            />
+          </div>
         </div>
       </ErrorBoundary>
     </div>

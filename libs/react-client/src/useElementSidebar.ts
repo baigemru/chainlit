@@ -1,7 +1,9 @@
 import { useEffect, useMemo } from 'react';
 import { useRecoilCallback, useRecoilState, useRecoilValue } from 'recoil';
 import {
+  ElementSidebarNews,
   ElementSidebarSeen,
+  elementSidebarNewsState,
   elementSidebarSeenState,
   elementSidebarState,
   sessionIdState
@@ -94,7 +96,7 @@ export const applySidebarOp = (
 };
 
 /** What the atom holds before a server has said anything. */
-const EMPTY: IElementSidebarState = {
+export const EMPTY_SIDEBAR: IElementSidebarState = {
   slots: [],
   active: null,
   visible: false,
@@ -131,9 +133,18 @@ const useElementSidebar = () => {
     ({ set, snapshot }) =>
       (operation: SidebarOperation, { local }: { local?: boolean } = {}) => {
         const previous =
-          snapshot.getLoadable(elementSidebarState).valueMaybe() ?? EMPTY;
+          snapshot.getLoadable(elementSidebarState).valueMaybe() ??
+          EMPTY_SIDEBAR;
         if (!local) send(transport, operation, previous.rev);
-        set(elementSidebarState, applySidebarOp(previous, operation));
+        const next = applySidebarOp(previous, operation);
+        set(elementSidebarState, next);
+        // On screen is seen: hiding the panel again must not bring back a
+        // flash for what the user has just looked at.
+        if (next.visible) {
+          set(elementSidebarNewsState, (news) =>
+            news.hot ? { ...news, hot: false } : news
+          );
+        }
       },
     [transport]
   );
@@ -220,6 +231,63 @@ export const freshSlots = (
 };
 
 /**
+ * Fold one panel frame into the "news while hidden" record.
+ *
+ * The first frame of a session is a baseline: the handshake restates the
+ * panel as the server holds it -- the replay a reload, a resumed thread or a
+ * handoff starts with -- and flashing for it would flash on every page load.
+ * What a start or resume hook puts in the panel *after* that frame is news
+ * like anything else: it is something the user has not seen.
+ *
+ * After that, a frame that leaves the panel hidden is news if any slot in it
+ * is new or holds something else than it did -- the same content signature
+ * the tab dots use, so a reconnect replaying unchanged elements stays quiet
+ * (and, like the dots, a resend of the same cards under fresh urls does
+ * not). A slot that merely went away is not news: there is nothing to go and
+ * look at. `raisedOffScreen` is a frame that asked for the panel and was kept
+ * off a phone's screen: news even when nothing in it changed, because a
+ * button that says "open the shortlist" must leave a trace. A frame that puts
+ * the panel on screen clears it; the user is looking.
+ *
+ * Who caused the change does not matter -- a refresh the user's own click
+ * set off still lands somewhere they cannot see.
+ */
+export const noteSidebarNews = (
+  news: ElementSidebarNews,
+  previous: IElementSidebarState,
+  next: IElementSidebarState,
+  session: string | undefined,
+  raisedOffScreen = false
+): ElementSidebarNews => {
+  if (news.session !== session) {
+    return { session, hot: false, pulse: news.pulse, title: '' };
+  }
+  if (next.visible) {
+    return news.hot ? { ...news, hot: false } : news;
+  }
+  const before = new Map(
+    previous.slots.map((slot) => [slot.id, signature(slot)])
+  );
+  const changed = next.slots.filter(
+    (slot) => before.get(slot.id) !== signature(slot)
+  );
+  const raised = raisedOffScreen
+    ? next.slots.find((slot) => slot.id === activeSlot(next))
+    : undefined;
+  const named = raised ?? changed[changed.length - 1];
+  if (!named) return news;
+  return { session, hot: true, pulse: news.pulse + 1, title: named.title };
+};
+
+/**
+ * The handle's state. Nothing to decide here: every way the panel comes on
+ * screen -- a frame (`noteSidebarNews`), the user (`dispatch`), a new chat
+ * (`clear`) -- has already put the flag down.
+ */
+const useSidebarNews = (): ElementSidebarNews =>
+  useRecoilValue(elementSidebarNewsState);
+
+/**
  * The tabs to mark as "changed while you were elsewhere".
  *
  * Client-side by design: the server already says everything this needs —
@@ -270,4 +338,4 @@ const send = (
   }
 };
 
-export { useElementSidebar, useFreshSlots };
+export { useElementSidebar, useFreshSlots, useSidebarNews };

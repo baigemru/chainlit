@@ -1,9 +1,9 @@
 import { useAuth, useConfig } from '@chainlit/react-client';
 
 /**
- * Whether the thread-history sidebar exists on this screen at all. Three
- * places need the answer — the page that mounts it, the header that offers its
- * trigger, and the composer's chevron — and the two copies this replaced had
+ * Whether the thread-history sidebar exists on this screen at all. Two
+ * places need the answer — the page that mounts it and the header that offers
+ * its trigger — and the two copies this replaced had
  * already started to drift apart in the order they read their two hooks.
  *
  * History needs both a login and somewhere to persist to; `"hidden"` is the

@@ -24,7 +24,6 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { IAttachment, attachmentsState, composerDraftState } from 'state/chat';
 
 import { Attachments } from './Attachments';
-import ComposerChevron from './ComposerChevron';
 import Input, { InputMethods } from './Input';
 import OpenParentThreadButton from './OpenParentThreadButton';
 import SubmitButton from './SubmitButton';
@@ -246,10 +245,6 @@ export default function MessageComposer({
         >
           {uploadButton}
           <OpenParentThreadButton />
-          {/* Last in the left slot, after whichever of the two above render:
-              the panel is the one control here that is always available, and
-              it must not shift the buttons whose position people learn. */}
-          <ComposerChevron />
         </div>
         {textarea}
         {submitButton}

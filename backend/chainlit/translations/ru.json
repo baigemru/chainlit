@@ -75,7 +75,9 @@
         "stop": "Остановить задачу",
         "attachFiles": "Прикрепить файлы",
         "openParentThread": "Вернуться в исходный чат",
-        "openSidePanel": "Открыть боковую панель"
+        "openSidePanel": "Открыть боковую панель",
+        "sidePanelUpdated": "В панели обновление: {{title}}",
+        "sidePanelUpdatedUntitled": "В панели обновление"
       }
     },
     "favorites": {

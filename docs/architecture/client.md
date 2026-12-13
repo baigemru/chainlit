@@ -314,6 +314,27 @@ prop change, which Radix never reports through `onOpenChange`, so no `hide` is s
 the sheet returns on the same tab when the ask ends — at the price of element-local state
 inside it, since a closed dialog unmounts its content. The desktop panel is untouched.
 
+**The handle** (`components/SidebarHandle.tsx`) is the way back to a hidden panel: a tab
+on the right edge of the feed, half-transparent at rest, shown whenever the panel is
+hidden — empty or not. It replaced the composer's chevron, which was always there and
+never said that something had landed behind it. **Only the live chat mounts it**
+(`chat/index.tsx`): a shared or read-only transcript has no session of its own, and a
+`show` from there would open the live session's panel over someone else's conversation.
+On a desktop it sits a third of the way down the feed; on a phone it rides on top of the
+composer, so a grown textarea pushes it up. The signal is `elementSidebarNewsState`,
+decided frame by frame in the `sidebar.state` handler by `noteSidebarNews`: the **first
+frame of a session is a baseline** (the handshake's restatement of the panel — a reload,
+a resumed thread, a handoff); what a start or resume hook puts there afterwards is news
+like anything else. A later frame that leaves the panel hidden is news if any slot is new
+or holds different contents (the tab dots' content signature, so a reconnect's replay
+stays quiet; a slot that only went away is not news), and a raise the phone rule kept off
+the screen is news even with nothing changed. The panel coming on screen clears it —
+through a frame or `dispatch` — and so does `clear()`. The handle flashes three times
+(`animate-handle-flash`, restarted per change by `key={pulse}`, none under
+`prefers-reduced-motion`), then stays lit with a dot until the panel is opened, hands
+focus to the panel it opened, and says the changed tab's title through an `aria-live`
+region that stays mounted while the panel is open.
+
 `sink.onClose` has one branch: **close 4401 clears `userState`**, which is the answer
 `useApi` already gives an HTTP 401 (`api.ts:63-67`). The socket learns the same thing
 over its own wire, and `useAuth`'s `isAuthenticated: !!user` turns it into the
@@ -440,7 +461,7 @@ used to live inside `if (currentChatProfile?.icon)`, so a profile that wrote a
 description and named no icon had it dropped on the floor — already wrong, and about to
 become an `icon` an app was forced to set and forbidden to show. The composer
 (`chat/MessageComposer`) has **one arrangement**, the pill — textarea, attach, parent
-thread, panel chevron and send on one line — on every width, under the welcome screen and
+thread and send on one line — on every width, under the welcome screen and
 in the chat's footer alike. The card with a toolbar row under the textarea, once the
 desktop default, is gone with its `layout` prop: both callers had come to ask for the pill
 (the row took ~136px from the conversation for three buttons the pill carries beside the

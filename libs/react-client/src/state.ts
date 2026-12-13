@@ -249,6 +249,34 @@ export const elementSidebarSeenState = atom<ElementSidebarSeen>({
 });
 
 /**
+ * "Something landed in the panel while it was put away" -- what the handle
+ * at the edge of the feed flashes for.
+ *
+ * Not derivable from `ElementSidebarSeen`: that record is written by the
+ * panel, which is unmounted while hidden, and it answers a different
+ * question (which *tab* changed behind another one). This one is decided
+ * frame by frame in the `sidebar.state` handler, against the panel the frame
+ * replaces, because only there is "the first frame of this session" -- the
+ * replay a reload or a resumed thread starts with, which is no news to
+ * anyone -- distinguishable from a change.
+ *
+ * `pulse` counts the changes, so the handle can restart its flashes on
+ * each; `hot` stays up until the panel is on screen; `title` is the tab that
+ * changed last, for the announcement.
+ */
+export interface ElementSidebarNews {
+  session: string | undefined;
+  hot: boolean;
+  pulse: number;
+  title: string;
+}
+
+export const elementSidebarNewsState = atom<ElementSidebarNews>({
+  key: 'ElementSidebarNews',
+  default: { session: undefined, hot: false, pulse: 0, title: '' }
+});
+
+/**
  * The thread the session is actually in, as opposed to the one it was
  * opened to resume.
  *

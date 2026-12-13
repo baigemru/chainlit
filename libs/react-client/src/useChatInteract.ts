@@ -6,6 +6,7 @@ import {
   actionState,
   askUserState,
   currentThreadIdState,
+  elementSidebarNewsState,
   elementSidebarState,
   elementState,
   firstUserInteraction,
@@ -45,6 +46,7 @@ const useChatInteract = () => {
   const setActions = useSetRecoilState(actionState);
   const setIdToResume = useSetRecoilState(threadIdToResumeState);
   const setElementSidebar = useSetRecoilState(elementSidebarState);
+  const setElementSidebarNews = useSetRecoilState(elementSidebarNewsState);
   const setComposer = useSetRecoilState(composerState);
   const setCurrentThreadId = useSetRecoilState(currentThreadIdState);
   const setAskUser = useSetRecoilState(askUserState);
@@ -91,6 +93,10 @@ const useChatInteract = () => {
       // Back to the default, not to `undefined`: the panel is a state,
       // and every reader below it is reading one.
       setElementSidebar({ slots: [], active: null, visible: false, rev: 0 });
+      // And no flash left over from it: until the successor's first frame
+      // the handle would otherwise glow over an empty chat, and for good if
+      // that frame never comes. `pulse` is kept so the next flash restarts.
+      setElementSidebarNews((news) => ({ ...news, hot: false, title: '' }));
       // The successor's replay states its own composer; until it lands, the
       // words of the conversation just left must not sit over the new one.
       setComposer({});
@@ -108,6 +114,7 @@ const useChatInteract = () => {
       setTasklists,
       setActions,
       setElementSidebar,
+      setElementSidebarNews,
       setComposer,
       setCurrentThreadId
     ]

@@ -116,6 +116,19 @@ export default {
         'expand-width': {
           '0%': { width: '0' },
           '100%': { width: '30%' }
+        },
+        // The side panel's handle: one flash of the accent, glow and tint,
+        // run three times by `animate-handle-flash`. Ends where it started,
+        // so what stays after the third is the handle's own "hot" look.
+        'handle-flash': {
+          '0%, 100%': {
+            boxShadow: '0 0 0 0 transparent',
+            backgroundColor: 'hsl(var(--card))'
+          },
+          '45%': {
+            boxShadow: '0 0 14px 2px hsl(var(--primary) / 0.45)',
+            backgroundColor: 'hsl(var(--primary) / 0.17)'
+          }
         }
       },
       animation: {
@@ -124,7 +137,8 @@ export default {
         'bounce-subtle': 'bounce-subtle 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
         'command-shift': 'command-shift 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
         'slide-up': 'slide-up 0.2s cubic-bezier(0.34, 1.56, 0.64, 1)',
-        'expand-width': 'expand-width 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)'
+        'expand-width': 'expand-width 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
+        'handle-flash': 'handle-flash 1.2s ease-in-out 3'
       },
       transitionProperty: {
         'width-padding': 'width, padding'

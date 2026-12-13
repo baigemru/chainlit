@@ -752,7 +752,7 @@ does guard is the other order: a `DeleteElement` issued while that upload is in 
 (`_Uploading`), so no row lands after the delete meant to undo it and the blob it uploaded is
 discarded. Scalar moves (`hide`/`show`/`activate`, and the `sidebar.user` ops that mirror them)
 write nothing: a click must not cost a database write, and a `visible` lost to a crash costs one
-chevron. The key stays out of the application's reach through one set,
+tap on the panel's handle. The key stays out of the application's reach through one set,
 `persist.ENGINE_METADATA_KEYS`: `thread_state` writes those keys from the engine's own state and
 never from `session.state`, `split_engine_metadata` takes them out of a stored thread before
 `_resume` hands the rest to `session.state`, the hooks and the snapshot, and the share route

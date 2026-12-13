@@ -1,6 +1,6 @@
 import { act, render } from '@testing-library/react';
 import { useEffect } from 'react';
-import { RecoilRoot } from 'recoil';
+import { RecoilRoot, useRecoilValue } from 'recoil';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The package's *sources*, not its bundle. Reached through the workspace's
@@ -13,8 +13,13 @@ import type {
   ClientMsg,
   ServerMsg
 } from '../../libs/react-client/src/protocol';
+import {
+  type ElementSidebarNews,
+  elementSidebarNewsState
+} from '../../libs/react-client/src/state';
 import type { SessionSink } from '../../libs/react-client/src/transport';
 import type { IElementSidebarState } from '../../libs/react-client/src/types';
+import { useChatInteract } from '../../libs/react-client/src/useChatInteract';
 import { useChatSession } from '../../libs/react-client/src/useChatSession';
 import { useElementSidebar } from '../../libs/react-client/src/useElementSidebar';
 
@@ -59,12 +64,16 @@ const transport = {
 
 let panel: IElementSidebarState;
 let dispatch: ReturnType<typeof useElementSidebar>['dispatch'];
+let news: ElementSidebarNews;
+let clear: ReturnType<typeof useChatInteract>['clear'];
 
 const Probe = () => {
   const { attach } = useChatSession();
   const sidebar = useElementSidebar();
   panel = sidebar.state;
   dispatch = sidebar.dispatch;
+  news = useRecoilValue(elementSidebarNewsState);
+  clear = useChatInteract().clear;
   useEffect(() => {
     attach({});
   }, [attach]);
@@ -344,5 +353,163 @@ describe('useElementSidebar dispatch', () => {
 
     expect(panel.slots.map((s) => s.id)).toEqual(['preview']);
     expect(sent).toEqual([]);
+  });
+});
+
+describe('news for the handle', () => {
+  const frame = (
+    slots: { id: string; title?: string; elementIds: string[] }[],
+    visible = false
+  ): ServerMsg =>
+    ({
+      t: 'sidebar.state',
+      slots,
+      active: slots[0]?.id ?? null,
+      visible,
+      rev: 1
+    }) as ServerMsg;
+
+  const hiddenPanel = () =>
+    deliver(
+      ready(),
+      upsert('el-1', 'cards'),
+      frame([{ id: 'cards', title: 'Shortlist', elementIds: ['el-1'] }])
+    );
+
+  it('takes the first frame of a session as the baseline, not as news', () => {
+    // A reload restates the panel the user has already been shown; flashing
+    // for it would flash on every page load.
+    mount();
+
+    hiddenPanel();
+
+    expect(news.hot).toBe(false);
+    expect(news.pulse).toBe(0);
+  });
+
+  it('lights up when a slot is refilled behind a hidden panel', () => {
+    mount();
+    hiddenPanel();
+
+    deliver(
+      upsert('el-2', 'more cards'),
+      frame([{ id: 'cards', title: 'Shortlist', elementIds: ['el-2'] }])
+    );
+
+    expect(news).toMatchObject({ hot: true, pulse: 1, title: 'Shortlist' });
+  });
+
+  it('lights up for a new slot, and counts every change', () => {
+    mount();
+    hiddenPanel();
+
+    deliver(
+      upsert('el-2', 'report'),
+      frame([
+        { id: 'cards', title: 'Shortlist', elementIds: ['el-1'] },
+        { id: 'report', title: 'Report', elementIds: ['el-2'] }
+      ])
+    );
+    deliver(
+      upsert('el-3', 'report v2'),
+      frame([
+        { id: 'cards', title: 'Shortlist', elementIds: ['el-1'] },
+        { id: 'report', title: 'Report', elementIds: ['el-3'] }
+      ])
+    );
+
+    expect(news).toMatchObject({ hot: true, pulse: 2, title: 'Report' });
+  });
+
+  it('stays dark for a replay of the same contents and for a slot going away', () => {
+    // A reconnect replays the panel as new element objects with the same
+    // contents; a closed slot leaves nothing new to go and look at.
+    mount();
+    hiddenPanel();
+
+    deliver(
+      upsert('el-1', 'cards'),
+      frame([{ id: 'cards', title: 'Shortlist', elementIds: ['el-1'] }])
+    );
+    deliver(frame([]));
+
+    expect(news.hot).toBe(false);
+    expect(news.pulse).toBe(0);
+  });
+
+  it('lights up when a phone keeps a raised panel off the screen', () => {
+    widen(390);
+    mount();
+    hiddenPanel();
+
+    deliver(
+      upsert('el-2', 'more cards'),
+      frame([{ id: 'cards', title: 'Shortlist', elementIds: ['el-2'] }], true)
+    );
+
+    expect(panel.visible).toBe(false);
+    expect(news.hot).toBe(true);
+  });
+
+  it('lights up when a phone keeps a raise off the screen, even with nothing new in it', () => {
+    // A button that says "open the shortlist" on a phone: the contents are
+    // the same, the raise is declined, and without this the press would
+    // leave no trace at all.
+    widen(390);
+    mount();
+    hiddenPanel();
+
+    deliver(
+      frame([{ id: 'cards', title: 'Shortlist', elementIds: ['el-1'] }], true)
+    );
+
+    expect(panel.visible).toBe(false);
+    expect(news).toMatchObject({ hot: true, pulse: 1, title: 'Shortlist' });
+  });
+
+  it('goes dark with the session a new chat leaves behind', () => {
+    mount();
+    hiddenPanel();
+    deliver(
+      upsert('el-2', 'more cards'),
+      frame([{ id: 'cards', title: 'Shortlist', elementIds: ['el-2'] }])
+    );
+    expect(news.hot).toBe(true);
+
+    act(() => clear());
+
+    expect(news).toMatchObject({ hot: false, title: '', pulse: 1 });
+  });
+
+  it('goes dark once the panel is on screen, and stays dark when hidden again', () => {
+    mount();
+    hiddenPanel();
+    deliver(
+      upsert('el-2', 'more cards'),
+      frame([{ id: 'cards', title: 'Shortlist', elementIds: ['el-2'] }])
+    );
+
+    act(() => dispatch({ op: 'show' }));
+    expect(news.hot).toBe(false);
+
+    act(() => dispatch({ op: 'hide' }));
+    expect(news.hot).toBe(false);
+  });
+
+  it('starts over for a new session', () => {
+    mount();
+    hiddenPanel();
+    deliver(
+      upsert('el-2', 'more cards'),
+      frame([{ id: 'cards', title: 'Shortlist', elementIds: ['el-2'] }])
+    );
+
+    deliver(
+      { t: 'session.ready', sessionId: 's2', threadId: 't2' },
+      upsert('el-9', 'other'),
+      frame([{ id: 'other', title: 'Other', elementIds: ['el-9'] }])
+    );
+
+    expect(news.hot).toBe(false);
   });
 });

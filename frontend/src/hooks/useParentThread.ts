@@ -23,8 +23,7 @@ import {
  * `ui.show_parent_thread_button` is read here and nowhere else. Both display
  * sites ask this hook — the return button itself and the composer's "is the
  * left slot empty" — and a second copy of the condition could disagree with
- * this one into a pill holding neither a button nor the chevron that stands in
- * for it. The mechanism is untouched by the flag: a server-sent `thread.open`
+ * this one into a pill with a gap where the button should be. The mechanism is untouched by the flag: a server-sent `thread.open`
  * still returns a user to the parent in a deployment that hides the button.
  */
 export const useParentThreadId = (): string | undefined => {

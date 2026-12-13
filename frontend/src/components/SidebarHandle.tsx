@@ -41,12 +41,16 @@ export default function SidebarHandle({ className }: { className?: string }) {
     // The button unmounts under the keyboard's focus. Hand it to the panel
     // that took its place -- the tab on screen, or the arrow that hides it
     // again -- once that has rendered. A phone's sheet takes focus itself.
+    // `preventScroll`: the panel is still translated off the right edge when
+    // this runs, and a plain `focus()` scrolls the panel group to it -- the
+    // whole layout jumped a panel's width to the left and slid back with the
+    // transition.
     requestAnimationFrame(() => {
       document
         .querySelector<HTMLElement>(
           '#side-view-tabs [role="tab"][data-state="active"], #side-view-title button'
         )
-        ?.focus();
+        ?.focus({ preventScroll: true });
     });
   };
 

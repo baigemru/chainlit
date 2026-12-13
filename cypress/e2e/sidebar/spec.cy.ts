@@ -103,4 +103,27 @@ describe('Element Sidebar', () => {
     cy.get('#sidebar-handle').click();
     cy.get('#side-view-content').should('be.visible');
   });
+
+  it('opens in place, without throwing the layout to the left', () => {
+    // The panel slides in from off the right edge; focusing it on the way
+    // in once scrolled the panel group to it, and the whole layout jumped
+    // a panel's width to the left before sliding back. Sampled frame by
+    // frame, because the end state is the same either way.
+    submitMessage('hide');
+    cy.get('#side-view-content').should('not.exist');
+    cy.window().then((win) => {
+      const offsets: number[] = [];
+      const sample = () => {
+        const group =
+          win.document.querySelector<HTMLElement>('[data-panel-group]')!;
+        offsets.push(group.scrollLeft);
+        if (offsets.length < 40) win.requestAnimationFrame(sample);
+      };
+      win.document.querySelector<HTMLElement>('#sidebar-handle')!.click();
+      sample();
+      cy.wrap(offsets).should('have.length', 40);
+      cy.then(() => expect(Math.max(...offsets)).to.be.lessThan(1));
+    });
+    cy.get('#side-view-content').should('be.visible');
+  });
 });

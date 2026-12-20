@@ -1,0 +1,2 @@
+# What `langgraph dev` writes beside its langgraph.json while the live tests run.
+.langgraph_api/

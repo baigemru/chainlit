@@ -26,6 +26,7 @@ called as `cl.*` by an application author. Everything else is internal.
 | `ws/registry.py`                                                                                  | `SessionRegistry` — one session per thread, keyed by thread and indexed by handle. Imports nothing from `chainlit` or the transport.                                                                                                                                 | internal               |
 | `ws/handshake.py`                                                                                 | `arrive` / `ready_frame` / `restore` — what a `hello` is allowed to mean.                                                                                                                                                                                            | internal               |
 | `ws/sidebar.py`                                                                                   | `SidebarState` — the element panel as session state, its invariants, what one `sidebar.user` frame does to it, and its projection to and from thread metadata (`__sidebar`).                                                                                         | internal               |
+| `ws/artifacts.py`                                                                                 | `ArtifactsState` — the topics-and-artifacts tree and the active address as session state, its limits, what one `artifacts.user` frame does to it, and its projection to and from thread metadata (`__artifacts`).                                                    | internal               |
 | `protocol/{server,client,payloads,codec}.py`                                                      | msgspec tagged unions on `t`, plus `CloseCode`/`ErrorCode`. Imports no other `chainlit` module.                                                                                                                                                                      | internal (stable wire) |
 | `protocol/README.md`                                                                              | Old-event → tag map, renames, shape changes, close codes.                                                                                                                                                                                                            | docs                   |
 | `controllers/auth.py`                                                                             | `/auth/*`, `/login`, `/logout`, `/user`.                                                                                                                                                                                                                             | internal               |
@@ -53,6 +54,7 @@ called as `cl.*` by an application author. Everything else is internal.
 | `user_session.py`                                                                                 | `cl.user_session` — a thin view over `Session.state`.                                                                                                                                                                                                                | public                 |
 | `chat_context.py`                                                                                 | `cl.chat_context` — the conversation's messages, kept on the session's state.                                                                                                                                                                                        | public                 |
 | `sidebar.py`, `types.py`, `user.py`                                                               | `Sidebar` (the element panel's application half; the model itself is `ws/sidebar.py`), `ThreadDict`/`ChatProfile`/`Starter` plus the profile rules (`matches_device`, `is_offered`, `pick_default_profile`, `check_one_default_per_device`), `User`/`PersistedUser`. | public                 |
+| `artifacts.py`                                                                                    | `Artifacts` (the tree's application half: `upsert_topic`, `upsert`, `select`, `replace`, limits, the feed card, `pin_registry_tab`; the model itself is `ws/artifacts.py`).                                                                                          | public                 |
 | `host.py`                                                                                         | The way in from code the engine never launched — a route of the application's, a webhook, a job: `deliver_to_thread`, `refresh_account_badge`, `persistence`, `uow`.                                                                                                 | public                 |
 | `background.py`                                                                                   | `cl.run_in_background` — work that runs in the session without holding the composer shut.                                                                                                                                                                            | public                 |
 | `cli/__init__.py`                                                                                 | The `chainlit` command: `run`, `hello`, `init`, `create-secret`, `lint-translations`.                                                                                                                                                                                | public (CLI)           |
@@ -528,10 +530,10 @@ produces an error frame — the thread does not exist, or is someone else's, and
 `_disown_thread` gives the session a fresh id and a fresh writer; the client learns from
 `session.ready.thread_id` naming a different thread than it asked for. Otherwise
 `hide_resume_deleted`, the panel's rows split out of `detail.elements` (see below), state and
-profile from metadata, transcript loaded, `session.sidebar` rebuilt from `metadata["__sidebar"]`
+profile from metadata, `session.artifacts` from `metadata["__artifacts"]`, transcript loaded, `session.sidebar` rebuilt from `metadata["__sidebar"]`
 plus those rows, `first_interaction = "resume"`, `resumed_thread_id = T`, `chat_started = True`,
 `writer.open_gate()` → `session.ready` → `restore` sends `thread.resume` as a snapshot, then
-every step's buttons as `action.add`, then the panel's elements and `sidebar.state`, then `composer.state` → `on_ready` launches `on_chat_resume` followed by
+every step's buttons as `action.add`, then the panel's elements and `sidebar.state`, then `composer.state`, then `artifacts.state` → `on_ready` launches `on_chat_resume` followed by
 `on_thread_ready` in its own slot (the second runs even if the first raised).
 
 **The composer across a reload and a resume.** `cl.Composer.set(placeholder=, hint=)` replaces the
@@ -553,8 +555,59 @@ and again as the upserts `restore()` sends ahead of `sidebar.state`. What the pa
 in thread metadata under `__sidebar` — the `sidebar.state` frame minus `rev` (a session's
 counter) and minus the `preview` slot (a borrowed element of the feed) — and
 `ws/sidebar.state_from_meta` reads it back: a slot keeps only the ids it has rows for, an empty
-slot is dropped, a row nothing names is ignored, `rev` starts at 0. Only the cold path rebuilds;
+slot is dropped (except the pinned registry, below), a row nothing names is ignored, `rev` starts at 0. Only the cold path rebuilds;
 a `KEPT` session keeps its live model, so an F5 is unchanged.
+
+**Artifacts: topics, the address, the card and the registry tab.** `cl.Artifacts` is the
+engine's projection of what one thread has found — topics, artifacts under them (a tree by
+`parent`), the active address `{topic, aid?}` and the limits — for the three places the client
+draws it: the chip over the composer, the registry «Всё в этом чате», the tree in the history.
+The data behind an artifact (cards, files) stays the application's; at a disagreement the
+application calls `replace(state)`. The model is `ws/artifacts.ArtifactsState`, by the pair
+`sidebar.py` / `ws/sidebar.py` and for its reason (`ws/session.py` cannot import a module that
+reaches for `chainlit.context`). Every application mutation is one model change, one
+`persist.patch_artifacts` and one `artifacts.state` frame, full and idempotent.
+
+- **Keys.** The tree lives in thread metadata under `__artifacts` (`ARTIFACTS_META_KEY`): the
+  frame minus `rev`, an engine key like `__sidebar` and `__composer` — in
+  `persist.ENGINE_METADATA_KEYS`, repeated in `controllers/project.PRIVATE_METADATA_KEYS`, never
+  in `user_session`, never in the hooks' metadata. `list_threads` projects it down to the tree
+  without cards (`artifacts_tree_meta`, keeping `card.kindLabel`). An artifact's **feed card** is
+  a step the engine creates on the first `upsert(card=…)` and remembers on the node
+  (`card_step`); the step row carries `__artifact` (`ARTIFACT_STEP_KEY`) in `steps.metadata`,
+  taken back out on read like `__actions`, and the wire carries it as `Step.artifact`. Which step
+  is a card is decided by the tree (`card_step`), not by the key — that dict is the browser's to
+  fill. The step never enters `chat_context`.
+- **`rev`.** Both sides move the address, so the frame carries `rev` and `artifacts.user` quotes
+  it back; the answer rule is `sidebar.user`'s for a scalar move — silence while `rev` is current,
+  the whole frame for a stale `rev` or an address that names nothing. One deliberate difference
+  from the panel: **an `artifacts.user` applied in silence does not move `rev`**. The client does
+  not bump its copy for a local op, so a bump on the server would make the next tap stale and
+  cost a redraw; `rev` moves only on the application's mutations. A stale op gets the full frame
+  at the current `rev`. `rev` starts at 0 on a cold resume. No `sidebar.state` is ever sent in
+  reply to `artifacts.user`: the panel half of `select`/`open` (activate the artifact's slot, and
+  raise it for `open`) is the client's own. `@cl.on_artifact_select` runs in the background only
+  when that half cannot succeed — the node has no slot, or its slot is not open.
+- **Restore.** `_resume` rebuilds `session.artifacts` from `__artifacts` **before** the transcript
+  (the transcript asks the tree which steps are cards) and long before `on_chat_resume`, so an
+  application does not restore the tree. `restore()` replays `artifacts.state` after
+  `composer.state` and before `task.indicator`, the empty state too — the composer's reason: a
+  client that kept its atoms through a blip needs "this is all of it". A `KEPT` session keeps
+  its live model.
+- **The registry tab.** `cl.Artifacts.pin_registry_tab()` pins «Всё в этом чате» to the element
+  panel as the reserved slot `__artifacts` (`ws/sidebar.REGISTRY_SLOT`; a slot id, not to be
+  confused with the metadata key of the same spelling). It holds no element — the client draws
+  `ArtifactRegistry` from `artifacts.state` — and so breaks two panel invariants on purpose: it may
+  be empty, and a panel left holding only it is not "emptied" (it stays visible on it). It is
+  never closable and always the **last** tab: `set_slot` inserts a new slot before it (a preview
+  too), and `state_from_meta` puts it last whatever order was stored. Only `unpin_registry_tab`
+  removes it: the user's cross is refused (it has none), `cl.Sidebar.set_slot`/`close_slot`
+  refuse the id before sending anything, and `clear` keeps it while putting the panel away.
+  Pinning neither activates the tab nor raises the panel, and pinning twice is once. It is a
+  `persisted` slot with no rows, so `sidebar_meta` writes it into `__sidebar` and
+  `state_from_meta` keeps it although no row names it — it survives a reload and a cold resume
+  without `on_chat_resume`. Its title travels as `""`: the client names it from its catalog
+  (`artifacts.registry.tab`).
 
 **A message's buttons across a reload and a resume.** The client keeps actions in memory only,
 so a row of buttons under a message survives neither an F5 nor a resume unless the server gives

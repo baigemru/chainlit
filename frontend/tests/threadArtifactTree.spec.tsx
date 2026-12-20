@@ -1,4 +1,4 @@
-import { fireEvent, render as renderBase } from '@testing-library/react';
+import { act, fireEvent, render as renderBase } from '@testing-library/react';
 import i18n from 'i18next';
 import { ReactElement } from 'react';
 import { initReactI18next } from 'react-i18next';
@@ -15,7 +15,7 @@ import {
 } from '@chainlit/react-client';
 
 import ThreadArtifactTree from '@/components/artifacts/ThreadArtifactTree';
-import { SidebarProvider } from '@/components/ui/sidebar';
+import { SidebarProvider, useSidebar } from '@/components/ui/sidebar';
 
 import { purchase } from './artifactsFixture';
 
@@ -23,6 +23,7 @@ const mockLive = vi.fn();
 const mockSelect = vi.fn();
 const mockOpen = vi.fn();
 const mockMobile = vi.fn();
+const mockFocus = vi.fn();
 
 // `parseArtifactsMeta` and `buildArtifactTree` are the real ones: the other
 // threads' trees go through exactly the converter the frame goes through.
@@ -34,6 +35,7 @@ vi.mock('@chainlit/react-client', async (importOriginal) => ({
     key: 'testThreadHistory',
     default: undefined
   }),
+  useArtifactFocusRequest: () => mockFocus,
   useArtifacts: () => {
     const state = mockLive();
     return {
@@ -219,7 +221,7 @@ describe('the tree under a thread in the history', () => {
     ).toBe('A1Поиск по описанию');
   });
 
-  it('in another thread a tap is the way into it', () => {
+  it('in another thread a tap is the way into it, on the node tapped', () => {
     render(
       <ThreadArtifactTree
         thread={{ id: 't-2', metadata: record(lamp()) }}
@@ -231,7 +233,65 @@ describe('the tree under a thread in the history', () => {
     fireEvent.click(document.querySelector('[data-tree-topic="T2"]')!);
 
     expect(mockSelect).not.toHaveBeenCalled();
+    // A topic: the request names it alone.
+    expect(mockFocus).toHaveBeenCalledWith('t-2', 'T2', undefined);
     expect(document.querySelector('#elsewhere')).not.toBeNull();
+  });
+
+  it('asks for an artifact together with its topic', () => {
+    render(
+      <ThreadArtifactTree
+        thread={{ id: 't-2', metadata: record(lamp()) }}
+        current={false}
+      />
+    );
+    fireEvent.click(document.querySelector('[data-tree-toggle]')!);
+
+    fireEvent.click(document.querySelector('[data-tree-artifact="A1"]')!);
+
+    expect(mockOpen).not.toHaveBeenCalled();
+    expect(mockFocus).toHaveBeenCalledWith('t-2', 'T1', 'A1');
+    expect(document.querySelector('#elsewhere')).not.toBeNull();
+  });
+
+  it('closes the history sheet on a phone, as in the current thread', () => {
+    mockMobile.mockReturnValue(true);
+    let sheet: ReturnType<typeof useSidebar> | undefined;
+    const Sheet = () => {
+      sheet = useSidebar();
+      return null;
+    };
+    // The sheet's state lives in the provider, outside the routes: the tap
+    // navigates away from the row that made it.
+    renderBase(
+      <RecoilRoot>
+        <MemoryRouter initialEntries={['/thread/t-1']}>
+          <SidebarProvider>
+            <Sheet />
+            <Routes>
+              <Route
+                path="/thread/t-1"
+                element={
+                  <ThreadArtifactTree
+                    thread={{ id: 't-2', metadata: record(lamp()) }}
+                    current={false}
+                  />
+                }
+              />
+              <Route path="/thread/:id" element={<p id="elsewhere">away</p>} />
+            </Routes>
+          </SidebarProvider>
+        </MemoryRouter>
+      </RecoilRoot>
+    );
+    act(() => sheet!.setOpenMobile(true));
+    fireEvent.click(document.querySelector('[data-tree-toggle]')!);
+
+    fireEvent.click(document.querySelector('[data-tree-topic="T2"]')!);
+
+    expect(mockFocus).toHaveBeenCalledWith('t-2', 'T2', undefined);
+    expect(document.querySelector('#elsewhere')).not.toBeNull();
+    expect(sheet!.openMobile).toBe(false);
   });
 
   it('falls back to the record while the session has said nothing yet', () => {

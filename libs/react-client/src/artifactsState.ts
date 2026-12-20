@@ -130,6 +130,32 @@ export const artifactsPulseState = atom<IArtifactsPulse>({
 });
 
 /**
+ * "Open thread X on this topic or artifact": a tap in another thread's tree.
+ *
+ * The tap happens in one session and is answered in the next: the history
+ * row navigates, the address sync clears this session and opens one for X,
+ * and only that session's first `artifacts.state` says whether the node is
+ * there at all. So the request waits in an atom of its own, which `clear()`
+ * deliberately does not reset -- it is the one thing meant to cross the
+ * switch. The frame handler consumes it (`resolveArtifactFocus`): on the
+ * first frame of the session in X it is applied or, when the node is gone,
+ * dropped without a word; on the first frame of a session in any other
+ * thread -- a resume the server refused, a second tap elsewhere -- dropped,
+ * so a stale request cannot fire the next time X is opened by hand.
+ */
+export interface IArtifactFocusRequest {
+  threadId: string;
+  topic: string;
+  /** Open this artifact; absent: choose the topic. */
+  aid?: string;
+}
+
+export const artifactFocusRequestState = atom<IArtifactFocusRequest | null>({
+  key: 'ArtifactFocusRequest',
+  default: null
+});
+
+/**
  * One node by id, for the feed card.
  *
  * One subscription per card instead of each card searching the whole

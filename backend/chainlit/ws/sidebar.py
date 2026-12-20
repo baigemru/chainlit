@@ -40,6 +40,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 
 __all__ = [
     "PREVIEW_SLOT",
+    "REGISTRY_SLOT",
     "SIDEBAR_META_KEY",
     "SidebarSlot",
     "SidebarState",
@@ -58,6 +59,21 @@ PREVIEW_SLOT = "preview"
 One address, not one per element: a preview is "show me this, now", and a
 second click replaces the first rather than growing a row of tabs nobody
 asked for.
+"""
+
+REGISTRY_SLOT = "__artifacts"
+"""The pinned tab that draws «Всё в этом чате» -- the artifact registry.
+
+The one slot with no elements: what it shows is the engine's own tree
+(``session.artifacts``), drawn by a component of the client, and an element
+standing in for it would be a second copy of the tree that goes stale on the
+next ``upsert``. So it breaks two invariants on purpose and nothing else:
+it may be empty, and it is never closable. It is always the *last* tab --
+the owner's decision of 20.12 -- so a new tab, a preview included, is put
+before it rather than after. Only ``unpin_registry`` takes it away; a
+``close`` from the browser, ``cl.Sidebar.close_slot`` and ``clear`` all
+leave it standing. Dunder-spelled like the metadata keys, because it is the
+engine's address and an application slot must not be able to collide with it.
 """
 
 SIDEBAR_META_KEY = "__sidebar"
@@ -130,6 +146,11 @@ class SidebarState(msgspec.Struct):
       anything is in it, and a button that sometimes does nothing is worse
       than an empty frame.
 
+    The pinned registry (``REGISTRY_SLOT``) is the one exception to the
+    second and third: it is empty by design -- the client draws it from the
+    artifact tree -- and it is not "contents", so a panel left holding only
+    it stays where it was. It is also always the last tab.
+
     Every mutation goes through a method here rather than through a caller
     that knows better. The one rule that used to live in ``cl.Sidebar`` --
     "a *new* slot opens the panel" -- read the model before an ``await`` and
@@ -192,10 +213,19 @@ class SidebarState(msgspec.Struct):
         ``activate=False`` is the way to fill a slot without taking the
         screen, and it touches neither ``active`` nor ``visible``.
 
+        A slot being created goes in before the pinned registry, which is
+        always last; the registry itself is not filled here
+        (``pin_registry``).
+
         Anything truthy activates. ``"force"`` is one of the truthy values
         and means the same thing to the model; the difference it makes is on
         the frame, and it is the caller's to carry there.
         """
+        if slot_id == REGISTRY_SLOT:
+            raise ValueError(
+                f"{REGISTRY_SLOT!r} is the pinned artifact registry; "
+                f"it holds no elements and is pinned with pin_registry()"
+            )
         if not elements:
             return self.close_slot(slot_id)
 
@@ -208,7 +238,7 @@ class SidebarState(msgspec.Struct):
         )
 
         if existing is None:
-            self.slots.append(
+            self._insert(
                 SidebarSlot(
                     id=slot_id,
                     title=title or "",
@@ -237,13 +267,46 @@ class SidebarState(msgspec.Struct):
         self.rev += 1
         return removed
 
+    def pin_registry(self) -> bool:
+        """Pin the registry tab, last; say whether anything moved.
+
+        Neither activates it nor shows the panel: pinning is the application
+        saying the tab exists from now on, not that the user should look at
+        it now -- and on a phone the panel is a sheet over the feed.
+        """
+        if self.slot(REGISTRY_SLOT) is not None:
+            return False
+        self.slots.append(SidebarSlot(id=REGISTRY_SLOT, closable=False, persisted=True))
+        self._settle_active()
+        self.rev += 1
+        return True
+
+    def unpin_registry(self) -> bool:
+        """Take the registry tab away; say whether it was there.
+
+        The one way it goes. It holds no elements, so there is nothing to
+        release; the panel settles as for any closed tab.
+        """
+        return self._drop(REGISTRY_SLOT) is not None
+
     def close_slot(self, slot_id: str) -> List[str]:
-        """Drop the slot, and name the elements that went with it."""
+        """Drop the slot, and name the elements that went with it.
+
+        Not the registry: it is pinned, and closing it is ``unpin_registry``
+        or nothing. Every closing path -- the user's cross, the application's
+        ``close_slot``, ``clear`` tab by tab -- lands here.
+        """
+        if slot_id == REGISTRY_SLOT:
+            return []
+        slot = self._drop(slot_id)
+        return [element.id for element in slot.elements] if slot else []
+
+    def _drop(self, slot_id: str) -> Optional[SidebarSlot]:
         index = next(
             (i for i, slot in enumerate(self.slots) if slot.id == slot_id), None
         )
         if index is None:
-            return []
+            return None
         slot = self.slots.pop(index)
         if self.active == slot_id:
             # The neighbour, not the first tab: closing the third of four and
@@ -257,13 +320,20 @@ class SidebarState(msgspec.Struct):
             )
         self._settle_active()
         self.rev += 1
-        return [element.id for element in slot.elements]
+        return slot
 
     def clear(self) -> List[str]:
+        """Every tab away, and the panel with them -- except the pinned registry.
+
+        The registry outlives ``clear`` because ``clear`` is the
+        application tidying *its* tabs; the registry is pinned until
+        ``unpin_registry`` says otherwise. The panel is still put away.
+        """
         removed = self.element_ids()
-        self.slots = []
+        self.slots = [slot for slot in self.slots if slot.id == REGISTRY_SLOT]
         self.active = None
         self.visible = False
+        self._settle_active()
         self.rev += 1
         return removed
 
@@ -305,8 +375,22 @@ class SidebarState(msgspec.Struct):
         self.visible = False
         self.rev += 1
 
+    def _insert(self, slot: SidebarSlot) -> None:
+        """Add a new tab at the end -- which is before the pinned registry."""
+        index = next(
+            (i for i, s in enumerate(self.slots) if s.id == REGISTRY_SLOT),
+            len(self.slots),
+        )
+        self.slots.insert(index, slot)
+
     def _settle_active(self) -> None:
-        """Keep ``active`` pointing at something, and hide an empty panel."""
+        """Keep ``active`` pointing at something, and hide an empty panel.
+
+        A panel holding only the pinned registry is not empty: closing the
+        last other tab leaves it on the registry, on screen if it was. The
+        client's optimistic ``close`` reaches the same answer by the same
+        rule (any slot left keeps ``visible``).
+        """
         if not self.slots:
             self.active = None
             self.visible = False
@@ -400,7 +484,15 @@ def state_from_meta(
         return SidebarState()
     by_id = {element.id: element for element in elements}
     slots: List[SidebarSlot] = []
+    registry = False
     for ref in frame.slots:
+        if ref.id == REGISTRY_SLOT:
+            # Empty by design, and pinned: rebuilt from the model's own
+            # rule rather than from what the record says about it, so a
+            # hand-edited ``closable`` or a stray element id cannot make it a
+            # different tab -- and put last below, whatever order was stored.
+            registry = True
+            continue
         held = [
             by_id[element_id] for element_id in ref.element_ids if element_id in by_id
         ]
@@ -416,6 +508,9 @@ def state_from_meta(
             )
         )
     state = SidebarState(slots=slots, active=frame.active, visible=frame.visible)
+    if registry:
+        state.pin_registry()
+        state.rev = 0
     # The stored ``active`` may name a slot that did not come back -- the
     # preview tab is never stored at all -- and a tab strip pointing at
     # nothing renders nothing.

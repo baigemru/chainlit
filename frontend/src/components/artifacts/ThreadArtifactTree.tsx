@@ -13,6 +13,7 @@ import {
   buildArtifactTree,
   parseArtifactsMeta,
   threadHistoryState,
+  useArtifactFocusRequest,
   useArtifacts
 } from '@chainlit/react-client';
 
@@ -42,9 +43,12 @@ import LimitCounters from './LimitCounters';
  *
  * A tap in the current thread chooses (a topic) or opens (an artifact), the
  * same as in the registry, and on a phone closes the history sheet so the
- * chip's flash is seen. In another thread a tap is a way into that thread.
- * Opening it on the tapped artifact is wave 2 (`artifactFocusRequestState`);
- * until then the thread opens where it was.
+ * chip's flash is seen. In another thread a tap is a way into that thread,
+ * on the node tapped: it leaves a focus request and navigates, and the
+ * session that opens there applies it to its first frame
+ * (`artifactFocusRequestState`) -- or drops it, when the node is no longer
+ * there, and the thread opens where it was. The sheet closes on a phone
+ * here too: the tap has left this list.
  *
  * Draws nothing for a thread without topics, so a history of ordinary chats
  * is the list it always was.
@@ -229,13 +233,26 @@ const useDone = () => {
  * Any thread but the session's: its record, and a tap is a way into it.
  *
  * No subscription to the live tree: with one per row, every frame -- each
- * tick of a running card's progress -- would redraw the whole history.
+ * tick of a running card's progress -- would redraw the whole history. The
+ * request is a setter only, for the same reason.
+ *
+ * The request before the navigation: the navigation is what clears this
+ * session and opens the next, and the next one's first frame must find the
+ * request already waiting.
  */
 function StoredThreadArtifactTree({ thread }: { thread: HistoryThread }) {
   const isMobile = useIsMobile();
   const navigate = useNavigate();
+  const focus = useArtifactFocusRequest();
+  const done = useDone();
   const { state, tree } = useStoredTree(thread);
-  const go = () => navigate(`/thread/${thread.id}`);
+  const go = (topic: string, aid?: string) => {
+    focus(thread.id, topic, aid);
+    navigate(`/thread/${thread.id}`);
+    done();
+  };
+  const topicOf = (aid: string) =>
+    state.artifacts.find((node) => node.id === aid)?.topic;
   return (
     <ThreadArtifactTreeView
       threadId={thread.id}
@@ -243,8 +260,13 @@ function StoredThreadArtifactTree({ thread }: { thread: HistoryThread }) {
       tree={tree}
       current={false}
       topicsOnly={isMobile}
-      onTopic={go}
-      onArtifact={go}
+      onTopic={(topic) => go(topic)}
+      onArtifact={(aid) => {
+        // Drawn from this record, so the node is in it; the topic travels
+        // with the request so a node that moved since is not opened blind.
+        const topic = topicOf(aid);
+        if (topic) go(topic, aid);
+      }}
     />
   );
 }

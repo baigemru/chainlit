@@ -372,7 +372,10 @@ class ArtifactsState(_Msg, tag="artifacts.state"):
     #: counter: a counter against no maximum is a number nobody asked for.
     limits: ArtifactLimits | None = None
     #: Monotonic per session; restarts at 0 on a cold resume, as the
-    #: panel's does.
+    #: panel's does. Bumped by the application's mutations only: an
+    #: ``artifacts.user`` applied in silence leaves it where it was (the
+    #: client does not bump its copy either), and a stale one is answered
+    #: with this frame whole, at the current number.
     rev: int = 0
 
 

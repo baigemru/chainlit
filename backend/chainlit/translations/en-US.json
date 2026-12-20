@@ -330,6 +330,7 @@
     },
     "registry": {
       "title": "Everything in this chat · {{count}}",
+      "tab": "Everything in this chat",
       "searches": "Searches {{used}} of {{max}}",
       "searchesUnlimited": "Searches {{used}}",
       "topics": "topics {{used}} of {{max}}",

@@ -3,6 +3,7 @@ import { useRecoilCallback, useRecoilValue, useSetRecoilState } from 'recoil';
 import { toast } from 'sonner';
 import {
   EMPTY_ARTIFACTS,
+  artifactFocusRequestState,
   artifactsFromFrame,
   artifactsPulseState,
   artifactsState
@@ -63,7 +64,11 @@ import type {
   ServerMsgHandlers
 } from './protocol';
 import type { HelloPayload, SessionDescriptor, SessionSink } from './transport';
-import { noteArtifactsPulse } from './useArtifacts';
+import {
+  noteArtifactsPulse,
+  performArtifactsOp,
+  resolveArtifactFocus
+} from './useArtifacts';
 import { EMPTY_SIDEBAR, noteSidebarNews } from './useElementSidebar';
 
 /**
@@ -95,6 +100,13 @@ const useChatSession = () => {
   // every socket, so by the time anything reads this it is this
   // connection's id and nothing has to clear it.
   const sessionIdRef = useRef<string | undefined>(undefined);
+  // The thread `session.ready` named, for the same reason and under the same
+  // rule: the focus request is judged on the session's first frames, which
+  // can share a tick with `session.ready`, before `currentThreadIdState`
+  // has rendered. The server's answer, not the descriptor's ask -- a refused
+  // resume comes back as another thread, and the request must not fire
+  // there.
+  const threadIdRef = useRef<string | undefined>(undefined);
 
   const setFirstUserInteraction = useSetRecoilState(firstUserInteraction);
   const setLoading = useSetRecoilState(loadingState);
@@ -239,18 +251,54 @@ const useChatSession = () => {
   // Written whole, and the chip's flash judged against what it replaces --
   // read off the snapshot rather than inside the atom's updater, so the two
   // writes stay two writes (client.md §3).
+  //
+  // A pending focus request (a tap in another thread's tree) is answered
+  // here, on the frame it waits for, and not by a listening component: only
+  // this handler knows a frame is the session's first, and the component
+  // that made the tap -- a row in the history sheet -- is gone on a phone
+  // before the frame comes. Applied to the frame's state before the pulse
+  // is noted, so the chip takes the focused address as the session's
+  // baseline and does not flash: the person asked for that place and is
+  // looking at a thread just drawn around it, and a flash would depend on
+  // whether the chip happened to remount on the way.
   const applyArtifactsFrame = useRecoilCallback(
     ({ set, snapshot }) =>
       (msg: Extract<ServerMsg, { t: 'artifacts.state' }>) => {
         const previous =
           snapshot.getLoadable(artifactsState).valueMaybe() ?? EMPTY_ARTIFACTS;
-        const next = artifactsFromFrame(msg);
+        const session = sessionIdRef.current;
+        let next = artifactsFromFrame(msg);
+        const request = snapshot
+          .getLoadable(artifactFocusRequestState)
+          .valueMaybe();
+        if (request) {
+          const first =
+            snapshot.getLoadable(artifactsPulseState).valueMaybe()?.session !==
+            session;
+          const { keep, operation } = resolveArtifactFocus(
+            request,
+            threadIdRef.current,
+            first,
+            next
+          );
+          if (!keep) set(artifactFocusRequestState, null);
+          if (operation) {
+            next = performArtifactsOp(
+              set,
+              transport,
+              next,
+              snapshot.getLoadable(elementSidebarState).valueMaybe() ??
+                EMPTY_SIDEBAR,
+              operation
+            );
+          }
+        }
         set(artifactsState, next);
         set(artifactsPulseState, (pulse) =>
-          noteArtifactsPulse(pulse, previous, next, sessionIdRef.current)
+          noteArtifactsPulse(pulse, previous, next, session)
         );
       },
-    []
+    [transport]
   );
 
   const handlers: ServerMsgHandlers = useMemo(
@@ -260,6 +308,7 @@ const useChatSession = () => {
         // Before anything else: the frames that follow address the session
         // over HTTP with this.
         sessionIdRef.current = msg.sessionId;
+        threadIdRef.current = msg.threadId ?? undefined;
         setSessionId(msg.sessionId);
         if (msg.chatProfile) setChatProfile(msg.chatProfile);
         // The server names the thread on every branch of the handshake --

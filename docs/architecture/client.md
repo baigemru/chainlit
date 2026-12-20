@@ -235,6 +235,7 @@ feedback handlers return early; the composer was already gated on `connected`.
 
 Other atoms: `messagesState`, `elementState`, `tasklistState`, `actionState`,
 `askUserState`, `loadingState`, `acceptingState`, `elementSidebarState`, `firstUserInteraction`,
+`composerState` and the artifacts atoms (`artifactsState.ts`, §4),
 `protocolErrorState` (the single error channel, filtered by `ErrorCode`),
 `currentThreadIdState` (the thread the session is actually _in_, as opposed to the one
 it was opened to resume), `threadHistoryState`, `configState`, `authState`, `userState`.
@@ -283,7 +284,7 @@ wire is a compile error rather than silence at runtime. All 26 server tags:
 | `session.handoff`          | no-op here; `ChatProfileSwitchListener` owns it (it carries `nextThreadId`, not a session id)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `sidebar.state`            | writes `elementSidebarState` **whole**: the panel is state the server owns, and this frame is its projection. Slots name their elements by id, resolved against `elementState` (the `element.upsert`s precede it on the one FIFO queue; a missing id is a server bug — skipped with a `console.warn`). `rev` is stored and quoted back in every `sidebar.user`. One branch on the screen lives here: a frame that **raises** the panel (`visible: true` where the atom had it false) on a viewport narrower than `MOBILE_BREAKPOINT` is applied hidden — slots and active tab in full — and answered with `sidebar.user hide`, so the sheet does not bury the feed, which is where everything that wants an answer lives. The transition and not the level, so a frame restating `visible: true` while the panel is open does not slam it shut under the user's thumb; a page load starts from the atom's `visible: false`, so the reload case is this same rule. `force: true` (the server's `Sidebar.show()` / `set_slot(activate="force")`) is the only exemption. Judged by the **viewport**, never by the `device` the hello carried, which `?device=pc` can pin against the layout |
 | `composer.state`           | writes `composerState` **whole** from this frame alone (`composerFromFrame`): an absent field is the configured default, so spreading the previous value would keep a hint the server has just taken away                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `artifacts.state`          | nothing yet — a placeholder so the exhaustive table compiles; the topics-and-artifacts atom arrives with the thread-artifacts prototype                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `artifacts.state`          | writes `artifactsState` **whole** (`artifactsFromFrame`), notes the chip's flash (`noteArtifactsPulse`), and answers a pending focus request on a session's first frame (`resolveArtifactFocus`) — see _Topics and artifacts_ below                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `toast`                    | sonner, by `type`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 The eight client tags are `hello`, `hb.ack`, `session.clear`, `stop`, `message.send`,
@@ -337,6 +338,68 @@ through a frame or `dispatch` — and so does `clear()`. The handle flashes thre
 focus to the panel it opened, and says the changed tab's title through an `aria-live`
 region that stays mounted while the panel is open.
 
+**Topics and artifacts** (`artifactsState.ts`, `useArtifacts.ts`,
+`components/artifacts/*`; the server half is `cl.Artifacts` in `backend.md`). Four
+atoms. `artifactsState` is the thread's tree — topics, artifacts, the active address
+`{topic, aid?}`, the limit counters and the server's `rev` — written whole from each
+`artifacts.state` and never `undefined` (`EMPTY_ARTIFACTS`); the converter is shared with
+`parseArtifactsMeta`, which reads another thread's record (`metadata.__artifacts`, cut
+down to the tree by `list_threads`), so a node looks the same live and in the history.
+`artifactNodeState(aid)` is a selector family, one subscription per feed card.
+`artifactsPulseState {session, pulse}` is the chip's flash. `artifactFocusRequestState`
+is a tap in another thread's tree waiting for that thread's session (below).
+
+- **`useArtifacts()`** → `{state, address, tree, select(topic, aid?), open(aid), clear()}`.
+  A thin client like the panel's: the operation is applied locally
+  (`applyArtifactsOp`, pure — a choice the tree cannot back changes nothing) and sent as
+  `artifacts.user` quoting the `rev` read from the snapshot; the server is silent on a
+  matching `rev` and answers anything else with a full frame. The local guess never moves
+  `rev`. The **panel half is the client's**, not the server's (`followInPanel`): `select`
+  with an `aid` activates the node's slot without raising the panel — on a phone the
+  sheet would bury the conversation the choice was for — and `open` activates and
+  raises. Both write `elementSidebarState` with `applySidebarOp` and send the same
+  `sidebar.user` frames `useElementSidebar().dispatch` would; the server never answers
+  `artifacts.user` with `sidebar.state`. A slot the panel does not hold is left alone: the
+  server calls the application's `on_artifact_select`, which refills it. The tap and the
+  focus request both go through `performArtifactsOp`, so they cannot drift apart.
+- **`useArtifactsPulse()`** → `{pulse}`, for `key={pulse}` on the chip's flashing layer.
+  Client-side only — the wire has no "flash" field, so a replay cannot flash.
+  `noteArtifactsPulse`: the **first frame of a session is a baseline** (the handshake
+  restates the address); afterwards any change of `active` is `pulse + 1`, the agent's
+  switch and the person's own tap alike, and nothing else is. `AddressChip` keeps its own
+  mount-time baseline on top, so a remounted chat does not replay a flash.
+- **`useArtifactNode(aid)`** → the node a feed card draws (`Step.artifact`), `undefined`
+  until a frame names it. A card update is a new `artifacts.state` and nothing else — no
+  `element.*` frames, no element rows.
+- **The address in `message.send`.** `sendMessage` reads `artifactsState.active` from the
+  snapshot at the press of Enter — the chip's _now_, not the last render's — and sends it
+  as the typed `address` field (`messageAddress`); the server checks it against its model.
+- **`clear()`** empties the tree (`EMPTY_ARTIFACTS`) and resets the pulse's `session` to
+  `undefined`, keeping `pulse`, so the successor's first frame is a baseline and the next
+  flash gets a fresh key. It does **not** touch the focus request.
+
+**Opening another thread on a node** (`useArtifactFocusRequest`). A tap on a topic or an
+artifact in the tree under a non-current history row (`ThreadArtifactTree`) sets
+`{threadId, topic, aid?}`, navigates to `/thread/<id>` and, on a phone, closes the
+history sheet. `ThreadAddressSync` then `clear()`s into a new session; the request is the
+one atom meant to cross that switch. It is answered in the `artifacts.state` handler, not
+by a listening component — the row that made the tap is unmounted with the sheet before
+the frame comes, and only the handler knows a frame is the session's _first_
+(`pulse.session !== sessionIdRef.current`). The session's thread is a second ref,
+`threadIdRef`, written in `session.ready` beside `sessionIdRef` — the server's answer, so
+a refused resume (which comes back as another thread) is seen as one.
+`resolveArtifactFocus(request, thread, first, frame)`: a frame that is not a first one —
+the tail of the session the tap was made in — keeps the request untouched; a first frame
+from another thread drops it, so it cannot fire the next time that thread is opened by
+hand; in the right thread the node is looked up **in the frame** and opened (`aid`) or
+chosen (topic only); an artifact that is gone or now sits in another topic drops the
+request silently, with no fallback to the topic. The operation is applied to the frame's
+state before the pulse is noted, so it quotes the frame's `rev` (not the empty atom's 0)
+and the focused address _is_ the session's baseline: **the chip does not flash** on
+arrival. The person asked for that place, and a flash would otherwise depend on whether
+the chat happened to remount on the way. The panel half finds the slots the handshake
+restored: `restore()` sends `sidebar.state` before `artifacts.state`.
+
 `sink.onClose` has one branch: **close 4401 clears `userState`**, which is the answer
 `useApi` already gives an HTTP 401 (`api.ts:63-67`). The socket learns the same thing
 over its own wire, and `useAuth`'s `isAuthenticated: !!user` turns it into the
@@ -371,8 +434,10 @@ has moved on offers the thread it is _in_, not the one it was opened to resume),
   immediately — so late frames cannot land in a wiped chat, and so the next `attach`
   has no descriptor to compare against — then mints the successor in **one** write:
   `chatProfile: next.chatProfile ?? old.chatProfile`, `threadId: next.threadId`; and
-  wipes the session id, messages, elements, tasklists, actions, the element panel, ask, first
-  interaction, protocol error and current thread id. `sendMessage` stamps id/`createdAt`, adds the
+  wipes the session id, messages, elements, tasklists, actions, the element panel, the
+  composer, the artifacts tree (and the pulse's session), ask, first interaction, protocol
+  error and current thread id — but not `artifactFocusRequestState`, which exists to
+  cross exactly this switch. `sendMessage` stamps id/`createdAt`, adds the
   step locally and sends `message.send`. `replyMessage` is a no-op while
   `askUser.awaitingReply`. `stopTask` clears streaming flags and sends `stop`.
 - **`useChatData`** — atoms plus `useSyncExternalStore(transport.subscribe,

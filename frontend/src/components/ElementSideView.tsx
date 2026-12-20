@@ -1,6 +1,7 @@
 import { cn } from '@/lib/utils';
 import { ArrowLeft, X } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { selector, useRecoilValue } from 'recoil';
 
 import {
@@ -8,10 +9,12 @@ import {
   askUserState,
   findMessageById,
   messagesState,
+  useArtifacts,
   useElementSidebar,
   useFreshSlots
 } from '@chainlit/react-client';
 
+import ArtifactRegistry from '@/components/artifacts/ArtifactRegistry';
 import { Card, CardContent } from '@/components/ui/card';
 import { ResizableHandle, ResizablePanel } from '@/components/ui/resizable';
 import {
@@ -85,6 +88,61 @@ const askClaimsScreenState = selector<boolean>({
 });
 
 /**
+ * The engine's pinned registry tab (`cl.Artifacts.pin_registry_tab()`).
+ *
+ * The one slot with no elements: it is drawn from the artifact tree, which
+ * is current with every `artifacts.state`, so an element standing in for it
+ * would be a second copy of the tree. Spelled here as on the server
+ * (`ws/sidebar.REGISTRY_SLOT`); the wire has no constant for it.
+ */
+const REGISTRY_SLOT = '__artifacts';
+
+/**
+ * Its title is the client's: the server cannot know the reader's language,
+ * so the slot travels with `title: ""` and the catalog names it.
+ */
+const useSlotTitle = () => {
+  const { t } = useTranslation();
+  return (slot: IElementSidebarSlot | undefined): string =>
+    slot?.id === REGISTRY_SLOT
+      ? t('artifacts.registry.tab', { defaultValue: 'Everything in this chat' })
+      : (slot?.title ?? '');
+};
+
+/**
+ * The registry in the tab: the same `ArtifactRegistry` the chip's sheet
+ * draws, and the same `useArtifacts` actions, so a row chooses and its arrow
+ * opens exactly as they do there -- the panel half included, which is
+ * `useArtifacts`' own and never a `sidebar.user` from here.
+ *
+ * Its own component so that only a panel *holding* the registry subscribes
+ * to the artifact atoms.
+ */
+const RegistryTab = () => {
+  const { state, tree, select, open } = useArtifacts();
+  return (
+    <ArtifactRegistry
+      state={state}
+      tree={tree}
+      onSelect={select}
+      onOpen={open}
+    />
+  );
+};
+
+/**
+ * The registry last, whatever order the slots arrived in. The server keeps
+ * it last already; the client's optimistic `preview` appends at the end and
+ * would put a preview after it until the server's answer lands.
+ */
+const ordered = (slots: IElementSidebarSlot[]): IElementSidebarSlot[] => {
+  const registry = slots.filter((slot) => slot.id === REGISTRY_SLOT);
+  return registry.length
+    ? [...slots.filter((slot) => slot.id !== REGISTRY_SLOT), ...registry]
+    : slots;
+};
+
+/**
  * The slot bodies, kept mounted, with only the active one visible.
  *
  * `hidden` is stated on the element rather than left to Radix. With
@@ -112,9 +170,13 @@ const Bodies = ({
       )}
       data-slot-id={slot.id}
     >
-      {slot.elements.map((element) => (
-        <Element key={element.id} element={element} />
-      ))}
+      {slot.id === REGISTRY_SLOT ? (
+        <RegistryTab />
+      ) : (
+        slot.elements.map((element) => (
+          <Element key={element.id} element={element} />
+        ))
+      )}
     </TabsContent>
   ));
 
@@ -192,6 +254,7 @@ const Strip = ({
   onClose: (id: string) => void;
   lead?: ReactNode;
 }) => {
+  const title = useSlotTitle();
   if (slots.length < 2) return null;
   return (
     <div className="flex min-w-0 items-center gap-1.5">
@@ -206,6 +269,7 @@ const Strip = ({
           return (
             <span
               key={slot.id}
+              data-slot-tab={slot.id}
               data-new={isFresh || undefined}
               className={cn(
                 // The mockup's `.tab`: 11px on 3px by 9-10px, the accent at
@@ -229,7 +293,7 @@ const Strip = ({
               >
                 {/* Bounded, so one long product name cannot take the whole
                   line from the other tabs. */}
-                <span className="max-w-[14rem] truncate">{slot.title}</span>
+                <span className="max-w-[14rem] truncate">{title(slot)}</span>
                 {isFresh ? (
                   <span
                     aria-hidden
@@ -252,7 +316,9 @@ const Strip = ({
 };
 
 export default function ElementSideView() {
-  const { state, dispatch } = useElementSidebar();
+  const { state: raw, dispatch } = useElementSidebar();
+  const state = { ...raw, slots: ordered(raw.slots) };
+  const title = useSlotTitle();
   const fresh = useFreshSlots();
   const isMobile = useIsMobile();
   const askClaimsScreen = useRecoilValue(askClaimsScreenState);
@@ -331,7 +397,7 @@ export default function ElementSideView() {
                     id="side-view-title"
                     className={cn('flex-grow', hasStrip && 'sr-only')}
                   >
-                    {current?.title ?? ''}
+                    {title(current)}
                   </SheetTitle>
                   {soleSlot ? (
                     <CloseSlot slot={soleSlot} onClose={close} />
@@ -405,9 +471,7 @@ export default function ElementSideView() {
                     {hideButton}
                     {chromeless ? null : (
                       <>
-                        <span className="flex-grow">
-                          {current?.title ?? ''}
-                        </span>
+                        <span className="flex-grow">{title(current)}</span>
                         {soleSlot ? (
                           <CloseSlot slot={soleSlot} onClose={close} />
                         ) : null}

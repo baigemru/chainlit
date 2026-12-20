@@ -17,8 +17,16 @@ const SEL = {
   anyCard: '[data-artifact-card]',
   chip: '#address-chip',
   chipOpen: '#address-chip [data-chip-open]',
-  registry: '[data-artifact-registry]',
-  counters: '[data-artifact-registry] [data-artifact-counters]',
+  // The chip's registry, popover or sheet -- not the pinned panel tab, which
+  // draws the same component and stays mounted while another tab is on.
+  registry:
+    '#artifact-registry-popover [data-artifact-registry], #artifact-registry-sheet [data-artifact-registry]',
+  counters:
+    '#artifact-registry-popover [data-artifact-counters], #artifact-registry-sheet [data-artifact-counters]',
+  slotTab: '[data-slot-tab]',
+  registryTab: '[data-slot-tab="__artifacts"]',
+  registryTabClose: '[data-close-slot="__artifacts"]',
+  pinnedRegistry: '[data-slot-id="__artifacts"] [data-artifact-registry]',
   topicSelect: (tid: string) => `[data-topic-select="${tid}"]`,
   limitBar: '#artifact-limit-bar',
   limitBarNewChat: '#artifact-limit-new-chat',
@@ -71,6 +79,14 @@ describe('Thread artifacts', () => {
     cy.get('#side-view-title').should('contain', 'T1 · A1');
     cy.get(SEL.tab('A1')).find('[data-result-card]').should('have.length', 20);
 
+    // The pinned registry tab: there after the first search, the last tab,
+    // and without the "×" the search's own tab has.
+    cy.get(SEL.slotTab)
+      .last()
+      .should('have.attr', 'data-slot-tab', '__artifacts');
+    cy.get('[data-close-slot="art-A1"]').should('exist');
+    cy.get(SEL.registryTabClose).should('not.exist');
+
     // "More 20" is a page of the same artifact: still one card, now 40.
     submitMessage('ещё 20');
     cy.get(SEL.tab('A1')).find('[data-result-card]').should('have.length', 40);
@@ -90,6 +106,18 @@ describe('Thread artifacts', () => {
         .invoke('attr', 'data-chip-flash')
         .should('not.equal', before);
     });
+
+    // The same registry in the pinned tab, still the last one with two
+    // search tabs open beside it.
+    cy.get(SEL.slotTab)
+      .last()
+      .should('have.attr', 'data-slot-tab', '__artifacts');
+    cy.get(SEL.registryTab).find('[role="tab"]').click();
+    cy.get(SEL.pinnedRegistry)
+      .should('be.visible')
+      .find(SEL.topicSelect('T2'))
+      .should('exist');
+    cy.get(SEL.registryTabClose).should('not.exist');
 
     // 3. The registry: two topics, and the search counter at its maximum.
     cy.get(SEL.chipOpen).click();
@@ -120,5 +148,10 @@ describe('Thread artifacts', () => {
     cy.get(SEL.card('A1')).should('have.length', 1);
     cy.get(SEL.card('A2')).should('have.length', 1);
     cy.get(SEL.anyCard).should('have.length', 2);
+    // And the pinned tab with them, still last and still without a "×".
+    cy.get(SEL.slotTab)
+      .last()
+      .should('have.attr', 'data-slot-tab', '__artifacts');
+    cy.get(SEL.registryTabClose).should('not.exist');
   });
 });

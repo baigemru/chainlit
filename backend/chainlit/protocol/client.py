@@ -172,6 +172,11 @@ class ArtifactsUser(_Msg, tag="artifacts.user"):
     already drawn the result; a stale ``rev`` or an address that names
     nothing is answered with the whole ``artifacts.state``.
 
+    Unlike the panel, a move applied in silence does **not** bump ``rev``:
+    the client does not move its own revision for a local op, so a bump on
+    the server would make the next tap look stale and cost a full frame.
+    ``rev`` moves only on the application's mutations.
+
     ``open`` is ``select`` as far as the address goes. It differs in what
     the client does to the panel by itself -- activate *and* raise -- and in
     what the application hook is told. The panel half is deliberately not
@@ -184,7 +189,8 @@ class ArtifactsUser(_Msg, tag="artifacts.user"):
     #: Required by ``select`` and ``open``; ignored by ``clear``.
     topic: str | None = None
     aid: str | None = None
-    #: The ``rev`` of the last ``artifacts.state`` this client was shown.
+    #: The ``rev`` of the last ``artifacts.state`` this client was shown --
+    #: unchanged by its own silent moves, which do not bump it on either side.
     rev: int = 0
 
 

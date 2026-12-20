@@ -41,6 +41,8 @@ vi.mock('@chainlit/react-client', async (importOriginal) => {
         open: vi.fn()
       };
     },
+    // A setter into the package's own recoil, like the atom above.
+    useArtifactFocusRequest: () => vi.fn(),
     useChatInteract: () => ({ clear: vi.fn() }),
     useChatMessages: () => ({ threadId: 't-live' }),
     useChatSession: () => ({ idToResume: undefined }),

@@ -386,6 +386,10 @@ async def run_search(
         aid, kind, [(0.4, "Ищу в каталоге 1688…"), (0.7, "Отбираю 20 карточек…")]
     )
     await show_tab(aid)
+    # «Всё в этом чате» joins the panel once there is something in it, as its
+    # last tab. Pinning again is a no-op, and the engine keeps it across a
+    # reload and a cold resume -- ``resume`` does not pin it.
+    await cl.Artifacts.pin_registry_tab()
     await _put(
         aid,
         status="ready",

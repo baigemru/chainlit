@@ -234,6 +234,25 @@ class Artifacts:
             _send_card_step(node)
 
     @staticmethod
+    async def pin_registry_tab() -> None:
+        """Pin «Всё в этом чате» to the element panel, as its last tab.
+
+        The tab holds no element: the client draws the registry from this
+        tree, so it is current with every ``upsert`` and costs nothing to
+        keep. It cannot be closed from the browser -- its tab has no cross -- nor by
+        ``cl.Sidebar.close_slot`` or ``clear``; only ``unpin_registry_tab``
+        takes it away. Pinning neither selects the tab nor raises the panel,
+        and it is remembered with the panel, so a reload and a cold resume
+        bring it back without ``on_chat_resume``. Pinning twice is once.
+        """
+        _say_panel(context.session.sidebar.pin_registry())
+
+    @staticmethod
+    async def unpin_registry_tab() -> None:
+        """Take the registry tab off the panel. Unpinned already is a no-op."""
+        _say_panel(context.session.sidebar.unpin_registry())
+
+    @staticmethod
     def can_add(*, root: bool, new_topic: bool = False) -> bool:
         """Whether one more artifact fits -- a root (a search) if ``root``, in a new topic if asked.
 
@@ -273,6 +292,18 @@ def _say() -> None:
     """Write the tree down, then show it -- once per call."""
     persist.patch_artifacts(context.session)
     context.emitter.artifacts_state()
+
+
+def _say_panel(moved: bool) -> None:
+    """Write the panel down and show it -- the registry tab is the panel's, not the tree's.
+
+    Nothing when nothing moved: a second pin in ``on_chat_start`` and in
+    ``on_chat_resume`` should not cost a write and a frame each.
+    """
+    if not moved:
+        return
+    persist.patch_sidebar(context.session)
+    context.emitter.sidebar_state()
 
 
 def _card_text(state: ArtifactsState, node: ArtifactNode) -> str:

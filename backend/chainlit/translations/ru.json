@@ -332,6 +332,7 @@
     },
     "registry": {
       "title": "Всё в этом чате · {{count}}",
+      "tab": "Всё в этом чате",
       "searches": "Поисков {{used}} из {{max}}",
       "searchesUnlimited": "Поисков {{used}}",
       "topics": "тем {{used}} из {{max}}",

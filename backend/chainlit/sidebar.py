@@ -27,7 +27,13 @@ from chainlit import persist as persistence
 from chainlit.context import context
 from chainlit.element import ElementBased
 from chainlit.protocol.payloads import Element as ElementPayload
-from chainlit.ws.sidebar import PREVIEW_SLOT, SidebarState, release, row_id
+from chainlit.ws.sidebar import (
+    PREVIEW_SLOT,
+    REGISTRY_SLOT,
+    SidebarState,
+    release,
+    row_id,
+)
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from chainlit.ws.session import Session
@@ -92,7 +98,8 @@ class Sidebar:
 
         ``id`` may not be ``"preview"``: that address belongs to the user's
         click in the feed, and an application writing into it would erase
-        what they were looking at -- and be erased by their next click.
+        what they were looking at -- and be erased by their next click. Nor
+        ``"__artifacts"``, the pinned registry: ``cl.Artifacts`` owns it.
 
         ``persist`` decides whether the slot's contents are *rows*. They are
         by default, written with ``forId NULL``, which is how the panel comes
@@ -117,7 +124,7 @@ class Sidebar:
         by ``url=``, which the row keeps and the delete leaves alone.
 
         Raises:
-            ValueError: ``id`` is the reserved preview address, or a persisted
+            ValueError: ``id`` is a reserved address, or a persisted
                 element names a blob the panel would delete.
         """
         _refuse_preview(id)
@@ -178,7 +185,9 @@ class Sidebar:
         """Take one tab away. The panel closes with its last one.
 
         Raises:
-            ValueError: ``id`` is the reserved preview address.
+            ValueError: ``id`` is a reserved address -- the preview, or the
+                pinned registry, which ``cl.Artifacts.unpin_registry_tab``
+                takes away.
         """
         _refuse_preview(id)
         session = context.session
@@ -231,7 +240,17 @@ class Sidebar:
 
 
 def _refuse_preview(slot_id: str) -> None:
-    """Keep the application out of the slot the user's clicks land in."""
+    """Keep the application out of the engine's two addresses.
+
+    The slot the user's clicks land in, and the pinned registry -- refused
+    here, before ``set_slot`` sends a single element or writes a row, not
+    after by the model: ``cl.Artifacts.pin_registry_tab`` is its only door.
+    """
+    if slot_id == REGISTRY_SLOT:
+        raise ValueError(
+            f"{REGISTRY_SLOT!r} is the pinned artifact registry; "
+            f"use cl.Artifacts.pin_registry_tab() / unpin_registry_tab()"
+        )
     if slot_id == PREVIEW_SLOT:
         raise ValueError(
             f"{PREVIEW_SLOT!r} is the slot a click in the feed opens; "

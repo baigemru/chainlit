@@ -200,10 +200,22 @@ INTENTIONALLY_DROPPED: dict[str, str] = {
 }
 
 # Tags with no counterpart in today's protocol — additions, not renames.
+# `artifacts.state` / `artifacts.user` are the topic-and-artifact tree of
+# one thread and the user's half of its address: socket.io had no notion of
+# either, so they are additions, paired the way `sidebar.*` is.
 NEW_SERVER_TAGS: frozenset[str] = frozenset(
-    {"session.ready", "error", "hb", "account.badge", "composer.state"}
+    {
+        "session.ready",
+        "error",
+        "hb",
+        "account.badge",
+        "composer.state",
+        "artifacts.state",
+    }
 )
-NEW_CLIENT_TAGS: frozenset[str] = frozenset({"hb.ack", "sidebar.user"})
+NEW_CLIENT_TAGS: frozenset[str] = frozenset(
+    {"hb.ack", "sidebar.user", "artifacts.user"}
+)
 
 
 def test_every_old_server_event_is_mapped_or_dropped() -> None:

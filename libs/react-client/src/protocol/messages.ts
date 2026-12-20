@@ -30,6 +30,80 @@ export interface ActionRemove {
   id: string;
 }
 
+export interface ArtifactAddress {
+  topic: string;
+  aid?: string | null;
+}
+
+export interface ArtifactCard {
+  kindLabel?: string;
+  progress?: number | null;
+  progressText?: string;
+  facts?: ArtifactFact[];
+  thumbs?: ArtifactThumb[];
+  more?: number;
+  actions?: Action[];
+}
+
+export interface ArtifactCount {
+  used?: number;
+  max?: number | null;
+}
+
+export interface ArtifactFact {
+  label: string;
+  value: string;
+}
+
+export interface ArtifactLimits {
+  topics?: ArtifactCount;
+  searches?: ArtifactCount;
+  artifacts?: ArtifactCount;
+}
+
+export interface ArtifactNode {
+  id: string;
+  topic: string;
+  kind: string;
+  title: string;
+  parent?: string | null;
+  status?: 'failed' | 'partial' | 'ready' | 'running';
+  summary?: string;
+  slot?: string | null;
+  badge?: string | null;
+  card?: null | ArtifactCard;
+  cardStep?: string | null;
+}
+
+export interface ArtifactThumb {
+  url: string;
+  price?: string;
+  label?: string;
+}
+
+export interface ArtifactTopic {
+  id: string;
+  title: string;
+  related?: string[];
+}
+
+export interface ArtifactsState {
+  t: 'artifacts.state';
+  topics?: ArtifactTopic[];
+  artifacts?: ArtifactNode[];
+  active?: null | ArtifactAddress;
+  limits?: null | ArtifactLimits;
+  rev?: number;
+}
+
+export interface ArtifactsUser {
+  t: 'artifacts.user';
+  op: 'clear' | 'open' | 'select';
+  topic?: string | null;
+  aid?: string | null;
+  rev?: number;
+}
+
 export interface AskActionReply {
   kind: 'action';
   action: Action;
@@ -242,6 +316,7 @@ export interface MessageSend {
   t: 'message.send';
   message: Step;
   fileReferences?: FileRef[];
+  address?: null | ArtifactAddress;
 }
 
 export interface PdfElement {
@@ -359,6 +434,7 @@ export interface Step {
   feedback?: null | Feedback;
   wait?: null | Wait;
   steps?: Step[] | null;
+  artifact?: string | null;
 }
 
 export interface StepDelete {
@@ -401,6 +477,7 @@ export interface StepPatch {
   generation?: Record<string, unknown> | null;
   feedback?: null | Feedback;
   wait?: null | Wait;
+  artifact?: string | null;
 }
 
 export interface StepStreamStart {
@@ -563,6 +640,7 @@ export type ServerMsg =
   | SessionHandoff
   | SidebarState
   | ComposerState
+  | ArtifactsState
   | Toast
   | AccountBadge;
 
@@ -590,6 +668,7 @@ export type ServerMsgTag =
   | 'session.handoff'
   | 'sidebar.state'
   | 'composer.state'
+  | 'artifacts.state'
   | 'toast'
   | 'account.badge';
 
@@ -605,7 +684,8 @@ export type ClientMsg =
   | Stop
   | MessageSend
   | AskReply
-  | SidebarUser;
+  | SidebarUser
+  | ArtifactsUser;
 
 export type ClientMsgTag =
   | 'hello'
@@ -614,7 +694,8 @@ export type ClientMsgTag =
   | 'stop'
   | 'message.send'
   | 'ask.reply'
-  | 'sidebar.user';
+  | 'sidebar.user'
+  | 'artifacts.user';
 
 /** Exhaustive handler table: omitting a message is a compile error. */
 export type ClientMsgHandlers = {

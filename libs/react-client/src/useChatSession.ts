@@ -482,6 +482,13 @@ const useChatSession = () => {
         setComposer(composerFromFrame(msg));
       },
 
+      'artifacts.state': () => {
+        // Placeholder until the artifacts atom exists: the handler table is
+        // exhaustive, so a tag on the wire with no entry here would not
+        // compile. Dropping the frame is what a client without the feature
+        // would do anyway -- nothing draws the tree yet.
+      },
+
       // ---- misc ------------------------------------------------------
       'account.badge': ({ count }) => {
         // Whatever the hook said, written as given. The server recomputes

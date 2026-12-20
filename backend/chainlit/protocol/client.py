@@ -11,10 +11,12 @@ from typing import Literal, Union, get_args
 
 import msgspec
 
-from chainlit.protocol.payloads import AskReplyValue, FileRef, Step
+from chainlit.protocol.payloads import ArtifactAddress, AskReplyValue, FileRef, Step
 
 __all__ = [
     "CLIENT_TAGS",
+    "ArtifactsOp",
+    "ArtifactsUser",
     "AskReply",
     "ClientMsg",
     "HeartbeatAck",
@@ -87,6 +89,15 @@ class Stop(_Msg, tag="stop"):
 class MessageSend(_Msg, tag="message.send"):
     message: Step
     file_references: list[FileRef] = []
+    #: What the address chip showed when the user pressed send -- the
+    #: client's claim, not the server's model. Taken from the screen because
+    #: the agent may have moved the address with a frame still in flight,
+    #: and a message belongs to what the user was looking at. A field rather
+    #: than a key in ``message.metadata``: the server checks it against the
+    #: session's tree and drops an address that names nothing, and that
+    #: dict is the application's to receive untouched. ``None`` is "about
+    #: nothing in particular" -- the chip cleared, or no tree at all.
+    address: ArtifactAddress | None = None
 
 
 # --------------------------------------------------------------------------
@@ -144,6 +155,39 @@ class SidebarUser(_Msg, tag="sidebar.user"):
     rev: int = 0
 
 
+# --------------------------------------------------------------------------
+# Topics and artifacts
+# --------------------------------------------------------------------------
+
+
+ArtifactsOp = Literal["select", "clear", "open"]
+
+
+class ArtifactsUser(_Msg, tag="artifacts.user"):
+    """The user moved the address: by the chip, its cross, the registry or
+    the history tree.
+
+    New. Answered the way ``sidebar.user`` answers a scalar move: by
+    silence while ``rev`` is still the session's, because the client has
+    already drawn the result; a stale ``rev`` or an address that names
+    nothing is answered with the whole ``artifacts.state``.
+
+    ``open`` is ``select`` as far as the address goes. It differs in what
+    the client does to the panel by itself -- activate *and* raise -- and in
+    what the application hook is told. The panel half is deliberately not
+    the server's: an answer without ``force`` is not allowed to raise the
+    panel on a phone, so a server-driven "open" would open nothing there.
+    No ``sidebar.state`` is ever sent in reply to this.
+    """
+
+    op: ArtifactsOp
+    #: Required by ``select`` and ``open``; ignored by ``clear``.
+    topic: str | None = None
+    aid: str | None = None
+    #: The ``rev`` of the last ``artifacts.state`` this client was shown.
+    rev: int = 0
+
+
 ClientMsg = Union[
     Hello,
     HeartbeatAck,
@@ -152,6 +196,7 @@ ClientMsg = Union[
     MessageSend,
     AskReply,
     SidebarUser,
+    ArtifactsUser,
 ]
 
 CLIENT_TAGS: frozenset[str] = frozenset(

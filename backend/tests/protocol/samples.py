@@ -7,10 +7,20 @@ The round-trip tests are only as exhaustive as this file, so
 
 from __future__ import annotations
 
+import msgspec
+
 from chainlit.protocol import client as c, server as s
 from chainlit.protocol.codec import ErrorCode
 from chainlit.protocol.payloads import (
     Action,
+    ArtifactAddress,
+    ArtifactCard,
+    ArtifactCount,
+    ArtifactFact,
+    ArtifactLimits,
+    ArtifactNode,
+    ArtifactThumb,
+    ArtifactTopic,
     AskElementReply,
     AskFileSpec,
     CustomElement,
@@ -58,6 +68,61 @@ SAMPLE_ACTION = Action(
     for_id=SAMPLE_STEP.id,
 )
 
+# Every nested field off its default, or the round-trip of an omitted field
+# proves nothing: a field the decoder mis-spelled would come back as the
+# default it never left.
+SAMPLE_ARTIFACTS = s.ArtifactsState(
+    topics=[
+        ArtifactTopic(id="T1", title="Phone"),
+        ArtifactTopic(id="T2", title="Cases", related=["T1"]),
+    ],
+    artifacts=[
+        ArtifactNode(
+            id="A1",
+            topic="T1",
+            kind="search_photo",
+            title="Phone",
+            status="ready",
+            summary="20 cards, ¥410-980",
+            slot="art-A1",
+            badge="20",
+            card=ArtifactCard(
+                kind_label="Photo search",
+                progress=0.7,
+                progress_text="Searching the catalogue",
+                facts=[ArtifactFact(label="cards", value="20")],
+                thumbs=[ArtifactThumb(url="/public/thumbs/phone-1.svg", price="¥410")],
+                more=16,
+                actions=[
+                    Action(
+                        id="act-A1",
+                        name="shortlist",
+                        payload={"aid": "A1"},
+                        label="Build a shortlist",
+                        variant="primary",
+                    )
+                ],
+            ),
+            card_step="step-card-A1",
+        ),
+        ArtifactNode(
+            id="A1.1",
+            topic="T1",
+            kind="shortlist",
+            title="Shortlist",
+            parent="A1",
+            status="partial",
+        ),
+    ],
+    active=ArtifactAddress(topic="T1", aid="A1.1"),
+    limits=ArtifactLimits(
+        topics=ArtifactCount(used=2, max=3),
+        searches=ArtifactCount(used=1, max=6),
+        artifacts=ArtifactCount(used=2),
+    ),
+    rev=4,
+)
+
 SAMPLE_THREAD = Thread(
     id="thread-1",
     created_at="2026-08-27T09:00:00Z",
@@ -85,7 +150,10 @@ SERVER_SAMPLES: dict[str, s.ServerMsg] = {
     ),
     "hb": s.Heartbeat(seq=7),
     "reload": s.Reload(),
-    "step.upsert": s.StepUpsert(step=SAMPLE_STEP),
+    # The card step of an artifact: the one place `artifact` is set.
+    "step.upsert": s.StepUpsert(
+        step=msgspec.structs.replace(SAMPLE_STEP, artifact="A1")
+    ),
     "step.update": s.StepUpdate(step=SAMPLE_STEP_PATCH),
     "step.delete": s.StepDelete(step_id=SAMPLE_STEP.id),
     "step.stream.start": s.StepStreamStart(step=SAMPLE_STEP),
@@ -138,6 +206,7 @@ SERVER_SAMPLES: dict[str, s.ServerMsg] = {
     "composer.state": s.ComposerState(
         placeholder="Add a correction", hint="**41** of 60 left"
     ),
+    "artifacts.state": SAMPLE_ARTIFACTS,
     "toast": s.Toast(message="Saved", type="success"),
     "account.badge": s.AccountBadge(count=3),
 }
@@ -156,11 +225,14 @@ CLIENT_SAMPLES: dict[str, c.ClientMsg] = {
     "session.clear": c.SessionClear(),
     "stop": c.Stop(),
     "message.send": c.MessageSend(
-        message=SAMPLE_STEP, file_references=[FileRef(id="file-1")]
+        message=SAMPLE_STEP,
+        file_references=[FileRef(id="file-1")],
+        address=ArtifactAddress(topic="T2", aid="A2"),
     ),
     "ask.reply": c.AskReply(
         step_id=SAMPLE_STEP.id,
         value=AskElementReply(submitted=True, props={"choice": "b"}),
     ),
     "sidebar.user": c.SidebarUser(op="preview", element_id="el-3", rev=7),
+    "artifacts.user": c.ArtifactsUser(op="open", topic="T1", aid="A1", rev=4),
 }

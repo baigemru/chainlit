@@ -14,6 +14,10 @@ import msgspec
 
 from chainlit.protocol.payloads import (
     Action,
+    ArtifactAddress,
+    ArtifactLimits,
+    ArtifactNode,
+    ArtifactTopic,
     AskSpec,
     Element,
     SidebarSlotRef,
@@ -28,6 +32,7 @@ __all__ = [
     "AccountBadge",
     "ActionAdd",
     "ActionRemove",
+    "ArtifactsState",
     "AskEnd",
     "AskEndReason",
     "AskStart",
@@ -339,6 +344,38 @@ class ComposerState(_Msg, tag="composer.state"):
     hint: str | None = None
 
 
+class ArtifactsState(_Msg, tag="artifacts.state"):
+    """The topics and artifacts of this thread, whole, as the session holds them.
+
+    New in this protocol, and modelled on ``sidebar.state`` rather than on
+    ``composer.state``: the active address is changed by both sides -- the
+    user through the chip, the application through its agent -- so the
+    frame carries a ``rev`` the client quotes back in ``artifacts.user``,
+    and a stale quote is answered with this frame again. Full and
+    idempotent for the same reason as the panel: it is sent on every
+    reconnect, and a client that does not know what it missed needs
+    "replace everything".
+
+    Nothing here says "flash the chip". The client decides that from the
+    change of ``active`` between two frames of one session; a field for it
+    would flash again on every replay after a reload.
+    """
+
+    topics: list[ArtifactTopic] = []
+    #: In creation order. The tree is drawn from ``parent``, not from the
+    #: position, so a child never has to follow its parent here.
+    artifacts: list[ArtifactNode] = []
+    #: What the next message is about. ``None`` is "nothing in particular"
+    #: -- the user cleared the chip -- and is an answer, not an absence.
+    active: ArtifactAddress | None = None
+    #: ``None`` means the application set no limits, and the client draws no
+    #: counter: a counter against no maximum is a number nobody asked for.
+    limits: ArtifactLimits | None = None
+    #: Monotonic per session; restarts at 0 on a cold resume, as the
+    #: panel's does.
+    rev: int = 0
+
+
 # --------------------------------------------------------------------------
 # Misc
 # --------------------------------------------------------------------------
@@ -386,6 +423,7 @@ ServerMsg = Union[
     SessionHandoff,
     SidebarState,
     ComposerState,
+    ArtifactsState,
     Toast,
     AccountBadge,
 ]

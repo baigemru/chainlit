@@ -480,8 +480,9 @@ async def _read_loop(connection: Connection, scope: anyio.CancelScope) -> None:
 
 
 async def _dispatch(session: Session, message: ClientMsg) -> None:
-    """Six tags. The seventh, ``hb.ack``, is the connection's and never
+    """Seven tags. The eighth, ``hb.ack``, is the connection's and never
     reaches here. Everything else the client can say, it cannot say twice.
+    (``artifacts.user`` has no branch yet and falls through to nothing.)
 
     ``session.clear`` is the one that ends things. "New chat" is the user
     giving the conversation up, so the session is released outright --

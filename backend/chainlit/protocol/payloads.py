@@ -27,6 +27,15 @@ from msgspec import UNSET, UnsetType
 
 __all__ = [
     "Action",
+    "ArtifactAddress",
+    "ArtifactCard",
+    "ArtifactCount",
+    "ArtifactFact",
+    "ArtifactLimits",
+    "ArtifactNode",
+    "ArtifactStatus",
+    "ArtifactThumb",
+    "ArtifactTopic",
     "AskActionReply",
     "AskActionSpec",
     "AskElementReply",
@@ -151,6 +160,14 @@ class Step(msgspec.Struct, rename="camel", omit_defaults=True):
     feedback: Feedback | None = None
     wait: Wait | None = None
     steps: list["Step"] | None = None
+    #: The artifact this step is the feed card of, by id. Set only on the
+    #: step the engine creates for ``cl.Artifacts.upsert(card=...)``; the
+    #: card itself is not here but on the node in ``artifacts.state``, so
+    #: an update of the card is one state frame rather than a step rewrite
+    #: plus an element blob. ``output`` stays a plain-text rendering of the
+    #: card for every reader that has no such state -- a shared thread, the
+    #: history search.
+    artifact: str | None = None
 
 
 class StepPatch(msgspec.Struct, rename="camel", omit_defaults=True):
@@ -194,6 +211,12 @@ class StepPatch(msgspec.Struct, rename="camel", omit_defaults=True):
     generation: Union[dict[str, Any], UnsetType, None] = UNSET
     feedback: Union[Feedback, UnsetType, None] = UNSET
     wait: Union[Wait, UnsetType, None] = UNSET
+    # Mirrored for the patch's own invariant rather than for use: the engine
+    # never re-points a card step, the card's data travels in
+    # ``artifacts.state``. Left out, the field would be the one ``Step``
+    # field a patch cannot state, and the mirror test is there so that is
+    # never an accident.
+    artifact: Union[str, UnsetType, None] = UNSET
 
 
 # --------------------------------------------------------------------------
@@ -324,6 +347,138 @@ class Action(msgspec.Struct, rename="camel", omit_defaults=True):
     #: ``omit_defaults`` keeps ``"default"`` off the wire, so the client has
     #: to read a missing field as ``default``.
     variant: Literal["default", "primary", "secondary", "chip"] = "default"
+
+
+# --------------------------------------------------------------------------
+# Topics and artifacts of one thread
+# --------------------------------------------------------------------------
+#
+# One thread holds many searches and what was built on them. The engine keeps
+# a projection of that tree -- not the application's data, which stays the
+# application's -- because three places of the client draw it (the address
+# chip, the registry, the thread history) and it has to survive a reload and
+# a cold resume without ``on_chat_resume``, the way the panel and the
+# composer do.
+
+ArtifactStatus = Literal["running", "ready", "partial", "failed"]
+
+
+class ArtifactAddress(msgspec.Struct, rename="camel", omit_defaults=True):
+    """What a message is about: a topic, and optionally one artifact in it.
+
+    The one piece of this state both sides change -- the user by the chip,
+    the application by its agent -- which is why it travels with
+    ``message.send`` as what the chip showed, and is checked against the
+    session's tree on arrival rather than stamped from it.
+    """
+
+    topic: str
+    aid: str | None = None
+
+
+class ArtifactTopic(msgspec.Struct, rename="camel", omit_defaults=True):
+    id: str
+    title: str
+    #: Topics this one was started from ("cases for the phone in T1"), for
+    #: drawing the link. Ids, not a tree: a topic may relate to several.
+    related: list[str] = []
+
+
+class ArtifactFact(msgspec.Struct, rename="camel", omit_defaults=True):
+    """One labelled number on a card: "cards 20", "prices ¥410-980"."""
+
+    label: str
+    value: str
+
+
+class ArtifactThumb(msgspec.Struct, rename="camel", omit_defaults=True):
+    """A thumbnail on a card, by URL.
+
+    A URL and never a ``data:`` one: the card lives in thread metadata, and
+    metadata rides the history list, so an inline image would be shipped
+    once per thread per page of it. The engine refuses one before it gets
+    here.
+    """
+
+    url: str
+    price: str = ""
+    label: str = ""
+
+
+class ArtifactCard(msgspec.Struct, rename="camel", omit_defaults=True):
+    """The feed card of an artifact, stated whole.
+
+    Stated whole for the reason ``composer.state`` is: a new card replaces
+    the old one, so a fact the application dropped is gone rather than
+    merged back in. The engine bounds the lists (four facts, four thumbs,
+    three actions) and ``progress`` to ``[0, 1]``; the types here cannot.
+    """
+
+    #: The human name of ``ArtifactNode.kind``, which is a machine string.
+    kind_label: str = ""
+    #: ``None`` is "no bar", which is not the same thing as an empty one.
+    progress: float | None = None
+    progress_text: str = ""
+    facts: list[ArtifactFact] = []
+    thumbs: list[ArtifactThumb] = []
+    #: How many thumbnails were left out, drawn as "+N" after the last one.
+    more: int = 0
+    #: Ordinary actions: they are routed by ``name`` to an
+    #: ``@cl.action_callback`` through the existing HTTP route, and the
+    #: application puts the artifact id in ``payload`` itself. Opening the
+    #: artifact is not one of them -- it is the card's own gesture.
+    actions: list[Action] = []
+
+
+class ArtifactNode(msgspec.Struct, rename="camel", omit_defaults=True):
+    """One artifact: a search, or something built on one.
+
+    ``parent is None`` is a root, and a root is what the search limit
+    counts. The engine checks that ``topic`` exists and that a parent is in
+    the same topic; nothing here can.
+    """
+
+    id: str
+    topic: str
+    #: The application's own word for what this is (``search_photo``,
+    #: ``shortlist``). Machine-readable; ``card.kind_label`` is the human one.
+    kind: str
+    title: str
+    parent: str | None = None
+    status: ArtifactStatus = "running"
+    summary: str = ""
+    #: The panel slot choosing this artifact activates.
+    slot: str | None = None
+    #: The short number shown next to it in the tree and the chip ("20").
+    badge: str | None = None
+    card: ArtifactCard | None = None
+    #: The id of the feed step that draws ``card``. Kept on the node, and
+    #: persisted with it, so that "one card per artifact" survives a cold
+    #: resume: an upsert after it finds the step instead of adding a second.
+    card_step: str | None = None
+
+
+class ArtifactCount(msgspec.Struct, rename="camel", omit_defaults=True):
+    """One limit: how many there are, and how many the application allows.
+
+    ``used`` is the engine's count, computed from the tree; the client draws
+    it and never recounts. ``used > max`` is a legal state -- a thread
+    started under a larger limit -- and only adding more is refused.
+    """
+
+    used: int = 0
+    #: ``None`` is "no limit", not zero.
+    max: int | None = None
+
+
+class ArtifactLimits(msgspec.Struct, rename="camel", omit_defaults=True):
+    # Factories rather than ``ArtifactCount()`` instances: msgspec refuses a
+    # mutable struct as a default, and freezing the count would make every
+    # recount build a new limits object for no reader's benefit.
+    topics: ArtifactCount = msgspec.field(default_factory=ArtifactCount)
+    #: Roots of the tree: a search is what starts a branch.
+    searches: ArtifactCount = msgspec.field(default_factory=ArtifactCount)
+    artifacts: ArtifactCount = msgspec.field(default_factory=ArtifactCount)
 
 
 # --------------------------------------------------------------------------

@@ -407,7 +407,12 @@ class FakeAgentServer:
                         }
                     ],
                 )
-            case "GET", ["assistants", _aid, "schemas"]:
+            case "GET", ["assistants", aid, "schemas"]:
+                # As 0.20 does: an assistant id, never a graph name.
+                try:
+                    uuid.UUID(aid)
+                except ValueError:
+                    raise _HTTPError(422, f"{aid} is not an assistant id") from None
                 return await _json(
                     send,
                     200,

@@ -20,6 +20,7 @@ import {
 
 import Alert from '@/components/Alert';
 import { Loader } from '@/components/Loader';
+import ThreadArtifactTree from '@/components/artifacts/ThreadArtifactTree';
 import ShareDialog from '@/components/share/ShareDialog';
 import {
   AlertDialog,
@@ -465,6 +466,12 @@ export function ThreadList({
                             <p>{thread.name}</p>
                           </TooltipContent>
                         </Tooltip>
+                        {/* Beside the link, not in it: a tap on a topic
+                            chooses it, and must not also navigate. */}
+                        <ThreadArtifactTree
+                          thread={thread}
+                          current={thread.id === currentThreadId}
+                        />
                       </SidebarMenuItem>
                     );
                   })}

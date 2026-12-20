@@ -2122,3 +2122,98 @@ async def test_live_a_cold_resume_gets_the_composer_back(
     assert "__composer" not in hook["metadata"]
     assert hook["in_session"] is None
     assert hook["state"].placeholder == "Add a correction"
+
+
+# --------------------------------------------------------------------------
+# Live uvicorn: the address chip, moved by the user and carried by a message
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("ws_impl", WS_IMPLEMENTATIONS)
+async def test_live_artifacts_select_then_send(
+    ws_impl: str,
+    make_plugin: Callable[..., ChainlitPlugin],  # noqa: F811
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+) -> None:
+    """A tap on the chip and the message right behind it, over a real socket.
+
+    The new branch of the reader and the new field of ``message.send`` at
+    once. The tap is made against the current revision, so it is applied in
+    silence -- no ``artifacts.state`` comes back for it -- and the message
+    typed straight after carries the address the chip now shows, which is
+    what ``on_message`` reads. Then the browser reloads: the session is
+    handed back and the replay states the tree with the user's choice in it,
+    because the tap was the session's state and not only the client's.
+    """
+    plugin = make_plugin()
+    seen: List[Any] = []
+
+    async def on_chat_start() -> None:
+        await cl.Artifacts.upsert_topic("T1", "Phone")
+        await cl.Artifacts.upsert_topic("T2", "Cases")
+        await cl.Artifacts.upsert(
+            "A1", topic="T1", kind="search_photo", title="Phone", slot="art-A1"
+        )
+        await cl.Artifacts.select("T2")
+
+    async def on_message(msg: cl.Message) -> None:
+        seen.append(msg.address)
+        await cl.Message(content=f"noted {msg.content}").send()
+
+    test_config.code.on_chat_start = on_chat_start
+    test_config.code.on_message = on_message
+
+    await asyncio.to_thread(seed_user, db_url, ALICE)
+    cookie = {"Cookie": f"{auth.key}={auth.create_token(ALICE)}"}
+
+    async with live_server(Litestar(plugins=[plugin]), ws=ws_impl) as port:
+        url = f"ws://127.0.0.1:{port}/ws"
+        async with connect(url, additional_headers=cookie) as sock:
+            opening = await open_live(sock, pageLoad=True, threadId=None)
+            thread_id = opening[0]["threadId"]
+            started = await drain_live(sock)
+            [*_, shown] = [f for f in started if f["t"] == "artifacts.state"]
+            assert shown["active"] == {"topic": "T2"}
+
+            await sock.send(
+                json.dumps(
+                    {
+                        "t": "artifacts.user",
+                        "op": "select",
+                        "topic": "T1",
+                        "rev": shown["rev"],
+                    }
+                )
+            )
+            await sock.send(
+                json.dumps(
+                    {
+                        **json.loads(user_message("cheaper")),
+                        "address": {"topic": "T1"},
+                    }
+                )
+            )
+            turn = await drain_live(sock)
+            assert "noted cheaper" in outputs_of(turn), outputs_of(turn)
+            assert [f for f in turn if f["t"] == "artifacts.state"] == [], [
+                f["t"] for f in turn
+            ]
+            assert not [f for f in turn if f["t"] == "sidebar.state"]
+
+        assert seen == [cl.ArtifactAddress(topic="T1")]
+        session = plugin.runner.registry.find_thread(thread_id)
+        assert session is not None
+        deadline = time.monotonic() + 5
+        while session.connected and time.monotonic() < deadline:
+            await asyncio.sleep(0.02)
+
+        async with connect(url, additional_headers=cookie) as again:
+            await again.send(hello(pageLoad=True, threadId=thread_id))
+            replay = await read_live(again, "artifacts.state")
+
+        assert any(f["t"] == "session.ready" and f["restored"] for f in replay), [
+            f["t"] for f in replay
+        ]
+        assert replay[-1]["active"] == {"topic": "T1"}

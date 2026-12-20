@@ -34,6 +34,7 @@ from litestar import WebSocket, websocket
 from litestar.exceptions import WebSocketDisconnect
 
 from chainlit.protocol.client import (
+    ArtifactsUser,
     AskReply,
     ClientMsg,
     HeartbeatAck,
@@ -44,7 +45,12 @@ from chainlit.protocol.client import (
     Stop,
 )
 from chainlit.protocol.codec import MAX_FRAME_BYTES, CloseCode, ErrorCode, decode_client
+from chainlit.protocol.payloads import AskTextReply, Step as StepPayload
 from chainlit.protocol.server import Error, Heartbeat
+from chainlit.ws.artifacts import (
+    apply_user_op as apply_artifacts_op,
+    state_frame as artifacts_frame,
+)
 from chainlit.ws.handshake import Arrival, ThreadStore, arrive, ready_frame, restore
 from chainlit.ws.outbound import FORCE_CLOSE_GRACE
 from chainlit.ws.registry import SessionRegistry
@@ -482,7 +488,6 @@ async def _read_loop(connection: Connection, scope: anyio.CancelScope) -> None:
 async def _dispatch(session: Session, message: ClientMsg) -> None:
     """Seven tags. The eighth, ``hb.ack``, is the connection's and never
     reaches here. Everything else the client can say, it cannot say twice.
-    (``artifacts.user`` has no branch yet and falls through to nothing.)
 
     ``session.clear`` is the one that ends things. "New chat" is the user
     giving the conversation up, so the session is released outright --
@@ -512,7 +517,12 @@ async def _dispatch(session: Session, message: ClientMsg) -> None:
     runner = session.runner
     if isinstance(message, MessageSend):
         if runner is not None:
-            await runner.on_message(session, message.message, message.file_references)
+            await runner.on_message(
+                session,
+                _not_a_card(message.message),
+                message.file_references,
+                address=message.address,
+            )
         return
 
     if isinstance(message, Stop):
@@ -521,7 +531,24 @@ async def _dispatch(session: Session, message: ClientMsg) -> None:
         return
 
     if isinstance(message, AskReply):
+        if isinstance(message.value, AskTextReply):
+            message = msgspec.structs.replace(
+                message,
+                value=AskTextReply(step=_not_a_card(message.value.step)),
+            )
         _deliver_reply(session, message)
+        return
+
+    if isinstance(message, ArtifactsUser):
+        # Session state like the panel, applied with no runner involved. The
+        # runner is reached only for the one case the application must act
+        # on -- a chosen artifact whose tab is not open -- and is handed it
+        # as background work, never awaited here: this is the reader.
+        outcome = apply_artifacts_op(session, message)
+        if outcome.answer:
+            session.send(artifacts_frame(session.artifacts))
+        if outcome.hook is not None and runner is not None:
+            runner.on_artifact_select(session, outcome.hook, message.op)
         return
 
     if isinstance(message, SidebarUser):
@@ -538,6 +565,20 @@ async def _dispatch(session: Session, message: ClientMsg) -> None:
         # awaits happens on a task of the runner's.
         session.release_soon()
         return
+
+
+def _not_a_card(step: StepPayload) -> StepPayload:
+    """The browser's step with ``artifact`` taken off.
+
+    A step the browser sends is the user's, and only the engine makes cards
+    (``cl.Artifacts.upsert``). The field is on the struct the client sends
+    because it is the one ``Step``; left on, the answer to a text question --
+    which is echoed back into the feed as it arrived -- went out drawn as
+    whichever artifact's card the frame named.
+    """
+    if step.artifact is None:
+        return step
+    return msgspec.structs.replace(step, artifact=None)
 
 
 def _deliver_reply(session: Session, message: AskReply) -> None:

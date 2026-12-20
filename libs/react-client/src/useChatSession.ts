@@ -1,6 +1,12 @@
 import { useCallback, useContext, useMemo, useRef } from 'react';
 import { useRecoilCallback, useRecoilValue, useSetRecoilState } from 'recoil';
 import { toast } from 'sonner';
+import {
+  EMPTY_ARTIFACTS,
+  artifactsFromFrame,
+  artifactsPulseState,
+  artifactsState
+} from 'src/artifactsState';
 import { composerFromFrame, composerState } from 'src/composerState';
 import {
   acceptingState,
@@ -57,6 +63,7 @@ import type {
   ServerMsgHandlers
 } from './protocol';
 import type { HelloPayload, SessionDescriptor, SessionSink } from './transport';
+import { noteArtifactsPulse } from './useArtifacts';
 import { EMPTY_SIDEBAR, noteSidebarNews } from './useElementSidebar';
 
 /**
@@ -227,6 +234,23 @@ const useChatSession = () => {
         }
       },
     [transport]
+  );
+
+  // Written whole, and the chip's flash judged against what it replaces --
+  // read off the snapshot rather than inside the atom's updater, so the two
+  // writes stay two writes (client.md §3).
+  const applyArtifactsFrame = useRecoilCallback(
+    ({ set, snapshot }) =>
+      (msg: Extract<ServerMsg, { t: 'artifacts.state' }>) => {
+        const previous =
+          snapshot.getLoadable(artifactsState).valueMaybe() ?? EMPTY_ARTIFACTS;
+        const next = artifactsFromFrame(msg);
+        set(artifactsState, next);
+        set(artifactsPulseState, (pulse) =>
+          noteArtifactsPulse(pulse, previous, next, sessionIdRef.current)
+        );
+      },
+    []
   );
 
   const handlers: ServerMsgHandlers = useMemo(
@@ -482,11 +506,12 @@ const useChatSession = () => {
         setComposer(composerFromFrame(msg));
       },
 
-      'artifacts.state': () => {
-        // Placeholder until the artifacts atom exists: the handler table is
-        // exhaustive, so a tag on the wire with no entry here would not
-        // compile. Dropping the frame is what a client without the feature
-        // would do anyway -- nothing draws the tree yet.
+      'artifacts.state': (msg) => {
+        // The whole tree, from this frame alone, like the composer: a node
+        // the frame leaves out is gone. The feed cards read their node out
+        // of this atom, so an update to a card is this frame and nothing
+        // else.
+        applyArtifactsFrame(msg);
       },
 
       // ---- misc ------------------------------------------------------
@@ -522,6 +547,7 @@ const useChatSession = () => {
       }
     }),
     [
+      applyArtifactsFrame,
       applySidebarFrame,
       chatProfile,
       client,

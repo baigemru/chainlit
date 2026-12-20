@@ -1,5 +1,11 @@
 import { useCallback, useContext } from 'react';
-import { useRecoilValue, useSetRecoilState } from 'recoil';
+import { useRecoilCallback, useRecoilValue, useSetRecoilState } from 'recoil';
+import {
+  EMPTY_ARTIFACTS,
+  IArtifactAddress,
+  artifactsPulseState,
+  artifactsState
+} from 'src/artifactsState';
 import { composerState } from 'src/composerState';
 import {
   acceptingState,
@@ -28,6 +34,39 @@ import type { SessionDescriptor } from './transport';
 
 type PartialBy<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
 
+export interface SendMessageOptions {
+  /**
+   * What the message is about. Leave it out and the chip's address at the
+   * moment of sending goes with it; pass one -- a custom element that knows
+   * its artifact -- and it wins over the chip; pass `null` to send about
+   * nothing in particular. `undefined` is "left out", so a caller can pass
+   * `{ address: props.address }` without silencing the chip.
+   */
+  address?: IArtifactAddress | null;
+}
+
+/**
+ * The address as the wire spells it, or nothing.
+ *
+ * Exported for the tests: which address goes out is the whole of this
+ * client's say in what a message is about. The server checks it against its
+ * model and drops an `aid` it does not know -- but it never substitutes its
+ * own, because the address that counts is the one that was on the screen
+ * when the person pressed Enter, not the one a frame still in flight was
+ * about to put there.
+ */
+export const messageAddress = (
+  options: SendMessageOptions,
+  active: IArtifactAddress | null
+): IArtifactAddress | undefined => {
+  const address = options.address !== undefined ? options.address : active;
+  if (!address) return undefined;
+  return {
+    topic: address.topic,
+    ...(address.aid ? { aid: address.aid } : {})
+  };
+};
+
 const useChatInteract = () => {
   const client = useContext(ChainlitContext);
   const transport = useChatTransport();
@@ -48,6 +87,8 @@ const useChatInteract = () => {
   const setElementSidebar = useSetRecoilState(elementSidebarState);
   const setElementSidebarNews = useSetRecoilState(elementSidebarNewsState);
   const setComposer = useSetRecoilState(composerState);
+  const setArtifacts = useSetRecoilState(artifactsState);
+  const setArtifactsPulse = useSetRecoilState(artifactsPulseState);
   const setCurrentThreadId = useSetRecoilState(currentThreadIdState);
   const setAskUser = useSetRecoilState(askUserState);
   const setProtocolError = useSetRecoilState(protocolErrorState);
@@ -100,6 +141,15 @@ const useChatInteract = () => {
       // The successor's replay states its own composer; until it lands, the
       // words of the conversation just left must not sit over the new one.
       setComposer({});
+      // The tree and its address belong to the thread just left: the chip
+      // must not offer to send the first message of a new chat "→ T2". The
+      // flash record forgets the session, so the successor's first frame is
+      // a baseline; `pulse` is kept so the next flash gets a fresh key.
+      setArtifacts(EMPTY_ARTIFACTS);
+      setArtifactsPulse((pulse) => ({
+        session: undefined,
+        pulse: pulse.pulse
+      }));
       setCurrentThreadId(undefined);
     },
     [
@@ -116,29 +166,42 @@ const useChatInteract = () => {
       setElementSidebar,
       setElementSidebarNews,
       setComposer,
+      setArtifacts,
+      setArtifactsPulse,
       setCurrentThreadId
     ]
   );
 
-  const sendMessage = useCallback(
-    (
-      message: PartialBy<IStep, 'createdAt' | 'id'>,
-      fileReferences: IFileRef[] = []
-    ) => {
-      if (!message.id) {
-        message.id = uuidv4();
-      }
-      if (!message.createdAt) {
-        message.createdAt = new Date().toISOString();
-      }
-      setMessages((oldMessages) => addMessage(oldMessages, message as IStep));
+  // A Recoil callback rather than a `useCallback` over the atom's value:
+  // the address is the chip's *now*, at the press of Enter, and a value
+  // captured on the last render would be one frame behind an agent's switch
+  // that has already redrawn the chip.
+  const sendMessage = useRecoilCallback(
+    ({ snapshot }) =>
+      (
+        message: PartialBy<IStep, 'createdAt' | 'id'>,
+        fileReferences: IFileRef[] = [],
+        options: SendMessageOptions = {}
+      ) => {
+        if (!message.id) {
+          message.id = uuidv4();
+        }
+        if (!message.createdAt) {
+          message.createdAt = new Date().toISOString();
+        }
+        setMessages((oldMessages) => addMessage(oldMessages, message as IStep));
 
-      transport.send({
-        t: 'message.send',
-        message: toWireStep(message as IStep),
-        fileReferences
-      });
-    },
+        const active = (
+          snapshot.getLoadable(artifactsState).valueMaybe() ?? EMPTY_ARTIFACTS
+        ).active;
+        const address = messageAddress(options, active);
+        transport.send({
+          t: 'message.send',
+          message: toWireStep(message as IStep),
+          fileReferences,
+          ...(address ? { address } : {})
+        });
+      },
     [transport, setMessages]
   );
 

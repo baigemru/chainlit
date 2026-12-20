@@ -78,6 +78,7 @@ from chainlit.controllers.sessions import LiveSession, SessionRegistry
 from chainlit.logger import logger
 from chainlit.markdown import get_markdown_str
 from chainlit.persistence.records import (
+    ARTIFACT_STEP_KEY,
     STEP_ACTIONS_KEY,
     ElementRecord,
     FeedbackRecord,
@@ -103,6 +104,7 @@ from chainlit.persistence.storage.disposition import content_disposition, elemen
 from chainlit.persistence.writer import SessionWriter
 from chainlit.protocol.payloads import Element
 from chainlit.security import AuthedRequest
+from chainlit.ws.artifacts import ARTIFACTS_META_KEY, artifacts_tree_meta
 from chainlit.ws.composer import COMPOSER_META_KEY
 from chainlit.ws.sidebar import SIDEBAR_META_KEY
 
@@ -145,12 +147,20 @@ Language = Annotated[
 
 # Metadata keys that belong to the running session and must never travel out
 # on a shared thread: they carry the app's own configuration and the user's
-# environment -- and the engine's own records (the element panel's and the
-# composer's), which describe a screen the reader of a shared thread is not
-# shown.
+# environment -- and the engine's own records (the element panel's, the
+# composer's, the topics-and-artifacts tree), which describe a screen the
+# reader of a shared thread is not shown. Spelled out rather than imported
+# from ``persist.ENGINE_METADATA_KEYS``: that module reaches for
+# ``chainlit.context``, and this half must stay importable without it. A test
+# holds the two sets together.
 PRIVATE_METADATA_KEYS = frozenset({"chat_profile", "chat_settings", "env"}) | frozenset(
-    {SIDEBAR_META_KEY, COMPOSER_META_KEY}
+    {SIDEBAR_META_KEY, COMPOSER_META_KEY, ARTIFACTS_META_KEY}
 )
+
+# The step-metadata keys of the engine's that no reader of a stored thread
+# gets: the buttons replay as frames of their own, and the card mark is a
+# note to the resume, which decides from the stored tree anyway.
+_ENGINE_STEP_KEYS = frozenset({STEP_ACTIONS_KEY, ARTIFACT_STEP_KEY})
 
 # The only element type a client is allowed to write. Everything else is
 # written by the app itself, over the socket.
@@ -320,19 +330,23 @@ def hide_resume_deleted(
 
 
 def without_step_actions(thread: ThreadDetail) -> ThreadDetail:
-    """The thread with each step's stored buttons taken out of its metadata.
+    """The thread with the engine's keys taken out of each step's metadata.
 
-    They are the engine's record of what the websocket replays, not part of
-    the step: a read of the thread has no socket to put them on, and a
-    shared link would otherwise hand every button's payload to whoever holds
-    the link.
+    The stored buttons are the engine's record of what the websocket
+    replays, not part of the step: a read of the thread has no socket to put
+    them on, and a shared link would otherwise hand every button's payload to
+    whoever holds the link. The card mark goes for the same reason -- a
+    reader of a stored thread draws a card step as its plain ``output``.
     """
     thread.steps = [
         msgspec.structs.replace(
             step,
-            metadata={k: v for k, v in step.metadata.items() if k != STEP_ACTIONS_KEY},
+            metadata={
+                k: v for k, v in step.metadata.items() if k not in _ENGINE_STEP_KEYS
+            },
         )
-        if isinstance(step.metadata, dict) and STEP_ACTIONS_KEY in step.metadata
+        if isinstance(step.metadata, dict)
+        and not _ENGINE_STEP_KEYS.isdisjoint(step.metadata)
         else step
         for step in thread.steps
     ]
@@ -771,7 +785,19 @@ class ProjectController(Controller):
             if user is None:
                 raise NotFoundException("User not found")
             data.user_id = user.id
-        return await threads.page(data)
+        page = await threads.page(data)
+        # The tree goes out -- the history draws it under each thread -- but
+        # not the cards: they are most of the record's weight, and a page of
+        # twenty threads would carry every thumbnail of every one of them.
+        for thread in page.data:
+            if ARTIFACTS_META_KEY in thread.metadata:
+                thread.metadata = {
+                    **thread.metadata,
+                    ARTIFACTS_META_KEY: artifacts_tree_meta(
+                        thread.metadata[ARTIFACTS_META_KEY]
+                    ),
+                }
+        return page
 
     @get("/project/thread/{thread_id:uuid}")
     async def get_thread(

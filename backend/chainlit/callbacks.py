@@ -15,6 +15,7 @@ from typing import (
     Callable,
     Dict,
     List,
+    Literal,
     Optional,
     Type,
     TypeVar,
@@ -29,6 +30,7 @@ from chainlit.action import Action
 from chainlit.config import config
 from chainlit.message import Message
 from chainlit.oauth_providers import get_configured_oauth_providers
+from chainlit.protocol.payloads import ArtifactAddress
 from chainlit.step import Step, step
 from chainlit.types import (
     ChatProfile,
@@ -387,6 +389,35 @@ def action_callback(name: str) -> Callable:
         return func
 
     return decorator
+
+
+def on_artifact_select(
+    func: Callable[[ArtifactAddress, Literal["select", "open"]], Any],
+) -> Callable[[ArtifactAddress, Literal["select", "open"]], Any]:
+    """Hook for the one choice of the user's the application has to act on.
+
+    The user moves the address -- the chip, the registry, the history tree --
+    and the engine applies it by itself; the client brings the artifact's
+    panel tab forward by itself as well. This is called only when it cannot:
+    the chosen artifact has no ``slot``, or its slot is not open in the panel
+    any more (the user closed the tab, a cold resume dropped it). Then only
+    the application can fill the tab again -- with ``cl.Sidebar.set_slot``,
+    ``activate="force"`` for ``op == "open"`` (the user asked to see it) and
+    ``activate=False`` for ``"select"`` (the user only pointed at it).
+
+    Not called for a topic alone, for clearing the address, for an address
+    that names nothing, or for ``cl.Artifacts.select`` -- the application
+    knows what it chose itself.
+
+    Run as background work: choosing a topic must not lock the composer, so
+    the hook runs beside an ``on_message`` that may be in progress, and must
+    not assume it is alone. It lights the spinner while it runs.
+
+    Args:
+        func: ``(address, op)``; ``address.aid`` is always set.
+    """
+    config.code.on_artifact_select = wrap_user_function(func)
+    return func
 
 
 def account(cls: Type[S]) -> Type[S]:

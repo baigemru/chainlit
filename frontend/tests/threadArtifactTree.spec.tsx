@@ -1,0 +1,302 @@
+import { fireEvent, render as renderBase } from '@testing-library/react';
+import i18n from 'i18next';
+import { ReactElement } from 'react';
+import { initReactI18next } from 'react-i18next';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { useRecoilState } from 'recoil';
+import { RecoilRoot } from 'recoil';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  ARTIFACTS_META_KEY,
+  type IArtifactsState,
+  buildArtifactTree,
+  threadHistoryState
+} from '@chainlit/react-client';
+
+import ThreadArtifactTree from '@/components/artifacts/ThreadArtifactTree';
+import { SidebarProvider } from '@/components/ui/sidebar';
+
+import { purchase } from './artifactsFixture';
+
+const mockLive = vi.fn();
+const mockSelect = vi.fn();
+const mockOpen = vi.fn();
+const mockMobile = vi.fn();
+
+// `parseArtifactsMeta` and `buildArtifactTree` are the real ones: the other
+// threads' trees go through exactly the converter the frame goes through.
+vi.mock('@chainlit/react-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@chainlit/react-client')>()),
+  // The package's atom belongs to the package's own recoil, not to the one
+  // the RecoilRoot below comes from.
+  threadHistoryState: (await import('recoil')).atom<any>({
+    key: 'testThreadHistory',
+    default: undefined
+  }),
+  useArtifacts: () => {
+    const state = mockLive();
+    return {
+      state,
+      address: state.active,
+      tree: buildArtifactTree(state),
+      select: mockSelect,
+      clear: vi.fn(),
+      open: mockOpen
+    };
+  }
+}));
+
+vi.mock('@/hooks/use-mobile', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/use-mobile')>()),
+  useIsMobile: () => mockMobile()
+}));
+
+const EMPTY: IArtifactsState = {
+  topics: [],
+  artifacts: [],
+  active: null,
+  limits: null,
+  rev: 0
+};
+
+/** Another thread's record, as the history list carries it: no rev. */
+const record = (state: IArtifactsState) => {
+  const { rev: _rev, ...meta } = state;
+  return { [ARTIFACTS_META_KEY]: meta };
+};
+
+const lamp = (): IArtifactsState => ({
+  topics: [
+    { id: 'T1', title: 'Ночник капибара', related: [] },
+    { id: 'T2', title: 'Абажур', related: [] }
+  ],
+  artifacts: [
+    {
+      id: 'A1',
+      topic: 'T1',
+      kind: 'search_text',
+      title: 'Ночник',
+      status: 'ready',
+      summary: ''
+    }
+  ],
+  active: { topic: 'T1', aid: 'A1' },
+  limits: null,
+  rev: 0
+});
+
+const render = (ui: ReactElement) =>
+  renderBase(
+    <RecoilRoot>
+      <MemoryRouter initialEntries={['/thread/t-1']}>
+        <SidebarProvider>
+          <Routes>
+            <Route path="/thread/t-1" element={ui} />
+            <Route path="/thread/:id" element={<p id="elsewhere">away</p>} />
+          </Routes>
+        </SidebarProvider>
+      </MemoryRouter>
+    </RecoilRoot>
+  );
+
+const tree = (id: string) =>
+  document.querySelector<HTMLElement>(`[data-thread-tree="${id}"]`);
+const ids = (selector: string) =>
+  Array.from(document.querySelectorAll(selector)).map(
+    (el) =>
+      el.getAttribute('data-tree-artifact') ??
+      el.getAttribute('data-tree-topic')
+  );
+
+beforeAll(async () => {
+  await i18n.use(initReactI18next).init({ lng: 'en', resources: {} });
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockLive.mockReturnValue(purchase());
+  mockMobile.mockReturnValue(false);
+});
+
+describe('the tree under a thread in the history', () => {
+  it('draws the current thread from the live state, expanded to artifacts', () => {
+    // The record in the list is stale: it says another tree entirely.
+    render(
+      <ThreadArtifactTree
+        thread={{ id: 't-1', metadata: record(lamp()) }}
+        current
+      />
+    );
+
+    expect(tree('t-1')!.hasAttribute('data-current')).toBe(true);
+    expect(ids('[data-tree-topic]')).toEqual(['T1', 'T2']);
+    expect(ids('[data-tree-artifact]')).toEqual(['A1', 'A1.1', 'A1.2', 'A2']);
+    expect(tree('t-1')!.textContent).toContain('Смартфон Xiaomi');
+    expect(tree('t-1')!.textContent).not.toContain('Ночник');
+    expect(
+      document
+        .querySelector('[data-tree-artifact="A2"]')!
+        .hasAttribute('data-active')
+    ).toBe(true);
+    // The searches counter closes the current thread's tree.
+    expect(
+      tree('t-1')!.querySelector('[data-artifact-counters]')!.textContent
+    ).toBe('Searches 2 of 6');
+  });
+
+  it('draws another thread from its metadata, folded to a topic count', () => {
+    render(
+      <ThreadArtifactTree
+        thread={{ id: 't-2', metadata: record(lamp()) }}
+        current={false}
+      />
+    );
+
+    expect(tree('t-2')!.hasAttribute('data-current')).toBe(false);
+    expect(
+      document
+        .querySelector('[data-tree-toggle]')!
+        .getAttribute('aria-expanded')
+    ).toBe('false');
+    expect(tree('t-2')!.textContent).toContain('2 topics');
+    expect(document.querySelector('[data-tree-topic]')).toBeNull();
+
+    fireEvent.click(document.querySelector('[data-tree-toggle]')!);
+
+    expect(ids('[data-tree-topic]')).toEqual(['T1', 'T2']);
+    expect(ids('[data-tree-artifact]')).toEqual(['A1']);
+    // Another thread's address is not this chat's chip, and has no counter.
+    expect(document.querySelector('[data-active]')).toBeNull();
+    expect(tree('t-2')!.querySelector('[data-artifact-counters]')).toBeNull();
+  });
+
+  it('goes no deeper than topics on a phone, with a count on each', () => {
+    mockMobile.mockReturnValue(true);
+
+    render(<ThreadArtifactTree thread={{ id: 't-1' }} current />);
+
+    expect(ids('[data-tree-topic]')).toEqual(['T1', 'T2']);
+    expect(document.querySelector('[data-tree-artifact]')).toBeNull();
+    expect(
+      document.querySelector('[data-tree-topic="T1"]')!.textContent
+    ).toContain('· 3');
+    // The topic is as deep as it goes, so it carries the active mark.
+    expect(
+      document.querySelector('[data-tree-topic="T2"]')!.className
+    ).toContain('ring-primary/40');
+  });
+
+  it('in the current thread a topic chooses and an artifact opens', () => {
+    render(<ThreadArtifactTree thread={{ id: 't-1' }} current />);
+
+    fireEvent.click(document.querySelector('[data-tree-topic="T1"]')!);
+    expect(mockSelect).toHaveBeenCalledWith('T1');
+
+    fireEvent.click(document.querySelector('[data-tree-artifact="A1.1"]')!);
+    expect(mockOpen).toHaveBeenCalledWith('A1.1');
+    expect(document.querySelector('#elsewhere')).toBeNull();
+  });
+
+  it('names a node by its kind in another thread too, from the projection', () => {
+    // `list_threads` cuts the card down to its kind label; the row must
+    // read the same as the live tree does, not fall back to the title.
+    const state = lamp();
+    state.artifacts[0] = {
+      ...state.artifacts[0],
+      card: { kindLabel: 'Поиск по описанию' } as any
+    };
+    render(
+      <ThreadArtifactTree
+        thread={{ id: 't-2', metadata: record(state) }}
+        current={false}
+      />
+    );
+    fireEvent.click(document.querySelector('[data-tree-toggle]')!);
+
+    expect(
+      document.querySelector('[data-tree-artifact="A1"]')!.textContent
+    ).toBe('A1Поиск по описанию');
+  });
+
+  it('in another thread a tap is the way into it', () => {
+    render(
+      <ThreadArtifactTree
+        thread={{ id: 't-2', metadata: record(lamp()) }}
+        current={false}
+      />
+    );
+    fireEvent.click(document.querySelector('[data-tree-toggle]')!);
+
+    fireEvent.click(document.querySelector('[data-tree-topic="T2"]')!);
+
+    expect(mockSelect).not.toHaveBeenCalled();
+    expect(document.querySelector('#elsewhere')).not.toBeNull();
+  });
+
+  it('falls back to the record while the session has said nothing yet', () => {
+    mockLive.mockReturnValue(EMPTY);
+
+    render(
+      <ThreadArtifactTree
+        thread={{ id: 't-1', metadata: record(lamp()) }}
+        current
+      />
+    );
+
+    expect(ids('[data-tree-topic]')).toEqual(['T1', 'T2']);
+  });
+
+  it('draws nothing for a thread without topics, or with a bad record', () => {
+    mockLive.mockReturnValue(EMPTY);
+
+    const { container } = render(
+      <>
+        <ThreadArtifactTree thread={{ id: 't-1' }} current />
+        <ThreadArtifactTree
+          thread={{ id: 't-3', metadata: { [ARTIFACTS_META_KEY]: 'garbage' } }}
+          current={false}
+        />
+      </>
+    );
+
+    expect(container.querySelector('[data-thread-tree]')).toBeNull();
+  });
+
+  it('keeps the tree of the thread it leaves, for the row it leaves behind', () => {
+    // The list was fetched while the thread was new: its record has no
+    // tree, and a switch does not fetch it again.
+    const Row = ({ current }: { current: boolean }) => {
+      const [history] = useRecoilState(threadHistoryState);
+      return (
+        <ThreadArtifactTree thread={history!.threads![0]} current={current} />
+      );
+    };
+    const app = (current: boolean) => (
+      <RecoilRoot
+        initializeState={({ set }) =>
+          set(threadHistoryState, {
+            threads: [{ id: 't-1', name: 'phones', createdAt: '' }]
+          })
+        }
+      >
+        <MemoryRouter>
+          <SidebarProvider>
+            <Row current={current} />
+          </SidebarProvider>
+        </MemoryRouter>
+      </RecoilRoot>
+    );
+    const { rerender } = renderBase(app(true));
+    expect(ids('[data-tree-topic]')).toEqual(['T1', 'T2']);
+
+    // `clear()` on the way out: the atom is the next thread's, and empty.
+    mockLive.mockReturnValue(EMPTY);
+    rerender(app(false));
+
+    expect(tree('t-1')!.hasAttribute('data-current')).toBe(false);
+    fireEvent.click(document.querySelector('[data-tree-toggle]')!);
+    expect(ids('[data-tree-topic]')).toEqual(['T1', 'T2']);
+    expect(ids('[data-tree-artifact]')).toEqual(['A1', 'A1.1', 'A1.2', 'A2']);
+  });
+});

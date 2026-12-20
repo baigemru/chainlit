@@ -89,6 +89,7 @@ from chainlit.protocol.payloads import (
 from chainlit.protocol.server import ComposerState, Error
 from chainlit.runner import ApplicationRunner, ThreadStoreAdapter
 from chainlit.transit_store import TransitStore
+from chainlit.ws.artifacts import artifacts_from_meta
 from chainlit.ws.connection import HEARTBEAT_INTERVAL_MS, _dispatch
 from chainlit.ws.handshake import arrive, ready_frame, restore
 from chainlit.ws.registry import ClaimOutcome, SessionRegistry
@@ -322,6 +323,7 @@ class _Run:
         self.session: Optional[Session] = None
         self.ask: Optional[PendingAsk] = None
         self.sent_values: List[Tuple[Any, Any]] = []
+        self.artifact_selects: List[Tuple[Any, str]] = []
         self.on_open: Optional[str] = None
         self.fresh_page_load: bool = True
 
@@ -350,7 +352,12 @@ class _Run:
             seen["account_badge_user"] = getattr(user, "identifier", None)
             return ACCOUNT_BADGE_COUNT
 
+        async def on_artifact_select(address: Any, op: str) -> None:
+            runs["artifact_select"] = runs.get("artifact_select", 0) + 1
+            self.artifact_selects.append((msgspec.to_builtins(address), op))
+
         hooks = {
+            "artifact_select": on_artifact_select,
             "chat_start": on_chat_start,
             "chat_resume": on_chat_resume,
             "thread_ready": on_thread_ready,
@@ -456,6 +463,8 @@ class _Run:
         session.composer = ComposerState(
             placeholder=given.composer_placeholder, hint=given.composer_hint
         )
+        session.artifacts = artifacts_from_meta(given.artifacts)
+        session.artifacts.rev = given.artifacts_rev
         for step in given.transcript:
             wait = msgspec.convert(dict(step.wait), Wait) if step.wait else None
             entry = TranscriptEntry(
@@ -672,6 +681,11 @@ class _Run:
         payload: Dict[str, Any] = dict(incoming.payload)
         if incoming.tag == "ask.reply" and "value" in payload:
             payload["value"] = self._reply_value(payload["value"])
+        if incoming.tag == "artifacts.user" and "rev" not in payload:
+            # As for the panel: what a real client quotes is the revision of
+            # the last tree it was shown.
+            session = self.session
+            payload["rev"] = session.artifacts.rev if session is not None else 0
         if incoming.tag == "sidebar.user" and "rev" not in payload:
             # What a real client quotes: the revision of the last panel it
             # was shown. A row states one itself only when it is about a
@@ -764,6 +778,12 @@ class _Run:
             "sidebar_active": session.sidebar.active if session else None,
             "sidebar_visible": session.sidebar.visible if session else False,
             "composer": (msgspec.to_builtins(session.composer) if session else None),
+            "artifacts_active": (
+                msgspec.to_builtins(session.artifacts.active)
+                if session is not None and session.artifacts.active is not None
+                else None
+            ),
+            "artifact_selects": list(self.artifact_selects),
             "deleted_steps": list(self.records.deleted_steps),
             "deleted_elements": list(self.records.deleted_elements),
         }

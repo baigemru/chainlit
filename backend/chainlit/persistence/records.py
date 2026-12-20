@@ -30,6 +30,15 @@ MAX_PAGE_SIZE = 100
 # link -- the buttons travel as ``action.add`` frames, not inside the step.
 STEP_ACTIONS_KEY = "__actions"
 
+# The key that marks a step as an artifact's card in the feed: the artifact
+# id. The engine's, like ``__actions``, and taken out before any reader sees
+# the metadata. A mark and not an authority -- ``message.metadata`` is the
+# browser's to fill, so a resume believes a step is a card only when a node
+# of the stored tree names it (``ArtifactNode.card_step``). Every write of a
+# card step carries it, because nothing in ``upsert_step`` carries it across
+# a write that leaves it out.
+ARTIFACT_STEP_KEY = "__artifact"
+
 
 class FeedbackRecord(
     Struct, rename="camel", omit_defaults=True, kw_only=True, frozen=True

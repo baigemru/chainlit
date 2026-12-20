@@ -45,6 +45,7 @@ from chainlit.persistence.writer import (
 )
 from chainlit.protocol.payloads import (
     Action as ActionPayload,
+    ArtifactAddress,
     AskTextReply,
     AskTextSpec,
     Element,
@@ -52,6 +53,7 @@ from chainlit.protocol.payloads import (
     Step,
 )
 from chainlit.utils import utc_now
+from chainlit.ws.artifacts import ARTIFACTS_META_KEY, artifacts_from_meta
 from chainlit.ws.composer import (
     COMPOSER_META_KEY,
     state_from_meta as composer_from_meta,
@@ -426,7 +428,12 @@ class ApplicationRunner:
         if profile := metadata.get("chat_profile"):
             session.chat_profile = profile
         session.parent_thread_id = detail.parent_thread_id
-        session.transcript[:] = _transcript_of(detail)
+        # Before the transcript, which needs it: a step is an artifact's card
+        # because a node of this tree names it, not because its metadata
+        # says so -- that dict is the browser's to fill.
+        session.artifacts = artifacts_from_meta(engine_metadata.get(ARTIFACTS_META_KEY))
+        cards = session.artifacts.card_steps()
+        session.transcript[:] = _transcript_of(detail, cards)
         # Only on this path. A session that is merely reconnecting is
         # ``kept`` and never reaches here, and its panel is the live model --
         # rebuilding it from rows would undo whatever the application has
@@ -450,7 +457,7 @@ class ApplicationRunner:
             session.writer.open_gate()
         # The replay sends it as a snapshot; ``on_ready`` hands the same dict
         # to the hooks once the screen has been rebuilt from it.
-        arrival.resumed_thread = _thread_dict(detail)
+        arrival.resumed_thread = _thread_dict(detail, cards)
         return True
 
     async def _disown_thread(self, session: Session) -> None:
@@ -779,9 +786,18 @@ class ApplicationRunner:
     # ---------------------------------------------------- CallbackRunner API
 
     async def on_message(
-        self, session: Session, message: Step, file_references: Sequence[FileRef] = ()
+        self,
+        session: Session,
+        message: Step,
+        file_references: Sequence[FileRef] = (),
+        *,
+        address: Optional[ArtifactAddress] = None,
     ) -> None:
-        """A message from the composer: an answer if a text question is open."""
+        """A message from the composer: an answer if a text question is open.
+
+        An answer ignores ``address``: it is about the question on screen,
+        whatever the chip says.
+        """
         ask = session.pending_ask
         if (
             ask is not None
@@ -796,10 +812,28 @@ class ApplicationRunner:
             ask.future.set_result(AskTextReply(step=message))
             return
 
-        self._launch(session, self._process(session, message, file_references))
+        self._launch(session, self._process(session, message, file_references, address))
+
+    def on_artifact_select(
+        self, session: Session, address: ArtifactAddress, op: str
+    ) -> None:
+        """Run ``@cl.on_artifact_select`` as background work, if there is one.
+
+        Background because choosing a topic must not lock the composer: the
+        user picks the shortlist and keeps typing, and a hook rebuilding its
+        tab runs beside that message's ``on_message``.
+        """
+        hook = self.code.on_artifact_select
+        if hook is None:
+            return
+        self.launch_background(session, hook(address, op))
 
     async def _process(
-        self, session: Session, message: Step, file_references: Sequence[FileRef]
+        self,
+        session: Session,
+        message: Step,
+        file_references: Sequence[FileRef],
+        address: Optional[ArtifactAddress] = None,
     ) -> None:
         from chainlit.message import ErrorMessage
 
@@ -807,7 +841,7 @@ class ApplicationRunner:
         emitter.resync_task_indicator()
         try:
             user_message = await self.record_user_message(
-                session, message, file_references=file_references
+                session, message, file_references=file_references, address=address
             )
             if self.code.on_message:
                 await self.code.on_message(user_message)
@@ -827,8 +861,15 @@ class ApplicationRunner:
         message: Step,
         *,
         file_references: Sequence[FileRef] = (),
+        address: Optional[ArtifactAddress] = None,
     ) -> Any:
-        """Transcript, persistence, first interaction -- not ``on_message``."""
+        """Transcript, persistence, first interaction -- not ``on_message``.
+
+        ``address`` is checked here, against the tree as it stands when the
+        message lands, and only the part of the claim that names something
+        survives -- which is all or nothing. The browser said what its chip
+        showed; the server decides whether that is anything.
+        """
         from chainlit.chat_context import chat_context
         from chainlit.element import Element as ElementObject
         from chainlit.message import Message
@@ -837,6 +878,15 @@ class ApplicationRunner:
         step_dict = msgspec.to_builtins(message)
         user_message = Message.from_dict(step_dict)
         user_message.created_at = utc_now()
+        user_message.address = session.artifacts.resolve(address)
+        if address is not None and user_message.address is None:
+            logger.warning(
+                "Session %s: a message arrived addressed to %s/%s, which this "
+                "thread does not have; delivered with no address",
+                session.id,
+                address.topic,
+                address.aid,
+            )
         chat_context.add(user_message)
         await user_message._create()
 
@@ -1150,8 +1200,16 @@ def current_runner() -> ApplicationRunner:
 # ---------------------------------------------------------------- adapters
 
 
-def _transcript_of(detail: ThreadDetail) -> list[TranscriptEntry]:
-    """The stored thread in the shape the replay sends."""
+def _transcript_of(
+    detail: ThreadDetail, cards: Optional[Mapping[str, str]] = None
+) -> list[TranscriptEntry]:
+    """The stored thread in the shape the replay sends.
+
+    ``cards`` is ``{step id: artifact id}`` off the stored tree; a step it
+    names goes out with ``artifact`` set, and every step leaves its card mark
+    behind. Without it -- a read that has no tree to hand -- a card is the
+    plain text of its ``output``, which is what the step carries it as.
+    """
     by_step: dict[str, TranscriptEntry] = {}
     entries: list[TranscriptEntry] = []
     for record in detail.steps:
@@ -1166,8 +1224,12 @@ def _transcript_of(detail: ThreadDetail) -> list[TranscriptEntry]:
         # The buttons leave the metadata here and travel beside the step,
         # as the ``action.add`` frames they were sent as.
         actions, metadata = persist.split_step_actions(stored.get("metadata"))
+        metadata = persist.strip_artifact_mark(metadata)
         if metadata is not None:
             stored["metadata"] = metadata
+        stored.pop("artifact", None)
+        if cards and record.id in cards:
+            stored["artifact"] = cards[record.id]
         step = msgspec.convert(stored, Step)
         entry = TranscriptEntry(
             step=step,
@@ -1206,18 +1268,25 @@ def _present(record: Mapping[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in record.items() if v is not None}
 
 
-def _thread_dict(detail: ThreadDetail) -> dict[str, Any]:
+def _thread_dict(
+    detail: ThreadDetail, cards: Optional[Mapping[str, str]] = None
+) -> dict[str, Any]:
     """The ``ThreadDict`` the hooks have always received.
 
     Nulls stripped throughout: the same dict is the ``thread.resume``
     snapshot, and the wire structs want an absent field, not a null one.
     A step's buttons are taken out of its metadata: the hooks never had
-    them, and the replay sends them as frames of their own.
+    them, and the replay sends them as frames of their own. So is the card
+    mark; a card step says what it is in ``artifact`` instead -- the
+    snapshot is what the client draws the feed from, and it has to know.
     """
     thread = _without_nulls(msgspec.to_builtins(detail))
     for step in thread.get("steps", ()):
         if "metadata" in step:
             _, step["metadata"] = persist.split_step_actions(step["metadata"])
+            step["metadata"] = persist.strip_artifact_mark(step["metadata"])
+        if cards and step.get("id") in cards:
+            step["artifact"] = cards[step["id"]]
     return thread
 
 

@@ -341,3 +341,63 @@ def test_deleted_hooks_are_gone():
         "on_settings_edit",
     ):
         assert not hasattr(callbacks, name), name
+
+
+async def test_on_artifact_select_registers_and_runs_beside_the_turn(
+    test_config: config.ChainlitConfig, session_factory: Any
+) -> None:
+    """Choosing a topic must not lock the composer.
+
+    The hook rebuilds a tab -- real work, so it is shown as running -- but
+    the user picked the shortlist in order to say something about it, and a
+    hook launched as the turn would hold the composer shut until it ended.
+    """
+    from chainlit.protocol.payloads import ArtifactAddress
+    from chainlit.protocol.server import TaskIndicator
+    from chainlit.runner import ApplicationRunner
+    from chainlit.ws.registry import SessionRegistry
+
+    seen: list = []
+    release = asyncio.Event()
+
+    @callbacks.on_artifact_select
+    async def rebuild(address: ArtifactAddress, op: str) -> None:
+        seen.append((address, op))
+        await release.wait()
+
+    assert test_config.code.on_artifact_select is not None
+
+    runner = ApplicationRunner(test_config, registry=SessionRegistry())
+    session = session_factory(runner=runner)
+    address = ArtifactAddress(topic="T1", aid="A1")
+
+    runner.on_artifact_select(session, address, "open")
+    await asyncio.sleep(0)
+
+    assert seen == [(address, "open")]
+    assert session.background_tasks
+    assert session.current_task is None
+    assert session.accepting
+    indicators = [
+        f for f in session.outbound.pending_frames if isinstance(f, TaskIndicator)
+    ]
+    assert indicators
+    assert indicators[-1].accepting
+    assert indicators[-1].running
+
+    release.set()
+    await asyncio.gather(*session.background_tasks)
+
+
+async def test_on_artifact_select_absent_is_nothing(
+    test_config: config.ChainlitConfig, session_factory: Any
+) -> None:
+    from chainlit.protocol.payloads import ArtifactAddress
+    from chainlit.runner import ApplicationRunner
+    from chainlit.ws.registry import SessionRegistry
+
+    runner = ApplicationRunner(test_config, registry=SessionRegistry())
+    session = session_factory(runner=runner)
+    runner.on_artifact_select(session, ArtifactAddress(topic="T1", aid="A1"), "select")
+    assert not session.background_tasks
+    assert session.outbound.pending_frames == ()

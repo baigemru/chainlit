@@ -49,12 +49,28 @@ import chainlit
 # Changed 2026-10-06, subscription cards on the account page:
 #   AccountOpenUrl -- the fourth thing an action hook returns: the browser
 #     leaves for an http(s) address, a payment page.
+# Changed 2026-12-20, one thread with topics and artifacts:
+#   Artifacts, on_artifact_select -- the tree the chip, the registry and the
+#     history draw, and the one choice of the user's the application acts on;
+#   ArtifactAddress, ArtifactCard, ArtifactFact, ArtifactThumb, ArtifactTopic,
+#     ArtifactNode, ArtifactsState -- the wire structs, exported as they are:
+#     a second class per shape would be a second place for it to drift;
+#   ArtifactLimitError -- what adding past a limit raises.
 EXPECTED_EXPORTS = {
     "AccountOpenThread",
     "AccountOpenUrl",
     "AccountRefresh",
     "AccountToast",
     "Action",
+    "ArtifactAddress",
+    "ArtifactCard",
+    "ArtifactFact",
+    "ArtifactLimitError",
+    "ArtifactNode",
+    "ArtifactThumb",
+    "ArtifactTopic",
+    "Artifacts",
+    "ArtifactsState",
     "AskActionMessage",
     "AskElementMessage",
     "AskFileMessage",
@@ -102,6 +118,7 @@ EXPECTED_EXPORTS = {
     "on_account_update",
     "on_app_shutdown",
     "on_app_startup",
+    "on_artifact_select",
     "on_chat_end",
     "on_chat_resume",
     "on_chat_start",

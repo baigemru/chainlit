@@ -13,6 +13,7 @@ from chainlit.config import config
 from chainlit.context import context, local_steps
 from chainlit.element import CustomElement, ElementBased
 from chainlit.protocol.payloads import (
+    ArtifactAddress,
     AskActionSpec,
     AskElementSpec,
     AskFileSpec,
@@ -321,6 +322,15 @@ class Message(MessageBase):
         resume (Literal["keep", "delete"], optional): Whether the message survives a thread resume of a dead session. "keep" (default) — regular behavior. "delete" — on resume the message is hidden and deleted from the data layer together with its elements.
         anchor (Literal["top", "bottom", "none"], optional): Where the view goes when this message arrives, overriding the `assistant_message_anchor` feature for this message alone. "top" — pinned to the top of the viewport. "bottom" — the view follows it to the end, once. "none" — the view does not move; the message lands after whatever is already anchored. Defaults to None, which leaves the decision to the config.
     """
+
+    #: On a message the user sent: the topic (and artifact) the address chip
+    #: showed when they pressed send, checked against ``cl.Artifacts`` on
+    #: arrival -- an address naming nothing there is ``None`` and a warning.
+    #: What was on the user's screen, so an agent's ``cl.Artifacts.select``
+    #: racing the keystroke cannot redirect it. ``None`` is "about nothing
+    #: in particular": the chip was cleared, or there is no tree. Never set
+    #: on an answer to ``AskUserMessage`` -- that is about the question.
+    address: Optional[ArtifactAddress] = None
 
     def __init__(
         self,

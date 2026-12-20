@@ -49,6 +49,7 @@ from ._utils import is_path_inside
 if TYPE_CHECKING:
     from chainlit.action import Action
     from chainlit.message import Message
+    from chainlit.protocol.payloads import ArtifactAddress
     from chainlit.types import (
         ChatProfile,
         Starter,
@@ -555,6 +556,9 @@ class CodeSettings:
     on_chat_resume: Optional[Callable[["ThreadDict"], Any]] = None
     on_thread_ready: Optional[Callable[["ThreadDict"], Any]] = None
     on_message: Optional[Callable[["Message"], Any]] = None
+    # The user chose an artifact whose panel tab is not open; see
+    # ``callbacks.on_artifact_select``.
+    on_artifact_select: Optional[Callable[["ArtifactAddress", str], Any]] = None
     set_chat_profiles: Optional[
         Callable[[Optional["User"], Optional["str"]], Awaitable[List["ChatProfile"]]]
     ] = None

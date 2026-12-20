@@ -141,6 +141,72 @@ class Artifacts:
 `action_callback` (`callbacks.py:377`, `config.py:533-555`, поле в `CodeSettings`). На `select`
 из самого приложения хук не зовётся: оно знает, что переключило.
 
+**Итог волны 1 (агент B): точные сигнатуры и решения по контракту.** Сверяться с этим блоком,
+а не с наброском выше.
+
+```python
+import chainlit as cl
+# cl.Artifacts — все методы статические; мутирующие — async
+await cl.Artifacts.upsert_topic(id: str, title: str, *, related: Sequence[str] = ())
+await cl.Artifacts.upsert(id: str, *, topic: str, kind: str, title: str,
+        parent: str | None = None, status: Literal["running","ready","partial","failed"] = "running",
+        summary: str = "", slot: str | None = None, badge: str | None = None,
+        card: cl.ArtifactCard | None = None, select: bool = False)  # -> None
+await cl.Artifacts.remove(id: str)
+await cl.Artifacts.select(topic: str, aid: str | None = None)   # ValueError, если адреса нет
+await cl.Artifacts.clear_selection()
+await cl.Artifacts.set_limits(*, topics: int | None = None, searches: int | None = None,
+        artifacts: int | None = None)                            # все None — счётчика нет
+await cl.Artifacts.replace(state: cl.ArtifactsState)
+cl.Artifacts.can_add(*, root: bool, new_topic: bool = False) -> bool
+cl.Artifacts.next_id(parent: str | None = None) -> str          # "A3" / "A1.2"
+cl.Artifacts.next_topic_id() -> str                              # "T3" (нет в наброске)
+cl.Artifacts.address() -> cl.ArtifactAddress | None
+cl.Artifacts.state() -> cl.ArtifactsState                        # модель, только читать
+
+cl.ArtifactCard(kind_label="", progress=None, progress_text="", facts=[], thumbs=[], more=0,
+                actions=[])          # actions: список cl.Action — движок сам приводит к проводу
+cl.ArtifactFact(label, value)        # позиционно: cl.ArtifactFact("карточек", "20")
+cl.ArtifactThumb(url, price="", label="")
+cl.ArtifactAddress(topic, aid=None)
+cl.ArtifactTopic(id, title, related=[]), cl.ArtifactNode(...)   # для replace()
+cl.ArtifactsState(topics=[], artifacts=[], active=None, limits=None, rev=0)
+cl.ArtifactLimitError                # .which ∈ {"topics","searches","artifacts"}, .used, .max
+
+@cl.on_artifact_select
+async def on_select(address: cl.ArtifactAddress, op: Literal["select", "open"]) -> None: ...
+
+msg.address  # cl.Message.address: cl.ArtifactAddress | None — в on_message
+```
+
+Модель — `backend/chainlit/ws/artifacts.py`, фасад — `backend/chainlit/artifacts.py`.
+
+Решения, которых не было в наброске:
+
+- **`rev` и ход пользователя.** Применённый молча `artifacts.user` `rev` **не двигает**: клиент
+  локально `rev` не двигает (§4), и сдвиг на сервере делал бы следующий тап «устаревшим», то
+  есть полным кадром. Здесь сознательное отличие от панели. `rev` растёт только на мутациях
+  приложения.
+- **Когда зовётся хук.** Только `select`/`open` с `aid`, у узла которого нет `slot` или этот
+  слот не открыт в `session.sidebar`. Не зовётся на тему без `aid`, на `clear`, на отказ
+  (неизвестный адрес) и на `cl.Artifacts.select`.
+- **Лимит `artifacts` распространяется и на детей.** Любой новый узел считается в `artifacts`,
+  корень ещё и в `searches`, `new_topic` — в `topics`. `can_add(root=False)` проверяет только
+  `artifacts`.
+- **Узел не переезжает.** `upsert` существующего узла с другой темой или другим родителем —
+  `ValueError`.
+- **`replace`** переносит `card_step` по id и удаляет шаги карточек исчезнувших узлов. Если
+  `state.limits` равно `None`, лимиты остаются прежними. `rev` и `card_step` из аргумента
+  игнорируются. Адрес берётся **из аргумента** (`state.active`, заново разрешённый по новому
+  дереву): `active=None` в аргументе снимает выбор пользователя. Приложение, которое хочет
+  его сохранить, передаёт `cl.Artifacts.address()` в `state.active`.
+- **Текст карточки (`output`)** обновляется тихо: в транскрипте и в строке, без кадра. Иначе
+  после reload, в общем треде и в поиске по истории осталось бы «running».
+- **Какой шаг карточка — решает дерево, а не ключ.** На резюме `artifact` ставится шагу, только
+  если его называет `card_step` узла. Ключ `__artifact` вынимается из metadata всегда.
+- **Адрес из `message.send` — целиком или ничего.** `aid`, которого нет или который живёт в
+  другой теме, превращается в `None`, а не в «только тема».
+
 ### 1.3. Адрес сообщения: типизированное поле в `message.send`
 
 Выбор: **клиент шлёт адрес, который показывал чип, а движок сверяет его с моделью.** Ключа в
@@ -274,7 +340,9 @@ await cl.Artifacts.upsert("A1", topic="T1", kind="search_photo", title="Смар
 **Размер.** У 20 узлов с карточками (URL миниатюр, а не data-URI) запись `__artifacts` — около
 20–30 КБ. Чтобы список истории не возил её 20 раз за страницу, `list_threads`
 (`controllers/project.py:754-774`) проецирует `__artifacts` до дерева без `card` (`artifacts_tree_meta`
-в `ws/artifacts.py`). Холодное резюме читает полную запись.
+в `ws/artifacts.py`). Исключение — `card.kindLabel`, он остаётся как `card: {kindLabel}`:
+им дерево подписывает узел, и без него один и тот же узел в активном и неактивном треде
+читался бы по-разному (просьба D1). `cardStep` снимается. Холодное резюме читает полную запись.
 
 ---
 
@@ -384,9 +452,11 @@ class ArtifactLimits(Struct, …):
 ```python
 class ArtifactsState(_Msg, tag="artifacts.state"):
     topics: list[ArtifactTopic] = []
-    artifacts: list[ArtifactNode] = []   # в порядке создания; дерево — по parent
+    artifacts: list[ArtifactNode] = []  # в порядке создания; дерево — по parent
     active: ArtifactAddress | None = None
-    limits: ArtifactLimits | None = None # None — приложение лимитов не задало, счётчика нет
+    limits: ArtifactLimits | None = (
+        None  # None — приложение лимитов не задало, счётчика нет
+    )
     rev: int = 0
 ```
 
@@ -401,16 +471,18 @@ class ArtifactsState(_Msg, tag="artifacts.state"):
 ```python
 ArtifactsOp = Literal["select", "clear", "open"]
 
+
 class ArtifactsUser(_Msg, tag="artifacts.user"):
     op: ArtifactsOp
     topic: str | None = None
     aid: str | None = None
     rev: int = 0
 
-class MessageSend(_Msg, tag="message.send"):          # client.py:87-89
+
+class MessageSend(_Msg, tag="message.send"):  # client.py:87-89
     message: Step
     file_references: list[FileRef] = []
-    address: ArtifactAddress | None = None             # новое
+    address: ArtifactAddress | None = None  # новое
 ```
 
 Добавить в `ClientMsg` (`client.py:147-155`).

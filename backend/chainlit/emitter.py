@@ -60,6 +60,7 @@ from chainlit.protocol.server import (
 )
 from chainlit.transit_store import mint_handover
 from chainlit.types import AskSlotBusyError
+from chainlit.ws.artifacts import state_frame as artifacts_frame
 from chainlit.ws.session import PendingAsk, Session, TranscriptEntry
 from chainlit.ws.sidebar import state_frame
 
@@ -475,6 +476,15 @@ class Emitter:
         here and never read back out of the model.
         """
         self.session.send(state_frame(self.session.sidebar, force=force))
+
+    def artifacts_state(self) -> None:
+        """Say what the topics and artifacts are, whole, off ``session.artifacts``.
+
+        No ``force`` and no "flash": whether the chip flashes is the client's
+        reading of two frames in a row, and a field for it would flash again
+        on every replay.
+        """
+        self.session.send(artifacts_frame(self.session.artifacts))
 
     def send_toast(self, message: str, type: ToastType = "info") -> None:
         self.session.send(Toast(message=message, type=type))

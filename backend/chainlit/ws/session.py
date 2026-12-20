@@ -53,11 +53,13 @@ from typing import (
 
 from chainlit.protocol.payloads import (
     Action,
+    ArtifactAddress,
     AskSpec,
     Element,
     FileRef,
     Step as StepPayload,
 )
+from chainlit.ws.artifacts import ArtifactsState
 from chainlit.ws.composer import ComposerState
 from chainlit.ws.outbound import Outbound
 from chainlit.ws.sidebar import SidebarState
@@ -119,8 +121,25 @@ class CallbackRunner(Protocol):
         session: "Session",
         message: StepPayload,
         file_references: Sequence[FileRef] = (),
+        *,
+        address: Optional[ArtifactAddress] = None,
     ) -> None:
-        """Hand the application a message the user just sent."""
+        """Hand the application a message the user just sent.
+
+        ``address`` is what the chip showed when it was sent -- the client's
+        claim, checked against ``session.artifacts`` on the far side of this
+        port, never trusted on this one.
+        """
+        ...
+
+    def on_artifact_select(
+        self, session: "Session", address: ArtifactAddress, op: str
+    ) -> None:
+        """The user chose an artifact whose tab only the application can fill.
+
+        Synchronous because it only launches: the caller is the socket's
+        reader, and the hook runs beside whatever turn is in progress.
+        """
         ...
 
     async def on_stop(self, session: "Session") -> None:
@@ -317,6 +336,11 @@ class Session:
         #: forgot it would put the translation back over a field the
         #: application had just explained.
         self.composer = ComposerState()
+
+        #: The topics and artifacts of this thread, and what the next message
+        #: is about. Session state for the panel's reason, with the panel's
+        #: revision: the user and the application both move the address.
+        self.artifacts = ArtifactsState()
 
         self.files: Dict[str, Dict[str, Any]] = {}
         self.files_spec: Dict[str, Any] = {}

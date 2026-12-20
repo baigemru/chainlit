@@ -16,6 +16,7 @@ import {
 import Alert from '@/components/Alert';
 import SidebarHandle from '@/components/SidebarHandle';
 import { TaskList } from '@/components/Tasklist';
+import ComposerArtifactsBar from '@/components/artifacts/ComposerArtifactsBar';
 import { Translator } from 'components/i18n';
 import { useTranslation } from 'components/i18n/Translator';
 
@@ -232,9 +233,24 @@ const Chat = () => {
         {/* Desktop: a third of the way down the feed, outside the scroller
             so it stays on the edge while the messages move under it. */}
         {isMobile ? null : <SidebarHandle className="top-[30%]" />}
+        {/* The address chip and the limit bar: live chat only, like the
+            handle -- a shared transcript has no session to address. Its own
+            column over the composer's, with the composer's gutters, so the
+            chip starts where the field does. On a phone the right gutter is
+            wider: the handle below hangs up into this strip at the screen's
+            edge, and the chip keeps clear of it, the two side by side. */}
+        <div
+          className="mx-auto w-full px-4 max-md:pl-2 max-md:pr-8"
+          style={{
+            maxWidth: layoutMaxWidth
+          }}
+        >
+          <ComposerArtifactsBar />
+        </div>
         <div className="relative w-full">
           {/* Phone: on top of the composer, at the screen's edge -- a grown
-              textarea or an attachment strip pushes it up with them. */}
+              textarea or an attachment strip pushes it up with them, and so
+              it sits beside the chip strip above rather than over it. */}
           {isMobile ? <SidebarHandle className="bottom-full mb-3" /> : null}
           <div
             // Tighter gutters below `md`, where the composer is a pill and the

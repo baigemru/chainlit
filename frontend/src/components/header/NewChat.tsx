@@ -1,7 +1,7 @@
 import { cn } from '@/lib/utils';
 import React, { useState } from 'react';
 
-import { useChatInteract, useConfig } from '@chainlit/react-client';
+import { useConfig } from '@chainlit/react-client';
 
 import { Translator } from '@/components/i18n';
 import { Button } from '@/components/ui/button';
@@ -21,8 +21,7 @@ import {
   TooltipTrigger
 } from '@/components/ui/tooltip';
 
-import { getDeviceKey, pickDefaultProfile } from '@/hooks/use-mobile';
-import { useResetKeptTranscript } from '@/hooks/useParentThread';
+import { useStartNewChat } from '@/hooks/useStartNewChat';
 
 import { EditSquare } from '../icons/EditSquare';
 
@@ -92,9 +91,8 @@ const NewChatButton = ({
   ...buttonProps
 }: Props) => {
   const [open, setOpen] = useState(false);
-  const { clear } = useChatInteract();
   const { config } = useConfig();
-  const resetKeptTranscript = useResetKeptTranscript();
+  const startNewChat = useStartNewChat(navigate);
   const { setOpenMobile } = useSidebar();
 
   const handleClickOpen = () => {
@@ -113,20 +111,7 @@ const NewChatButton = ({
     if (onConfirm) {
       onConfirm();
     } else {
-      // A new chat blanks the screen; transcripts kept by returns to a
-      // parent thread would otherwise linger above it.
-      resetKeptTranscript();
-      // A new chat opens where the config says it should, not wherever the
-      // last one ended up. The device is read here rather than subscribed to:
-      // this is a click, and the answer only matters at this instant.
-      const fallback = pickDefaultProfile(
-        config?.chatProfiles ?? [],
-        getDeviceKey()
-      );
-      // One descriptor write, so the connect effect never sees a session that
-      // is half new chat and half old profile.
-      clear(fallback ? { chatProfile: fallback } : {});
-      navigate?.('/');
+      startNewChat();
     }
     // This button is also rendered inside the mobile sheet, and a new chat
     // started from `/` leaves the address where it was — so the sheet's own

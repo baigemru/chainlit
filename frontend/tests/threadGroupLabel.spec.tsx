@@ -46,6 +46,11 @@ vi.mock('@/components/LeftSidebar/ThreadOptions', () => ({
   default: () => null
 }));
 
+// The artifact tree under a row has its own spec (threadArtifactTree).
+vi.mock('@/components/artifacts/ThreadArtifactTree', () => ({
+  default: () => null
+}));
+
 const history = {
   threads: [],
   timeGroupedThreads: {

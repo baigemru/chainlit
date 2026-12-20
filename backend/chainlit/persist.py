@@ -22,6 +22,7 @@ import msgspec
 from chainlit.context import context
 from chainlit.logger import logger
 from chainlit.persistence.records import (
+    ARTIFACT_STEP_KEY,
     STEP_ACTIONS_KEY,
     ElementRecord,
     StepRecord,
@@ -36,6 +37,7 @@ from chainlit.persistence.writer import (
     SaveStep,
     SessionWriter,
 )
+from chainlit.ws.artifacts import ARTIFACTS_META_KEY, artifacts_meta
 from chainlit.ws.composer import COMPOSER_META_KEY, composer_meta
 from chainlit.ws.sidebar import SIDEBAR_META_KEY, sidebar_meta
 
@@ -43,12 +45,14 @@ if TYPE_CHECKING:
     from chainlit.ws.session import Session, TranscriptEntry
 
 __all__ = [
+    "ARTIFACT_STEP_KEY",
     "ENGINE_METADATA_KEYS",
     "STEP_ACTIONS_KEY",
     "delete_element",
     "delete_step",
     "drop_elements",
     "open_thread",
+    "patch_artifacts",
     "patch_composer",
     "patch_sidebar",
     "save_actions",
@@ -56,6 +60,7 @@ __all__ = [
     "save_step",
     "split_engine_metadata",
     "split_step_actions",
+    "strip_artifact_mark",
     "writer_of",
 ]
 
@@ -65,7 +70,9 @@ __all__ = [
 # engine's own state and not from ``session.state``, ``split_engine_metadata``
 # takes them out before a resume hands the rest to the application, and the
 # share route keeps them off a public thread. One set, three readers.
-ENGINE_METADATA_KEYS = frozenset({SIDEBAR_META_KEY, COMPOSER_META_KEY})
+ENGINE_METADATA_KEYS = frozenset(
+    {SIDEBAR_META_KEY, COMPOSER_META_KEY, ARTIFACTS_META_KEY}
+)
 
 # State keys that describe a live session, never a thread. ``transit`` is a
 # hand-off between two sessions and would resurrect on every resume; the
@@ -143,6 +150,20 @@ def split_step_actions(
     rest = {k: v for k, v in metadata.items() if k != STEP_ACTIONS_KEY}
     row = metadata[STEP_ACTIONS_KEY]
     return (list(row) if isinstance(row, list) else []), rest
+
+
+def strip_artifact_mark(
+    metadata: Optional[Mapping[str, Any]],
+) -> Optional[dict[str, Any]]:
+    """A stored step's metadata without the card mark, for every reader.
+
+    The mark says nothing a reader may act on: the replay learns which step
+    is a card from the tree (``ArtifactsState.card_steps``), and the hooks,
+    the snapshot and a shared link have no use for it.
+    """
+    if metadata is None:
+        return None
+    return {k: v for k, v in metadata.items() if k != ARTIFACT_STEP_KEY}
 
 
 def delete_step(step_id: str) -> None:
@@ -276,6 +297,28 @@ def patch_composer(session: "Session") -> None:
     )
 
 
+def patch_artifacts(session: "Session") -> None:
+    """Write down the topics and artifacts, as one metadata patch.
+
+    On every mutation, the user's choice of address included -- unlike the
+    panel's ``activate``. The address is what the next message is about, and
+    a crash that put the chip back on yesterday's topic would send the
+    user's next sentence somewhere they did not point it. An empty tree is
+    written as ``None``, which deletes the key.
+    """
+    writer = writer_of(session)
+    if writer is None or not session.thread_id:
+        return
+    writer.submit(
+        PatchThread(
+            session.thread_id,
+            ThreadPatch(
+                metadata={ARTIFACTS_META_KEY: artifacts_meta(session.artifacts)}
+            ),
+        )
+    )
+
+
 async def open_thread(session: "Session", name: str, *, announce: bool = True) -> None:
     """The thread's first interaction: name the row, then release the writes.
 
@@ -340,6 +383,7 @@ def thread_state(session: "Session") -> dict[str, Any]:
     # record.
     state[SIDEBAR_META_KEY] = sidebar_meta(session.sidebar)
     state[COMPOSER_META_KEY] = composer_meta(session.composer)
+    state[ARTIFACTS_META_KEY] = artifacts_meta(session.artifacts)
     return _jsonable(state)
 
 

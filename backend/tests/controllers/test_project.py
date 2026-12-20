@@ -1812,3 +1812,121 @@ async def test_a_throwaway_element_may_carry_any_id(
     assert response.status_code == 200
     assert [e.id for e in session.remembered] == ["loader"]
     assert writer.held == ()
+
+
+# --------------------------------------------------------------------------
+# The topics-and-artifacts tree in thread metadata
+# --------------------------------------------------------------------------
+
+ARTIFACTS_RECORD: Dict[str, Any] = {
+    "topics": [{"id": "T1", "title": "Phone"}],
+    "artifacts": [
+        {
+            "id": "A1",
+            "topic": "T1",
+            "kind": "search_photo",
+            "title": "Phone",
+            "status": "ready",
+            "badge": "20",
+            "card": {
+                "kindLabel": "Photo search",
+                "facts": [{"label": "cards", "value": "20"}],
+                "thumbs": [{"url": "/public/thumbs/phone-1.svg", "price": "¥410"}],
+                "more": 16,
+            },
+            "cardStep": "step-card-A1",
+        },
+        {
+            "id": "A1.1",
+            "topic": "T1",
+            "kind": "shortlist",
+            "title": "Best",
+            "parent": "A1",
+        },
+    ],
+    "active": {"topic": "T1", "aid": "A1"},
+    "limits": {"searches": {"used": 1, "max": 6}},
+}
+
+
+async def test_the_history_list_carries_the_tree_without_the_cards_weight(
+    client, auth, persistence: Persistence
+) -> None:
+    """The history draws each thread's tree; it has no use for the cards.
+
+    The cards are most of the record's weight -- facts, thumbnails, buttons
+    -- and the list hands out a page of threads at a time. The full record
+    stays in the row: the cold resume reads it.
+    """
+    alice_id = await make_user(persistence, ALICE)
+    thread_id = await make_thread(
+        persistence,
+        owner=ALICE,
+        owner_id=alice_id,
+        metadata={"__artifacts": ARTIFACTS_RECORD, "topic": "app's own"},
+    )
+    login(client, auth, ALICE)
+
+    [listed] = (await client.post("/project/threads", json={"first": 5})).json()["data"]
+
+    tree = listed["metadata"]["__artifacts"]
+    assert [node["id"] for node in tree["artifacts"]] == ["A1", "A1.1"]
+    assert tree["artifacts"][0]["card"] == {"kindLabel": "Photo search"}
+    assert "card" not in tree["artifacts"][1]
+    assert all("cardStep" not in node for node in tree["artifacts"])
+    assert tree["artifacts"][0]["badge"] == "20"
+    assert tree["active"] == {"topic": "T1", "aid": "A1"}
+    assert tree["limits"] == {"searches": {"used": 1, "max": 6}}
+    assert listed["metadata"]["topic"] == "app's own"
+    stored = await stored_metadata(persistence, thread_id)
+    assert stored["__artifacts"]["artifacts"][0]["card"]["more"] == 16
+
+
+async def test_a_shared_thread_carries_no_tree(
+    client, auth, persistence: Persistence
+) -> None:
+    thread_id = await make_thread(
+        persistence,
+        owner=ALICE,
+        metadata={"is_shared": True, "__artifacts": ARTIFACTS_RECORD},
+    )
+    shared = (await client.get(f"/project/share/{thread_id}")).json()
+    assert shared["metadata"] == {"is_shared": True}
+
+
+async def test_the_card_mark_stays_out_of_both_reads(
+    client, auth, persistence: Persistence
+) -> None:
+    """A card step is read as its plain text: the mark is a note to the resume."""
+    thread_id = await make_thread(
+        persistence, owner=ALICE, metadata={"is_shared": True}
+    )
+    await make_step(
+        persistence,
+        thread_id,
+        output="A1 · Photo search · Phone — 20 cards",
+        metadata={"__artifact": "A1"},
+    )
+
+    shared = (await client.get(f"/project/share/{thread_id}")).json()
+    login(client, auth, ALICE)
+    own = (await client.get(f"/project/thread/{thread_id}")).json()
+
+    for body in (shared, own):
+        [step] = body["steps"]
+        assert step.get("metadata", {}) == {}
+        assert step["output"] == "A1 · Photo search · Phone — 20 cards"
+
+
+def test_every_engine_key_is_private_to_a_shared_thread() -> None:
+    """The fifth place the engine's keys are named, held to the first.
+
+    ``PRIVATE_METADATA_KEYS`` spells the set out rather than importing it,
+    so the controller stays clear of ``chainlit.context``; a key added to
+    ``persist.ENGINE_METADATA_KEYS`` and forgotten here would be served to
+    anyone holding a share link.
+    """
+    from chainlit.controllers.project import PRIVATE_METADATA_KEYS
+    from chainlit.persist import ENGINE_METADATA_KEYS
+
+    assert ENGINE_METADATA_KEYS <= PRIVATE_METADATA_KEYS

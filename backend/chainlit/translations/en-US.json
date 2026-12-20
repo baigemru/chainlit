@@ -306,6 +306,50 @@
         "single": "Pick a date",
         "range": "Pick a date range"
       }
+    },
+    "artifacts": {
+      "card": {
+        "open": "Open {{title}}",
+        "progress": "Progress",
+        "status": {
+          "running": "In progress",
+          "ready": "Ready",
+          "partial": "Partial",
+          "failed": "Failed"
+        }
+      }
+    }
+  },
+  "artifacts": {
+    "chip": {
+      "all": "Everything in this chat · {{count}}",
+      "open": "Everything in this chat: topics and results",
+      "clear": "Not about any topic",
+      "changed": "Messages now go to {{label}}",
+      "cleared": "Messages are not about any topic"
+    },
+    "registry": {
+      "title": "Everything in this chat · {{count}}",
+      "searches": "Searches {{used}} of {{max}}",
+      "searchesUnlimited": "Searches {{used}}",
+      "topics": "topics {{used}} of {{max}}",
+      "topicsUnlimited": "topics {{used}}",
+      "related": "related to {{topics}}",
+      "open": "Open {{id}}"
+    },
+    "status": {
+      "running": "searching…",
+      "ready": "ready",
+      "partial": "partial",
+      "failed": "failed"
+    },
+    "limit": {
+      "reached": "Searches {{used}} of {{max}} · no more searches in this chat",
+      "newChat": "New chat"
+    },
+    "tree": {
+      "topics_one": "{{count}} topic",
+      "topics_other": "{{count}} topics"
     }
   }
 }

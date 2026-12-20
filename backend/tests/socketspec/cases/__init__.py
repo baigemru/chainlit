@@ -3,6 +3,7 @@
 from typing import Tuple
 
 from ..spec import Scenario
+from .artifacts import ARTIFACTS_SCENARIOS
 from .ask import ASK_SCENARIOS
 from .bystanders import BYSTANDER_SCENARIOS
 from .composer import COMPOSER_SCENARIOS
@@ -26,6 +27,7 @@ SCENARIOS: Tuple[Scenario, ...] = (
     + RESYNC_SCENARIOS
     + SIDEBAR_SCENARIOS
     + COMPOSER_SCENARIOS
+    + ARTIFACTS_SCENARIOS
 )
 
 __all__ = ["SCENARIOS"]

@@ -50,6 +50,7 @@ from chainlit.protocol.server import (
     ThreadParent,
     ThreadResume,
 )
+from chainlit.ws.artifacts import state_frame as artifacts_frame
 from chainlit.ws.registry import Claim, ClaimOutcome, SessionRegistry
 from chainlit.ws.session import Session, TranscriptEntry
 from chainlit.ws.sidebar import state_frame
@@ -217,7 +218,9 @@ async def restore(
        arrives first is a form with no buttons;
     4. the form, carrying what is *left* of its deadline, never a fresh one;
     5. the element panel, whole, with the elements it names ahead of it --
-       nothing else in the replay mentions them.
+       nothing else in the replay mentions them;
+    6. the composer's words, then the topics and artifacts, each stated
+       whole even when empty; the spinner last.
 
     Nothing here deletes. The steps a resume takes away are hidden by
     ``controllers.project.hide_resume_deleted`` before the snapshot is
@@ -332,6 +335,15 @@ async def restore(
     # missed any ``cl.Composer.clear`` sent while it was away, and only a
     # frame saying "nothing" corrects a hint left over from before.
     session.send(session.composer)
+
+    # The topics and artifacts, after the composer and before the spinner,
+    # and stated when empty for the composer's reason: a client that kept its
+    # atoms through a blip missed any ``replace`` or ``clear_selection`` sent
+    # while it was away, and only a frame saying "this is all of it" takes a
+    # stale chip off the screen. After the steps, so a card step drawn from
+    # the transcript has its node by the time the client looks it up --
+    # in between it shows its plain-text ``output``.
+    session.send(artifacts_frame(session.artifacts))
 
     # Level-triggered, and last: the client's spinner is a boolean, and the
     # only honest value for it is the one that is true once everything else

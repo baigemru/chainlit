@@ -21,6 +21,17 @@ from chainlit.account import (
     Toast as AccountToast,
 )
 from chainlit.action import Action
+from chainlit.artifacts import (
+    ArtifactAddress,
+    ArtifactCard,
+    ArtifactFact,
+    ArtifactLimitError,
+    ArtifactNode,
+    Artifacts,
+    ArtifactsState,
+    ArtifactThumb,
+    ArtifactTopic,
+)
 from chainlit.background import run_in_background
 from chainlit.chat_context import chat_context
 from chainlit.composer import Composer
@@ -86,6 +97,7 @@ from .callbacks import (
     on_account_update,
     on_app_shutdown,
     on_app_startup,
+    on_artifact_select,
     on_chat_end,
     on_chat_resume,
     on_chat_start,
@@ -114,6 +126,15 @@ __all__ = [
     "AccountRefresh",
     "AccountToast",
     "Action",
+    "ArtifactAddress",
+    "ArtifactCard",
+    "ArtifactFact",
+    "ArtifactLimitError",
+    "ArtifactNode",
+    "ArtifactThumb",
+    "ArtifactTopic",
+    "Artifacts",
+    "ArtifactsState",
     "AskActionMessage",
     "AskElementMessage",
     "AskFileMessage",
@@ -161,6 +182,7 @@ __all__ = [
     "on_account_update",
     "on_app_shutdown",
     "on_app_startup",
+    "on_artifact_select",
     "on_chat_end",
     "on_chat_resume",
     "on_chat_start",

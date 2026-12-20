@@ -49,6 +49,14 @@ export interface IStep {
   wait?: IStepWait;
   steps?: IStep[];
   metadata?: Record<string, any>;
+  /**
+   * The artifact whose feed card this step is. Its data is not here: the
+   * card reads the node out of `artifactsState` by this id, so the step is
+   * only the card's place in the feed, and its `output` the text to fall
+   * back on where there is no live tree (a shared thread). Set by the
+   * engine; a step the client sends never carries it.
+   */
+  artifact?: string;
   //legacy
   indent?: number;
 }

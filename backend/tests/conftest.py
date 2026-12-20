@@ -32,6 +32,8 @@ class RecordingRunner:
         self.ask_files: List[Sequence[Mapping[str, Any]]] = []
         self.actions: List[Mapping[str, Any]] = []
         self.stops = 0
+        self.addresses: List[Any] = []
+        self.artifact_selects: List[Any] = []
 
     async def call_action(self, session: Session, action: Mapping[str, Any]) -> Any:
         self.actions.append(action)
@@ -42,8 +44,14 @@ class RecordingRunner:
         session: Session,
         message: StepPayload,
         file_references: Sequence[FileRef] = (),
+        *,
+        address: Any = None,
     ) -> None:
         self.user_messages.append(message)
+        self.addresses.append(address)
+
+    def on_artifact_select(self, session: Session, address: Any, op: str) -> None:
+        self.artifact_selects.append((address, op))
 
     async def on_stop(self, session: Session) -> None:
         self.stops += 1

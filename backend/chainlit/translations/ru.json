@@ -308,6 +308,52 @@
         "single": "Выберите дату",
         "range": "Выберите период"
       }
+    },
+    "artifacts": {
+      "card": {
+        "open": "Открыть {{title}}",
+        "progress": "Прогресс",
+        "status": {
+          "running": "идёт",
+          "ready": "готово",
+          "partial": "частично",
+          "failed": "ошибка"
+        }
+      }
+    }
+  },
+  "artifacts": {
+    "chip": {
+      "all": "Всё в этом чате · {{count}}",
+      "open": "Всё в этом чате: темы и результаты",
+      "clear": "Ни к чему не привязывать",
+      "changed": "Сообщения теперь про {{label}}",
+      "cleared": "Сообщения ни к чему не привязаны"
+    },
+    "registry": {
+      "title": "Всё в этом чате · {{count}}",
+      "searches": "Поисков {{used}} из {{max}}",
+      "searchesUnlimited": "Поисков {{used}}",
+      "topics": "тем {{used}} из {{max}}",
+      "topicsUnlimited": "тем {{used}}",
+      "related": "связана с {{topics}}",
+      "open": "Открыть {{id}}"
+    },
+    "status": {
+      "running": "ищу…",
+      "ready": "готово",
+      "partial": "частично",
+      "failed": "ошибка"
+    },
+    "limit": {
+      "reached": "Поисков {{used}} из {{max}} · в этом чате больше не ищем",
+      "newChat": "Новый чат"
+    },
+    "tree": {
+      "topics_one": "{{count}} тема",
+      "topics_few": "{{count}} темы",
+      "topics_many": "{{count}} тем",
+      "topics_other": "{{count}} темы"
     }
   }
 }

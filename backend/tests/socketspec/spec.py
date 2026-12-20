@@ -185,8 +185,32 @@ class Given:
     ``None`` for both is the default composer, which is still stated.
     """
 
+    artifacts: Optional[Mapping[str, Any]] = None
+    """The topics and artifacts the session holds, as the thread row records them.
+
+    The record's shape (the wire frame without ``rev``) rather than a
+    vocabulary of its own: it is the one shape that already crosses every
+    boundary this row cares about, and ``None`` is the empty tree -- which
+    a reconnect still states.
+    """
+
+    artifacts_rev: int = 0
+    """How many application mutations the tree has seen in this session.
+
+    The client quotes the revision it was last shown in ``artifacts.user``;
+    a row about an op made against a screen that has since moved on states
+    an older one in the frame itself and sets this ahead of it.
+    """
+
     hooks: Tuple[
-        Literal["chat_start", "chat_resume", "thread_ready", "account_badge"], ...
+        Literal[
+            "chat_start",
+            "chat_resume",
+            "thread_ready",
+            "account_badge",
+            "artifact_select",
+        ],
+        ...,
     ] = ()
     """Which callbacks the running application registered.
 

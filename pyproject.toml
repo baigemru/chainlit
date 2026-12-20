@@ -4,6 +4,9 @@ backend = ["chainlit-litestar"]
 
 [tool.mypy]
 python_version = "3.14"
+# The live Agent Server's graphs: their own project with their own lock
+# (langgraph), started as a subprocess by the tests and never imported here.
+exclude = ["backend/tests/agent_server/live/"]
 
 [[tool.mypy.overrides]]
 module = [

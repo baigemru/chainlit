@@ -28,8 +28,10 @@ from typing import TYPE_CHECKING, Any
 import msgspec
 from litestar import Request, Response, post
 from litestar.connection import ASGIConnection
+from litestar.di import NamedDependency
 from litestar.exceptions import NotAuthorizedException
 from litestar.handlers.base import BaseRouteHandler
+from litestar.params import SkipValidation
 
 from chainlit.logger import logger
 
@@ -69,7 +71,8 @@ def webhook_handler(settings: "AgentServerSettings") -> Any:
         name="chainlit_agent_server_webhook",
     )
     async def agent_server_webhook(
-        request: Request[Any, Any, Any], runner: Any
+        request: Request[Any, Any, Any],
+        runner: SkipValidation[NamedDependency[Any]],
     ) -> Response[Any]:
         from chainlit.agent_server import engine
 

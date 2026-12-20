@@ -35,6 +35,7 @@ from __future__ import annotations
 import asyncio
 import os
 import time
+import uuid
 from contextlib import suppress
 from typing import (
     TYPE_CHECKING,
@@ -308,7 +309,18 @@ async def _check_context_schema(graph: AgentGraph, ctx: Mapping[str, Any]) -> No
         return
     graph._schema_checked = True
     try:
-        schemas = await graph.client().assistants.get_schemas(graph.assistant)
+        client = graph.client()
+        assistant = graph.assistant
+        try:
+            uuid.UUID(assistant)
+        except ValueError:
+            # ``/schemas`` takes an assistant id only, where a run takes a
+            # graph name as well: the graph's own default assistant.
+            found = await client.assistants.search(graph_id=assistant, limit=1)
+            if not found:
+                return
+            assistant = str(found[0]["assistant_id"])
+        schemas = await client.assistants.get_schemas(assistant)
     except Exception as error:
         logger.debug("No schemas for %s: %s", graph.name, error)
         return
@@ -489,8 +501,13 @@ async def _read(
                 _on_created(graph, rs, session, data)
             if rs.status == "pending":
                 rs.status = "running"
-                if rs.run_id:
-                    session.agent_runs.update(graph.name, rs.run_id, status="running")
+            entry = session.agent_runs.entry(graph.name, rs.run_id or "")
+            if entry is not None and entry.status == "pending" and not entry.finalized:
+                # A status move is what the record is written on: a resume
+                # must know this run was going, and from which cursor.
+                entry.status = "running"
+                entry.cursor = rs.cursor
+                persist.patch_agent_runs(session)
         elif event == "updates":
             await renderer.updates(namespace, data)
         elif event == "custom":
@@ -560,14 +577,17 @@ async def drive(
                 # being picked up): keep reading the same stream.
                 continue
             await reader.close()
-            if verdict.state in ("done", "stopped") or (
-                verdict.state == "failed" and not await _may_retry(graph, rs, auto=True)
-            ):
+            if verdict.state in ("done", "stopped", "failed"):
+                # It ended and the end was never read: what the turn said is
+                # in the state. ``_after_end`` decides the rest -- a retry of
+                # a failure included -- as if the end had come on the stream.
                 rs.status = str(run.get("status") or rs.status)
                 rs.cancel_reason = run.get("cancel_reason") or rs.cancel_reason
-                # The end was never read: what the turn said is in the state.
-                await renderer.reconcile(await _state(graph, rs.server_thread))
                 state = await _state_raw(graph, rs.server_thread)
+                values = (state or {}).get("values")
+                await renderer.reconcile(
+                    dict(values) if isinstance(values, Mapping) else None
+                )
                 for interrupt in interrupts_of_state(state):
                     renderer.interrupts.setdefault(interrupt.id, interrupt)
                 nxt = await _after_end(graph, rs, renderer)
@@ -580,13 +600,14 @@ async def drive(
                 reader = _Reader(stream)
                 continue
             if verdict.action == "retry":
+                # Silent: running by its status, doing nothing by its clocks.
                 if await _may_retry(graph, rs, auto=True):
                     rs, stream = await _retry_stream(graph, rs)
                     renderer = Renderer(graph, rs.thread_id)
                     reader = _Reader(stream)
                     continue
-                # Silent and out of retries: let the server (or its webhook)
-                # have the last word; we stop watching.
+                # Out of retries: the server (or its webhook) has the last
+                # word; we stop watching.
                 logger.warning(
                     "Run %s of %s is silent and may not be retried; left to its webhook",
                     rs.run_id,
@@ -731,7 +752,10 @@ async def _after_end(
         _mark_superseded(graph, rs.run_id or "", rs.cancel_reason)
         return None
     if rs.status in ("error", "timeout") and await _may_retry(graph, rs, auto=True):
-        return await _retry_stream(graph, rs)
+        try:
+            return await _retry_stream(graph, rs)
+        except AgentRetryRefused as refused:
+            logger.info("Run %s not retried: %s", rs.run_id, refused.reason)
     await finalize(
         graph,
         _snapshot(graph, rs, stopped=rs.status == "interrupted"),
@@ -783,7 +807,7 @@ async def _resume_stream(
     stream = await _new_stream(graph, nxt, command=command, strategy="reject")
     # The waiting run's turn goes on in its successor: it ends nothing.
     if rs.run_id:
-        _mark_superseded(graph, rs.run_id, "resumed")
+        _mark_superseded(graph, rs.run_id, "resumed", status="success")
     return nxt, stream
 
 
@@ -825,7 +849,7 @@ async def _retry_stream(
         await _supersede(graph, rs.run_id)
         strategy = "enqueue"
     elif rs.run_id:
-        _mark_superseded(graph, rs.run_id, "retried")
+        _mark_superseded(graph, rs.run_id, "retried", status=rs.status)
     nxt = _RunState(
         thread_id=rs.thread_id,
         server_thread=rs.server_thread,
@@ -843,18 +867,28 @@ async def _retry_stream(
 
 
 async def _supersede(graph: AgentGraph, run_id: str) -> None:
-    """Cancel a run to make room for its successor, and remember why."""
+    """Cancel a run to make room for its successor, which reports the turn.
+
+    Closed in the record before the cancel is sent: from here on the run is
+    nobody's to finish -- not its own reader's when the ``interrupted`` end
+    arrives, not the webhook's, not a resume's -- and it no longer counts as
+    running for the next message's ``multitask`` check.
+    """
     session = _session()
     server_thread = session.agent_runs.server_thread(graph.name)
-    session.agent_runs.update(
-        graph.name, run_id, superseded=True, cancel_reason="taken"
-    )
-    persist.patch_agent_runs(session)
+    _mark_superseded(graph, run_id, "taken")
     if server_thread is not None:
         await cancel_run(graph.client(), server_thread, run_id, taken=True)
 
 
-def _mark_superseded(graph: AgentGraph, run_id: str, reason: Optional[str]) -> None:
+def _mark_superseded(
+    graph: AgentGraph,
+    run_id: str,
+    reason: Optional[str],
+    *,
+    status: str = "interrupted",
+) -> None:
+    """Close a run its successor reports: finalized, no ``@on_end`` of its own."""
     session = _session()
     ledger = session.agent_runs
     if ledger.claim_final(graph.name, run_id):
@@ -862,7 +896,7 @@ def _mark_superseded(graph: AgentGraph, run_id: str, reason: Optional[str]) -> N
             graph.name,
             run_id,
             superseded=True,
-            status="interrupted" if reason != "resumed" else "success",
+            status=status,
             cancel_reason=reason,
         )
         persist.patch_agent_runs(session)
@@ -908,8 +942,7 @@ async def finalize(graph: AgentGraph, run: AgentRun) -> bool:
 
 
 def _latest_waiting(graph: AgentGraph) -> Optional[Tuple[str, RunEntry]]:
-    runs = _session().agent_runs.graphs.get(graph.name)
-    for run_id, entry in reversed(list(runs.runs.items()) if runs else []):
+    for run_id, entry in reversed(_session().agent_runs.ordered(graph.name)):
         if entry.status == "waiting" and not entry.finalized:
             return run_id, entry
     return None

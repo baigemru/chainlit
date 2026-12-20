@@ -1,0 +1,887 @@
+"""The engine against a scripted Agent Server: a real app, a real socket, a real database.
+
+Every case here is a situation a person can be in -- the answer arrives,
+the stream drops, the graph asks a question, they press Stop, they write
+again mid-run, the run fails, goes silent, is drained, they leave and come
+back -- and what is asserted is what they would see and what the
+application is told: frames on the socket, rows in the thread, ``@on_end``
+calls. The server is ``fake_server.FakeAgentServer``; ``test_live.py`` runs
+the transport cases against ``langgraph dev`` itself.
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+import time
+from typing import Any, Callable, Dict, Iterator, List
+
+import pytest
+from litestar.testing import create_test_client
+
+import chainlit as cl
+from chainlit.agent_server.graph import message_step_id
+from chainlit.config import AgentServerSettings
+from chainlit.plugin import ChainlitPlugin
+from chainlit.security import ChainlitAuth
+from tests.agent_server.fake_server import (
+    Ask,
+    Checkpoint,
+    Drop,
+    Emit,
+    Fail,
+    FakeAgentServer,
+    FakeRun,
+    Hang,
+    Say,
+    Sleep,
+    Status,
+    WaitFor,
+)
+from tests.persistence.conftest import database_url  # noqa: F401 - fixture re-export
+from tests.test_runner import (  # noqa: F401 - fixture re-export
+    frontend_dir,
+    open_session,
+    read_until,
+)
+from tests.test_runner_persistence import (  # noqa: F401 - fixture re-export
+    ALICE,
+    auth,
+    db_url,
+    login,
+    make_plugin,
+    message,
+    plugin,
+    reap_soon,
+    reaped,
+    seed_user,
+    thread_detail,
+    wait_for_thread,
+    wait_until,
+)
+
+pytestmark = pytest.mark.usefixtures("test_config")
+
+DONE = "the turn is over"
+TOKEN = "hook-token"
+
+
+# ---------------------------------------------------------------- harness
+
+
+@pytest.fixture
+def fake() -> Iterator[FakeAgentServer]:
+    server = FakeAgentServer().start()
+    server.webhook_headers = {"X-Chainlit-Webhook-Token": TOKEN}
+    yield server
+    server.stop()
+
+
+@pytest.fixture
+def settings(
+    test_config: Any, fake: FakeAgentServer, monkeypatch: pytest.MonkeyPatch
+) -> AgentServerSettings:
+    monkeypatch.setenv("AGENT_SERVER_GRANT_SECRET", "grant-secret")
+    monkeypatch.setenv("AGENT_SERVER_WEBHOOK_TOKEN", TOKEN)
+    monkeypatch.delenv("LANGGRAPH_API_KEY", raising=False)
+    test_config.agent_server = AgentServerSettings(
+        url=fake.url,
+        webhook_path="/agent-server/webhook",
+        # Seconds, not minutes: the quiet a test can afford to wait out.
+        stream_silence=0.4,
+        slow_after=0.2,
+        silent_after=1.0,
+        pending_stuck=5.0,
+        resume_timeout=2.0,
+    )
+    return test_config.agent_server
+
+
+@pytest.fixture
+def app(
+    settings: AgentServerSettings,
+    make_plugin: Callable[..., ChainlitPlugin],  # noqa: F811
+) -> ChainlitPlugin:
+    # The webhook route is mounted from the settings the plugin is built with.
+    return make_plugin()
+
+
+def human(text: str) -> Dict[str, Any]:
+    return {"messages": [{"type": "human", "content": text}]}
+
+
+def read_for(
+    ws: Any, done: Callable[[dict], bool], *, timeout: float = 10.0, limit: int = 400
+) -> List[dict]:
+    frames: List[dict] = []
+    deadline = time.monotonic() + timeout
+    for _ in range(limit):
+        left = deadline - time.monotonic()
+        if left <= 0:
+            break
+        frame = json.loads(ws.receive_text(timeout=left))
+        frames.append(frame)
+        if done(frame):
+            return frames
+    raise AssertionError(f"never happened: {[f['t'] for f in frames]}")
+
+
+def said(frame: dict, text: str) -> bool:
+    return frame["t"] == "step.upsert" and frame["step"].get("output") == text
+
+
+def outputs(frames: List[dict]) -> List[str]:
+    return [
+        f["step"].get("output")
+        for f in frames
+        if f["t"] == "step.upsert" and f["step"].get("type") == "assistant_message"
+    ]
+
+
+def turn(ws: Any, text: str, *, until: str = DONE, timeout: float = 10.0) -> List[dict]:
+    ws.send_text(message(text))
+    return read_for(ws, lambda f: said(f, until), timeout=timeout)
+
+
+class Ends:
+    """What ``@on_end`` was told, in order."""
+
+    def __init__(self) -> None:
+        self.runs: List[cl.AgentRun] = []
+        self.scopes: List[Any] = []
+
+    async def __call__(self, run: cl.AgentRun, scope: Any) -> None:
+        self.runs.append(run)
+        self.scopes.append(scope)
+
+
+def declare(
+    test_config: Any, ends: Ends, *, background: bool = False, **kwargs: Any
+) -> cl.AgentGraph:
+    """A graph ``hello`` whose turn the app runs on every message."""
+    graph = cl.AgentGraph("hello", recursion_limit=25, background=background, **kwargs)
+    graph.on_end(ends)
+
+    async def on_message(msg: cl.Message) -> None:
+        await graph.run(human(msg.content))
+        await cl.Message(content=DONE).send()
+
+    test_config.code.on_message = on_message
+    return graph
+
+
+# ------------------------------------------------------------- the answer
+
+
+def test_a_turn_is_drawn_once_finished_once_and_recorded(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+) -> None:
+    seed_user(db_url, ALICE)
+    ends = Ends()
+    seen_custom: List[Any] = []
+    graph = declare(test_config, ends)
+
+    @graph.on_custom("app")
+    async def _(value: Any) -> None:
+        seen_custom.append(value)
+
+    fake.script = lambda run: [
+        Emit(
+            "custom",
+            {
+                "chainlit": {
+                    "t": "step",
+                    "id": "s1",
+                    "name": "search",
+                    "status": "running",
+                }
+            },
+        ),
+        Emit("custom", {"app": {"n": 1}}),
+        Emit(
+            "custom",
+            {
+                "chainlit": {
+                    "t": "step",
+                    "id": "s1",
+                    "name": "search",
+                    "status": "done",
+                    "output": "3 found",
+                }
+            },
+        ),
+        Say(f"hello, {run.input_text}", id="m-1"),
+    ]
+
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            thread_id = open_session(ws)[0]["threadId"]
+            frames = turn(ws, "world")
+        detail = wait_for_thread(
+            db_url,
+            thread_id,
+            lambda d: (
+                (d.metadata or {}).get("__agent_runs") is not None
+                and any(s.output == "hello, world" for s in d.steps)
+                and any(s.output == "3 found" for s in d.steps)
+            ),
+        )
+
+    answer_id = message_step_id(thread_id, "message", "m-1")
+    answers = [f for f in frames if said(f, "hello, world")]
+    assert [f["step"]["id"] for f in answers] == [answer_id]
+    # The engine step frame: one row under a stable id, opened then closed.
+    step_id = message_step_id(thread_id, "step", "s1")
+    [step] = [s for s in detail.steps if s.id == step_id]
+    assert (step.name, step.output, step.end is not None) == ("search", "3 found", True)
+    assert seen_custom == [{"n": 1}]
+
+    [run] = ends.runs
+    assert (run.status, run.thread_id, run.stopped) == ("success", thread_id, False)
+    assert ends.scopes[0].live is True
+    assert run.result_id == message_step_id(thread_id, "result", run.run_id)
+
+    # What the server was sent: the engine's context and routing metadata.
+    [create] = fake.seen("POST", "/runs/stream")
+    assert create.body["context"]["thread_id"] == thread_id
+    assert create.body["context"]["user_identifier"] == ALICE
+    assert cl.agent_server.verify_grant(
+        create.body["context"]["grant"],
+        secret="grant-secret",
+        thread_id=thread_id,
+        user_identifier=ALICE,
+        graph="hello",
+    )
+    assert create.body["metadata"]["chainlit_thread_id"] == thread_id
+    assert create.body["stream_resumable"] is True
+    assert create.body["on_disconnect"] == "continue"
+    assert create.body["config"] == {"recursion_limit": 25}
+
+    record = detail.metadata["__agent_runs"]["hello"]
+    assert record["serverThread"] == thread_id
+    [(run_id, entry)] = record["runs"].items()
+    assert run_id == run.run_id
+    assert entry["status"] == "success"
+    assert entry["finalized"] is True
+    # The engine's key stays out of what the application reads.
+    assert "__agent_runs" not in [
+        k for k in (detail.metadata or {}) if not k.startswith("__")
+    ]
+
+
+def test_a_dropped_stream_is_rejoined_from_its_cursor_and_draws_nothing_twice(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+) -> None:
+    seed_user(db_url, ALICE)
+    ends = Ends()
+    declare(test_config, ends)
+    fake.script = lambda run: [
+        Say("first half", id="m-a"),
+        Drop(),
+        Sleep(0.2),
+        Say("second half", id="m-b"),
+    ]
+
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            open_session(ws)
+            frames = turn(ws, "go")
+
+    assert outputs(frames).count("first half") == 1
+    assert outputs(frames).count("second half") == 1
+    joins = fake.seen("GET", "/stream")
+    assert joins, "the engine never rejoined"
+    run = fake.runs[fake.run_ids()[0]]
+    first_half = next(e[0] for e in run.events if e[1] == "updates")
+    # From the last event it read, not from the top.
+    assert joins[0].headers.get("last-event-id") == first_half
+    assert [r.status for r in ends.runs] == ["success"]
+
+
+def test_a_gap_is_filled_from_the_thread_state(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+) -> None:
+    seed_user(db_url, ALICE)
+    declare(test_config, Ends())
+
+    def script(run: FakeRun) -> list:
+        # The answer reaches the state, but its event is lost to the gap.
+        fake.threads[run.thread_id].values["messages"].append(
+            {"type": "ai", "content": "only in the state", "id": "m-lost"}
+        )
+        return [Emit("gap", {"from": "1-0", "to": "9-0"})]
+
+    fake.script = script
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            open_session(ws)
+            frames = turn(ws, "go")
+
+    assert outputs(frames).count("only in the state") == 1
+
+
+# --------------------------------------------------------- the question
+
+
+def test_an_interrupt_is_asked_and_the_answer_resumes_the_thread(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+) -> None:
+    seed_user(db_url, ALICE)
+    ends = Ends()
+    graph = declare(test_config, ends)
+    asked: List[Any] = []
+
+    @graph.on_interrupt
+    async def _(interrupts: List[cl.AgentInterrupt]) -> Any:
+        asked.extend(i.value for i in interrupts)
+        return "yes"
+
+    def script(run: FakeRun) -> list:
+        if run.body.get("command"):
+            return [Say("you said yes", id="m-told")]
+        return [Ask({"question": "really?"}, id="int-1")]
+
+    fake.script = script
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            thread_id = open_session(ws)[0]["threadId"]
+            frames = turn(ws, "go")
+        detail = wait_for_thread(
+            db_url,
+            thread_id,
+            lambda d: (
+                len(
+                    ((d.metadata or {}).get("__agent_runs") or {})
+                    .get("hello", {})
+                    .get("runs", {})
+                )
+                == 2
+            ),
+        )
+
+    assert asked == [{"question": "really?"}]
+    assert "you said yes" in outputs(frames)
+    first, second = fake.run_ids()
+    assert fake.runs[second].body["command"] == {"resume": {"int-1": "yes"}}
+    # The waiting run ends nothing; its successor reports the turn.
+    assert [r.run_id for r in ends.runs] == [second]
+    runs = detail.metadata["__agent_runs"]["hello"]["runs"]
+    assert runs[first]["superseded"] is True
+    assert runs[first]["finalized"] is True
+
+
+def test_an_unanswered_interrupt_leaves_the_thread_waiting_and_resume_answers_later(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+) -> None:
+    seed_user(db_url, ALICE)
+    ends = Ends()
+    graph = cl.AgentGraph("hello", recursion_limit=25)
+    graph.on_end(ends)
+    results: List[cl.AgentRun] = []
+
+    async def on_message(msg: cl.Message) -> None:
+        if msg.content == "answer":
+            results.append(await graph.resume("later"))
+        else:
+            results.append(await graph.run(human(msg.content)))
+        await cl.Message(content=DONE).send()
+
+    test_config.code.on_message = on_message
+
+    def script(run: FakeRun) -> list:
+        if run.body.get("command"):
+            return [Say("you said later", id="m-later")]
+        return [Ask("well?", id="int-2")]
+
+    fake.script = script
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            open_session(ws)
+            turn(ws, "go")
+            assert results[0].status == "waiting"
+            assert [i.id for i in results[0].interrupts] == ["int-2"]
+            assert ends.runs == []
+            frames = turn(ws, "answer")
+
+    assert "you said later" in outputs(frames)
+    assert results[1].status == "success"
+    assert fake.runs[fake.run_ids()[1]].body["command"] == {
+        "resume": {"int-2": "later"}
+    }
+    assert len(ends.runs) == 1
+
+
+# ------------------------------------------------------------- Stop, steer
+
+
+def test_stop_cancels_the_run_on_the_server_and_finishes_it_as_stopped(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+) -> None:
+    seed_user(db_url, ALICE)
+    ends = Ends()
+    declare(test_config, ends)
+    fake.script = lambda run: [
+        Emit(
+            "custom",
+            {
+                "chainlit": {
+                    "t": "step",
+                    "id": "w",
+                    "name": "working",
+                    "status": "running",
+                }
+            },
+        ),
+        Checkpoint(),
+        Hang(),
+    ]
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            open_session(ws)
+            ws.send_text(message("go"))
+            read_for(
+                ws,
+                lambda f: (
+                    f["t"] == "step.upsert" and f["step"].get("name") == "working"
+                ),
+            )
+            ws.send_text(json.dumps({"t": "stop"}))
+            wait_until(lambda: len(ends.runs) == 1)
+
+    [cancel] = fake.seen("POST", "/cancel")
+    assert cancel.query.get("action") == "interrupt"
+    assert "reason" not in cancel.query
+    [run] = ends.runs
+    assert (run.status, run.stopped) == ("interrupted", True)
+    assert fake.runs[fake.run_ids()[0]].status == "interrupted"
+
+
+def test_a_message_mid_run_steers_the_run_rather_than_queueing_behind_it(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+) -> None:
+    seed_user(db_url, ALICE)
+    ends = Ends()
+    graph = cl.AgentGraph("hello", recursion_limit=25, multitask="interrupt")
+    graph.on_end(ends)
+
+    async def on_message(msg: cl.Message) -> None:
+        await graph.run(human(msg.content))
+
+    test_config.code.on_message = on_message
+
+    def script(run: FakeRun) -> list:
+        if run.input_text == "first":
+            return [Checkpoint(), Hang()]
+        return [Say(f"hello, {run.input_text}", id=f"m-{run.input_text}")]
+
+    fake.script = script
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            open_session(ws)
+            ws.send_text(message("first"))
+            fake.wait_for(lambda: len(fake.runs) == 1)
+            ws.send_text(message("second"))
+            read_for(ws, lambda f: said(f, "hello, second"))
+            wait_until(lambda: len(ends.runs) == 1)
+
+    first, second = fake.run_ids()
+    [cancel] = fake.seen("POST", "/cancel")
+    assert first in cancel.path
+    assert (cancel.query.get("action"), cancel.query.get("reason")) == (
+        "interrupt",
+        "taken",
+    )
+    assert fake.runs[second].body["multitask_strategy"] == "enqueue"
+    # Only the run that answered is reported; the displaced one ends nothing.
+    assert [r.run_id for r in ends.runs] == [second]
+
+
+def test_a_second_run_of_a_reject_graph_is_refused_before_the_server_is_asked(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+) -> None:
+    seed_user(db_url, ALICE)
+    graph = cl.AgentGraph("hello", recursion_limit=25)
+    outcome: List[str] = []
+
+    async def on_message(msg: cl.Message) -> None:
+        if msg.content == "first":
+            cl.run_in_background(graph.run(human("first")))
+            return
+        try:
+            await graph.run(human("again"))
+        except cl.AgentBusyError:
+            outcome.append("busy")
+        await cl.Message(content=DONE).send()
+
+    test_config.code.on_message = on_message
+    fake.script = lambda run: [Checkpoint(), Hang()]
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            open_session(ws)
+            ws.send_text(message("first"))
+            fake.wait_for(lambda: len(fake.runs) == 1)
+            time.sleep(0.1)
+            turn(ws, "again")
+
+    assert outcome == ["busy"]
+    assert len(fake.runs) == 1
+
+
+# ---------------------------------------------------- failure and silence
+
+
+def test_a_failed_run_is_retried_from_its_checkpoint_once(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+) -> None:
+    seed_user(db_url, ALICE)
+    ends = Ends()
+    declare(test_config, ends)
+
+    def script(run: FakeRun) -> list:
+        if run.metadata.get("chainlit_retry"):
+            return [Say("recovered", id="m-ok")]
+        return [Checkpoint(), Fail("model timed out")]
+
+    fake.script = script
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            open_session(ws)
+            frames = turn(ws, "go")
+
+    first, second = fake.run_ids()
+    retry = fake.runs[second].body
+    # From the checkpoint: no new input, same chain, one retry more.
+    assert retry.get("input") is None
+    assert retry["metadata"]["chainlit_origin"] == first
+    assert retry["metadata"]["chainlit_retry"] == 1
+    assert "recovered" in outputs(frames)
+    [run] = ends.runs
+    assert (run.run_id, run.status, run.retries, run.origin) == (
+        second,
+        "success",
+        1,
+        first,
+    )
+
+
+def test_a_failure_past_the_retries_is_reported_as_failed(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+) -> None:
+    seed_user(db_url, ALICE)
+    ends = Ends()
+    declare(test_config, ends, auto_retries=0)
+    fake.script = lambda run: [Checkpoint(), Fail("deterministic")]
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            open_session(ws)
+            turn(ws, "go")
+
+    assert len(fake.runs) == 1
+    [run] = ends.runs
+    assert (run.status, run.error) == ("error", "deterministic")
+
+
+def test_a_silent_run_is_retried_and_a_drained_one_is_waited_for(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+) -> None:
+    """Two quiets that look alike: nothing happening, and a run back in the queue."""
+    seed_user(db_url, ALICE)
+    ends = Ends()
+    declare(test_config, ends)
+
+    def script(run: FakeRun) -> list:
+        if run.input_text == "drain":
+            # Put back in the queue by a stopping replica, picked up later.
+            return [
+                Status("pending"),
+                Sleep(1.5),
+                Status("running"),
+                Say("drained", id="m-d"),
+            ]
+        if run.metadata.get("chainlit_retry"):
+            return [Say("unstuck", id="m-u")]
+        return [Hang()]
+
+    fake.script = script
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            open_session(ws)
+            silent = turn(ws, "silence", timeout=15)
+            drained = turn(ws, "drain", timeout=15)
+
+    assert "unstuck" in outputs(silent)
+    assert "drained" in outputs(drained)
+    statuses = [
+        (fake.runs[r].input_text, fake.runs[r].metadata["chainlit_retry"])
+        for r in fake.run_ids()
+    ]
+    # The silent one retried once; the drained one never.
+    assert statuses == [("silence", 0), ("", 1), ("drain", 0)]
+    taken = fake.seen("POST", "/cancel")
+    assert [c.query.get("reason") for c in taken] == ["taken"]
+    assert [r.status for r in ends.runs] == ["success", "success"]
+
+
+# ------------------------------------------------------------- the webhook
+
+
+def test_the_webhook_finishes_a_run_nobody_reads_once_however_often_it_comes(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+) -> None:
+    """The person left mid-run; the server's webhook ends it in the stored thread."""
+    seed_user(db_url, ALICE)
+    ends = Ends()
+    graph = cl.AgentGraph("hello", recursion_limit=25, background=True)
+    graph.on_end(ends)
+
+    async def on_message(msg: cl.Message) -> None:
+        await graph.run(human(msg.content))
+        await cl.Message(content=DONE).send()
+
+    test_config.code.on_message = on_message
+    release = threading.Event()
+    fake.script = lambda run: [
+        Checkpoint(),
+        WaitFor(release),
+        Say("finished alone", id="m-alone"),
+    ]
+
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            thread_id = open_session(ws)[0]["threadId"]
+            turn(ws, "go")
+            reap_soon(app)
+        reaped(app, thread_id)
+        release.set()
+        fake.wait_for(lambda: fake.runs[fake.run_ids()[0]].ended)
+        body = fake.webhook_body(fake.runs[fake.run_ids()[0]])
+        responses = [
+            client.post(
+                "/agent-server/webhook",
+                json=body,
+                headers={"X-Chainlit-Webhook-Token": TOKEN},
+            )
+            for _ in range(3)
+        ]
+        detail = wait_for_thread(
+            db_url,
+            thread_id,
+            lambda d: any(s.output == "finished alone" for s in d.steps),
+        )
+        wrong = client.post(
+            "/agent-server/webhook",
+            json=body,
+            headers={"X-Chainlit-Webhook-Token": "no"},
+        )
+        missing = client.post("/agent-server/webhook", json=body)
+
+    assert [r.status_code for r in responses] == [200, 200, 200]
+    assert [r.json()["result"] for r in responses] == [
+        "finalized",
+        "duplicate",
+        "duplicate",
+    ]
+    assert (wrong.status_code, missing.status_code) == (401, 401)
+    [run] = ends.runs
+    assert run.status == "success"
+    assert ends.scopes[0].live is False
+    assert [s.output for s in detail.steps].count("finished alone") == 1
+    entry = detail.metadata["__agent_runs"]["hello"]["runs"][run.run_id]
+    assert entry["finalized"] is True
+
+
+def test_an_unset_webhook_token_closes_the_route_to_everyone(
+    app: ChainlitPlugin,
+    test_config: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    declare(test_config, Ends())
+    monkeypatch.setenv("AGENT_SERVER_WEBHOOK_TOKEN", "")
+    with create_test_client(plugins=[app]) as client:
+        response = client.post(
+            "/agent-server/webhook",
+            json={"run_id": "r"},
+            headers={"X-Chainlit-Webhook-Token": ""},
+        )
+    assert response.status_code == 401
+
+
+# ------------------------------------------------------------ cold resume
+
+
+def test_a_cold_resume_rejoins_a_run_still_going_and_finishes_it_there(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+) -> None:
+    seed_user(db_url, ALICE)
+    ends = Ends()
+    graph = cl.AgentGraph("hello", recursion_limit=25, background=True)
+    graph.on_end(ends)
+    order: List[str] = []
+
+    async def on_message(msg: cl.Message) -> None:
+        await graph.run(human(msg.content))
+        await cl.Message(content=DONE).send()
+
+    async def on_chat_resume(thread: Dict[str, Any]) -> None:
+        order.append("on_chat_resume")
+
+    test_config.code.on_message = on_message
+    test_config.code.on_chat_resume = on_chat_resume
+    release = threading.Event()
+    fake.script = lambda run: [
+        Say("before you left", id="m-before"),
+        Checkpoint(),
+        WaitFor(release),
+        Say("after you came back", id="m-after"),
+    ]
+
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            thread_id = open_session(ws)[0]["threadId"]
+            turn(ws, "go")
+            read_for(ws, lambda f: said(f, "before you left"))
+            reap_soon(app)
+        reaped(app, thread_id)
+        stored = thread_detail(db_url, thread_id)
+        assert stored is not None
+        [entry] = stored.metadata["__agent_runs"]["hello"]["runs"].values()
+        assert entry["status"] == "running"
+        assert entry.get("cursor")
+
+        with client.websocket_connect("/ws") as ws:
+            replay = open_session(ws, threadId=thread_id)
+            # Still going when the resume asks: it is rejoined, not rebuilt.
+            fake.wait_for(lambda: bool(fake.seen("GET", "/stream")))
+            release.set()
+            frames = read_for(ws, lambda f: said(f, "after you came back"))
+            wait_until(lambda: len(ends.runs) == 1)
+
+    [snapshot] = [f for f in replay if f["t"] == "thread.resume"]
+    replayed = [s["output"] for s in snapshot["thread"]["steps"]]
+    assert replayed.count("before you left") == 1
+    # Rejoined from the stored cursor: what was already drawn is not drawn again.
+    assert "before you left" not in outputs(frames)
+    joins = fake.seen("GET", "/stream")
+    assert joins[-1].headers.get("last-event-id") == entry["cursor"]
+    assert order == ["on_chat_resume"]
+    assert ends.scopes[0].live is True
+
+
+def test_a_cold_resume_finishes_a_run_that_ended_while_nobody_was_there(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+) -> None:
+    """No webhook configured on the run: the resume is the road that finishes it."""
+    seed_user(db_url, ALICE)
+    ends = Ends()
+    graph = cl.AgentGraph("hello", recursion_limit=25, background=True)
+    graph.on_end(ends)
+    seen_by_resume: List[int] = []
+
+    async def on_message(msg: cl.Message) -> None:
+        await graph.run(human(msg.content))
+        await cl.Message(content=DONE).send()
+
+    async def on_chat_resume(thread: Dict[str, Any]) -> None:
+        # Settled before the hook: on_end has already run.
+        seen_by_resume.append(len(ends.runs))
+
+    test_config.code.on_message = on_message
+    test_config.code.on_chat_resume = on_chat_resume
+    release = threading.Event()
+    fake.script = lambda run: [
+        Checkpoint(),
+        WaitFor(release),
+        Say("done meanwhile", id="m-mean"),
+    ]
+
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            thread_id = open_session(ws)[0]["threadId"]
+            turn(ws, "go")
+            reap_soon(app)
+        reaped(app, thread_id)
+        release.set()
+        fake.wait_for(lambda: fake.runs[fake.run_ids()[0]].ended)
+        with client.websocket_connect("/ws") as ws:
+            open_session(ws, threadId=thread_id)
+            frames = read_for(ws, lambda f: said(f, "done meanwhile"))
+            wait_until(lambda: len(ends.runs) == 1)
+        detail = wait_for_thread(
+            db_url,
+            thread_id,
+            lambda d: any(s.output == "done meanwhile" for s in d.steps),
+        )
+
+    assert seen_by_resume == [1]
+    assert outputs(frames).count("done meanwhile") == 1
+    assert [s.output for s in detail.steps].count("done meanwhile") == 1

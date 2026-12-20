@@ -1,0 +1,17 @@
+{
+  "python_version": "3.14",
+  "dependencies": ["."],
+  "graphs": {
+    "hello": "./live_graphs/hello.py:graph",
+    "hello_interrupt": "./live_graphs/hello_interrupt.py:graph"
+  },
+  "http": {
+    "disable_ui": true,
+    "disable_mcp": true,
+    "disable_a2a": true
+  },
+  "webhooks": {
+    "url": { "require_https": false, "disable_loopback": false },
+    "headers": { "X-Chainlit-Webhook-Token": "${{ env.LG_WEBHOOK_TOKEN }}" }
+  }
+}

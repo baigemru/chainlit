@@ -45,10 +45,18 @@
         },
         "variant": {
           "default": "default",
-          "enum": ["chip", "default", "primary", "secondary"]
+          "enum": [
+            "chip",
+            "default",
+            "primary",
+            "secondary"
+          ]
         }
       },
-      "required": ["id", "name"],
+      "required": [
+        "id",
+        "name"
+      ],
       "title": "Action",
       "type": "object"
     },
@@ -114,7 +122,10 @@
           "type": "string"
         }
       },
-      "required": ["label", "value"],
+      "required": [
+        "label",
+        "value"
+      ],
       "title": "ArtifactFact",
       "type": "object"
     },
@@ -142,7 +153,12 @@
         "status": {
           "anyOf": [
             {
-              "enum": ["failed", "partial", "ready", "running"]
+              "enum": [
+                "failed",
+                "partial",
+                "ready",
+                "running"
+              ]
             },
             {
               "type": "null"
@@ -151,10 +167,15 @@
           "default": null
         },
         "t": {
-          "enum": ["artifact.progress"]
+          "enum": [
+            "artifact.progress"
+          ]
         }
       },
-      "required": ["t", "id"],
+      "required": [
+        "t",
+        "id"
+      ],
       "title": "ArtifactProgressFrame",
       "type": "object"
     },
@@ -173,7 +194,9 @@
           "type": "string"
         }
       },
-      "required": ["url"],
+      "required": [
+        "url"
+      ],
       "title": "ArtifactThumb",
       "type": "object"
     },
@@ -236,14 +259,21 @@
         },
         "status": {
           "default": "running",
-          "enum": ["failed", "partial", "ready", "running"]
+          "enum": [
+            "failed",
+            "partial",
+            "ready",
+            "running"
+          ]
         },
         "summary": {
           "default": "",
           "type": "string"
         },
         "t": {
-          "enum": ["artifact.upsert"]
+          "enum": [
+            "artifact.upsert"
+          ]
         },
         "title": {
           "type": "string"
@@ -263,7 +293,13 @@
           "default": null
         }
       },
-      "required": ["t", "id", "topic", "kind", "title"],
+      "required": [
+        "t",
+        "id",
+        "topic",
+        "kind",
+        "title"
+      ],
       "title": "ArtifactUpsertFrame",
       "type": "object"
     },
@@ -288,10 +324,16 @@
           "type": "string"
         },
         "t": {
-          "enum": ["message"]
+          "enum": [
+            "message"
+          ]
         }
       },
-      "required": ["t", "id", "content"],
+      "required": [
+        "t",
+        "id",
+        "content"
+      ],
       "title": "MessageFrame",
       "type": "object"
     },
@@ -328,17 +370,34 @@
         },
         "status": {
           "default": "running",
-          "enum": ["done", "failed", "running"]
+          "enum": [
+            "done",
+            "failed",
+            "running"
+          ]
         },
         "t": {
-          "enum": ["step"]
+          "enum": [
+            "step"
+          ]
         },
         "type": {
           "default": "tool",
-          "enum": ["embedding", "llm", "retrieval", "run", "tool", "undefined"]
+          "enum": [
+            "embedding",
+            "llm",
+            "retrieval",
+            "run",
+            "tool",
+            "undefined"
+          ]
         }
       },
-      "required": ["t", "id", "name"],
+      "required": [
+        "t",
+        "id",
+        "name"
+      ],
       "title": "StepFrame",
       "type": "object"
     }

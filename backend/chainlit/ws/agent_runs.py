@@ -118,26 +118,31 @@ class AgentRunsState:
 
     def unfinished(self) -> Iterator[Tuple[str, str, RunEntry]]:
         """``(graph, run_id, entry)`` of every run nobody has finalized, oldest first."""
-        for graph, runs in self.graphs.items():
-            for run_id, entry in runs.runs.items():
+        for graph in self.graphs:
+            for run_id, entry in self.ordered(graph):
                 if not entry.finalized:
                     yield graph, run_id, entry
 
-    def latest(self, graph: str) -> Optional[Tuple[str, RunEntry]]:
-        runs = self.graphs.get(graph)
-        if runs is None or not runs.runs:
-            return None
-        run_id = next(reversed(runs.runs))
-        return run_id, runs.runs[run_id]
+    def ordered(self, graph: str) -> List[Tuple[str, RunEntry]]:
+        """The runs of ``graph``, oldest first.
 
-    def active(self, graph: str) -> List[Tuple[str, RunEntry]]:
-        """Runs of ``graph`` still going on the server as far as this thread knows."""
+        By ``started_at``, not by key order: the record comes back from a
+        ``jsonb`` column, which keeps no key order at all.
+        """
         runs = self.graphs.get(graph)
         if runs is None:
             return []
+        return sorted(runs.runs.items(), key=lambda kv: kv[1].started_at)
+
+    def latest(self, graph: str) -> Optional[Tuple[str, RunEntry]]:
+        ordered = self.ordered(graph)
+        return ordered[-1] if ordered else None
+
+    def active(self, graph: str) -> List[Tuple[str, RunEntry]]:
+        """Runs of ``graph`` still going on the server as far as this thread knows."""
         return [
             (run_id, entry)
-            for run_id, entry in runs.runs.items()
+            for run_id, entry in self.ordered(graph)
             if entry.status in ("pending", "running") and not entry.finalized
         ]
 
@@ -217,9 +222,7 @@ class AgentRunsState:
         if excess <= 0:
             return
         for run_id in [
-            run_id
-            for run_id, entry in sorted(runs.items(), key=lambda kv: kv[1].started_at)
-            if entry.finalized
+            run_id for run_id, entry in self.ordered(graph) if entry.finalized
         ][:excess]:
             del runs[run_id]
         if len(runs) > max(keep, 1):

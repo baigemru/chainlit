@@ -275,9 +275,15 @@ attaches — a "hung" container after a restart is usually this, not a crash.
   type-check had to be skipped. Do not reintroduce it.
 - Three Cypress specs are permanently red on a ru-RU machine (locale-dependent
   assertions). Not a regression either.
-- `starlette`, `fastapi`, `pydantic` and `mcp` are gone from `uv.lock` entirely.
+- `starlette`, `fastapi` and `mcp` are gone from `uv.lock` entirely.
   `test_import_hygiene.py` bans `starlette` alongside `fastapi`; older notes
   saying "starlette must stay because `mcp` pins it" are obsolete.
+- `pydantic` is back in `uv.lock` (20.12.2026), **only** through the optional
+  `agent-server` extra: `langgraph-sdk` depends on `langchain-core`, which
+  depends on `pydantic`. The base install does not get it, and the ban on
+  importing it from `backend/chainlit/` stands; `langgraph_sdk` itself is
+  imported by `chainlit/agent_server/client.py` alone
+  (`tests/agent_server/test_units.py`).
 - The persistence suite needs `chainlit-test-pg` running. Symptom of a wedged
   Docker Desktop (seen 29.08.2026): `docker ps` hangs, port 5432 still accepts
   TCP, and every DB-backed test errors in fixture setup with `TimeoutError`

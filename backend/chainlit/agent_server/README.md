@@ -1,0 +1,154 @@
+# `chainlit.agent_server` — the LangGraph Agent Server as an engine capability
+
+An application declares a graph that lives on a LangGraph Agent Server (0.20) and the few
+moments that are its own business. Starting runs, drawing their streams, recovering them and
+finishing them — exactly once — is the engine's.
+
+Install with the extra: `chainlit-litestar[agent-server]` (the official `langgraph-sdk` 0.4).
+Without it `import chainlit` still works; the first call to the server raises and names the
+extra. `client.py` is the only module that imports the SDK (`tests/agent_server/test_units.py`
+checks it).
+
+## Declaring
+
+```python
+import chainlit as cl
+
+agent = cl.AgentGraph(
+    "thread",  # graph id in langgraph.json (or assistant=…)
+    recursion_limit=200,
+    thread=cl.AgentThread.same(),  # .derived("scenario") | .stateless()
+    multitask="interrupt",  # "reject" (default) | "interrupt" (= steer) | "enqueue"
+    background=None,  # None: background unless multitask="reject"
+    auto_retries=1,
+    max_retries=2,
+)
+
+
+@agent.context
+async def _(
+    ref: cl.ThreadRef,
+) -> dict:  # thread_id, user_identifier, server_thread, graph
+    return {"profile": "..."}  # the engine's keys are added over these
+
+
+@agent.on_interrupt
+async def _(interrupts: list[cl.AgentInterrupt]):  # id, value
+    return answer  # None: leave the thread waiting
+
+
+@agent.on_custom("progress")  # any custom frame key but "chainlit"
+async def _(value): ...
+
+
+@agent.on_end
+async def _(run: cl.AgentRun, scope: cl.host.ThreadScope): ...  # once per run
+
+
+@agent.on_retry
+async def _(run: cl.AgentRun):  # False or a reason string vetoes
+    return True
+
+
+@cl.on_message
+async def on_message(msg: cl.Message):
+    await agent.run({"messages": [{"type": "human", "content": msg.content}]})
+```
+
+Calls, all in a session's context: `run(input, *, command=None, metadata=None, steer=None)`,
+`resume(value)`, `cancel()`, `retry(run_id=None)`, `join()`, `state(thread_id=None)`. A
+foreground graph's `run` returns after `@on_end`; a background one returns once the run exists
+(`status="running"`) and the reading goes on as the session's background work, with the composer
+open. `AgentBusyError` — a run is going and `multitask="reject"`; `AgentRetryRefused(reason)` —
+`no_run`, `ceiling`, `vetoed`, `nothing_to_resume`.
+
+Not called: `@on_end` for a run displaced by a steer, a resume or a retry (its successor reports
+the turn), and for a run that ended on a graph interrupt (`status="waiting"` until answered).
+
+## What the run is sent
+
+- `context = {**app_context, "thread_id", "user_identifier", "grant"}` — the engine's keys win.
+  **The graph's `context_schema` must declare all three**: the server drops undeclared keys
+  without a word (in debug the engine compares with `/assistants/{id}/schemas` and warns).
+- `grant` — `v1.<exp>.<b64url(graph)>.<b64url(HMAC-SHA256(secret, "thread|user|graph|exp"))>`,
+  secret from `[agent_server].grant_secret_env`, `ttl = grant_ttl`. The graph verifies with
+  `chainlit.agent_server.grant.verify_grant` (stdlib only — vendorable).
+- `metadata`: the app's, plus `chainlit_thread_id`, `chainlit_graph`, `chainlit_user`,
+  `chainlit_origin`, `chainlit_retry`. The webhook routes by them.
+- `config = {"recursion_limit"}`, `stream_mode = ["updates", "custom"]`, `stream_subgraphs`,
+  `stream_resumable=True` (the in-memory server only keeps event ids for resumable runs),
+  `on_disconnect="continue"`, `webhook = [agent_server].webhook_url` if set.
+
+## What the stream becomes
+
+| frame                                   | drawn as                                                              |
+| --------------------------------------- | --------------------------------------------------------------------- |
+| `updates`, root namespace, AI message   | `cl.Message`, id `uuid5(ns(thread), "agent:message:<msg id>")`        |
+| `updates`, AI tool calls / tool message | a `tool` `cl.Step` opened / closed, id per tool call id               |
+| `updates` with `__interrupt__` (any ns) | collected; at `end` → `@on_interrupt` → `Command(resume={id: value})` |
+| `custom` `{"chainlit": {...}}`          | engine frames, below                                                  |
+| `custom`, other keys                    | `@on_custom(key)`, else `@on_custom()`                                |
+| `error` / `end`                         | the run's error / status → retry, waiting, or `@on_end`               |
+| `gap`                                   | the thread's state is read and the turn's messages reconciled         |
+
+Ids are per **chainlit thread**, not per run: a retry from a checkpoint replays the same message
+ids, and the same id is the same row. Anything already drawn (this reader, or the session's
+transcript) is not drawn again — that is what makes a rejoin, the webhook and a resume safe to
+overlap.
+
+Engine frames (`frames.py`; schema `frames.schema.json`, regenerated by
+`backend/scripts/gen_agent_frames.py`, `--check` in CI), camelCase, tag `t`:
+`artifact.upsert` (`id, topic, kind, title, parent, status, summary, slot, badge, card, select,
+topicTitle`), `artifact.progress` (`id, progress, progressText, status`), `step` (`id, name, type,
+status: running|done|failed, input, output`), `message` (`id, content, author`). A malformed or
+refused frame is logged; the run goes on.
+
+## Recovery — three readers, one finisher
+
+`__agent_runs` (thread metadata, engine key, `ws/agent_runs.py`) records per graph the server
+thread and per run: `status`, `cursor` (last SSE event id), `origin`, `retries`, `finalized`,
+`superseded`, `cancel_reason`. One writer per thread — the thread's session, live or detached —
+patched on status moves and with the session's state at its end.
+
+- **The stream** (`engine.drive`). A quiet stream (`stream_silence`) or a dropped one is judged
+  by `liveness.assess` from three clocks (last frame, last checkpoint, run `updated_at`): alive or
+  slow → keep reading; stream lost → `join_stream(last_event_id=cursor)`; silent → retry from the
+  checkpoint (`input=None`, same `origin`, `retries+1`, the silent run cancelled as `taken`);
+  ended unseen → state reconciled, then as if `end` had come; `pending` with fresh clocks (a 0.20
+  drain) → wait, never retry; `pending` past `pending_stuck` → stop watching, the webhook finishes
+  it. `error`/`timeout` → retried up to `auto_retries`.
+- **The webhook** (`POST [agent_server].webhook_path`, `webhook.py`). Guard first:
+  `hmac.compare_digest` of `webhook_token_header` with the env `webhook_token_env`; an empty
+  configured token answers 401 to everyone. Then `cl.host.in_thread(chainlit_thread_id)`, the run
+  claimed (`claim_final`, synchronous — the dedup), its `values` reconciled, `@on_end(run, scope)`.
+  A success that left the thread interrupted becomes `waiting`. Answers `finalized`,
+  `duplicate`, `waiting`, `superseded` or `ignored` (200); a raising `@on_end` gives the claim
+  back and answers 500 so the server retries.
+- **A cold resume** (`engine.on_resume`, before `on_chat_resume`). Each unfinished run is looked
+  up (`resume_timeout`): ended → reconciled and finished here; waiting → asked again; still going
+  → rejoined from the cursor. The last two run after `on_chat_resume`, as foreground or background
+  work by the graph's `background`.
+
+**Stop** cancels on the server (`action=interrupt`) and finishes each run as stopped. Cancelling
+the reading task alone never cancels a run: teardown cancels it too, and a closed tab must not
+kill a run. **Steer** (`multitask="interrupt"`) cancels with `reason=taken` and starts the next
+run with `multitask_strategy="enqueue"`.
+
+## Configuration — `[agent_server]`
+
+`url`, `api_key_env`, `connect_timeout`, `read_timeout`, `webhook_url`, `webhook_path` (empty:
+no route), `webhook_token_env`, `webhook_token_header` (default `X-Chainlit-Webhook-Token`),
+`grant_secret_env`, `grant_ttl`, `slow_after`, `stream_silence`, `silent_after`,
+`pending_stuck`, `runs_kept`, `resume_timeout`. Secrets are named by environment variable,
+never written in `config.toml`.
+
+Server side, for the webhook in development: `langgraph.json` `"webhooks": {"url":
+{"require_https": false, "disable_loopback": false}, "headers": {"<header>": "${{ env.X }}"}}`.
+
+## Tests
+
+`backend/tests/agent_server/`: `test_units.py` (grant, record, verdicts, frames, imports),
+`test_render.py`, `test_engine.py` (the app + socket + database against `fake_server.py`, a
+scripted server shaped after `langgraph dev`), `test_live.py` (the transport against
+`langgraph dev` 0.20.4 from `live/`, its own uv project, started as a subprocess). `cl.host.in_thread`:
+`backend/tests/test_in_thread.py`.

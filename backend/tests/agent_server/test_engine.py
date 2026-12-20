@@ -189,6 +189,11 @@ def test_a_turn_is_drawn_once_finished_once_and_recorded(
     async def _(value: Any) -> None:
         seen_custom.append(value)
 
+    @graph.context
+    async def _(ref: cl.ThreadRef) -> Dict[str, Any]:
+        # An application key goes through; an engine key cannot be spoofed.
+        return {"tenant": f"t-{ref.user_identifier}", "thread_id": "spoofed"}
+
     fake.script = lambda run: [
         Emit(
             "custom",
@@ -249,6 +254,7 @@ def test_a_turn_is_drawn_once_finished_once_and_recorded(
     # What the server was sent: the engine's context and routing metadata.
     [create] = fake.seen("POST", "/runs/stream")
     assert create.body["context"]["thread_id"] == thread_id
+    assert create.body["context"]["tenant"] == f"t-{ALICE}"
     assert create.body["context"]["user_identifier"] == ALICE
     assert cl.agent_server.verify_grant(
         create.body["context"]["grant"],
@@ -885,3 +891,61 @@ def test_a_cold_resume_finishes_a_run_that_ended_while_nobody_was_there(
     assert seen_by_resume == [1]
     assert outputs(frames).count("done meanwhile") == 1
     assert [s.output for s in detail.steps].count("done meanwhile") == 1
+
+
+def test_retry_by_hand_continues_from_the_checkpoint_and_says_why_it_will_not(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+) -> None:
+    seed_user(db_url, ALICE)
+    ends = Ends()
+    graph = cl.AgentGraph("hello", recursion_limit=25, auto_retries=0, max_retries=1)
+    graph.on_end(ends)
+    refusals: List[str] = []
+    vetoes: List[str] = []
+
+    @graph.on_retry
+    async def _(run: cl.AgentRun) -> Any:
+        return "not today" if vetoes else True
+
+    async def on_message(msg: cl.Message) -> None:
+        try:
+            if msg.content == "retry":
+                await graph.retry()
+            else:
+                await graph.run(human(msg.content))
+        except cl.AgentRetryRefused as refused:
+            refusals.append(refused.reason)
+        await cl.Message(content=DONE).send()
+
+    test_config.code.on_message = on_message
+
+    def script(run: FakeRun) -> list:
+        if run.metadata.get("chainlit_retry"):
+            return [Say("second time lucky", id="m-2")]
+        return [Checkpoint(), Fail("flaky")]
+
+    fake.script = script
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            open_session(ws)
+            turn(ws, "retry")  # nothing ran yet
+            turn(ws, "go")
+            vetoes.append("on")
+            turn(ws, "retry")  # the application says no
+            vetoes.clear()
+            frames = turn(ws, "retry")
+            turn(ws, "retry")  # past max_retries
+
+    assert refusals == ["no_run", "vetoed", "ceiling"]
+    assert "second time lucky" in outputs(frames)
+    first, second = fake.run_ids()
+    assert fake.runs[second].body.get("input") is None
+    assert [(r.run_id, r.status) for r in ends.runs] == [
+        (first, "error"),
+        (second, "success"),
+    ]

@@ -67,6 +67,13 @@ class Say:
 
 
 @dataclass
+class AskMany:
+    """Several ``interrupt()`` in one superstep: one ``updates`` frame with all of them."""
+
+    items: Dict[str, Any]
+
+
+@dataclass
 class Ask:
     """``interrupt(value)``: ``updates`` with ``__interrupt__``; the thread waits."""
 
@@ -113,7 +120,9 @@ class WaitFor:
     event: threading.Event
 
 
-Step = Union[Emit, Say, Ask, Sleep, Drop, Checkpoint, Status, Hang, Fail, WaitFor]
+Step = Union[
+    Emit, Say, Ask, AskMany, Sleep, Drop, Checkpoint, Status, Hang, Fail, WaitFor
+]
 Script = Callable[["FakeRun"], Sequence[Step]]
 
 
@@ -497,6 +506,11 @@ class FakeAgentServer:
                 }
                 thread.values.setdefault("messages", []).append(message)
                 await self._push(run, "updates", {node: {"messages": [message]}})
+            case AskMany(items=items):
+                thread.interrupts = [{"id": k, "value": v} for k, v in items.items()]
+                await self._push(
+                    run, "updates", {"__interrupt__": list(thread.interrupts)}
+                )
             case Ask(value=value, id=iid):
                 thread.interrupts = [{"id": iid, "value": value}]
                 await self._push(

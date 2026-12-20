@@ -26,6 +26,7 @@ from chainlit.plugin import ChainlitPlugin
 from chainlit.security import ChainlitAuth
 from tests.agent_server.fake_server import (
     Ask,
+    AskMany,
     Checkpoint,
     Drop,
     Emit,
@@ -163,6 +164,7 @@ def declare(
     graph.on_end(ends)
 
     async def on_message(msg: cl.Message) -> None:
+        cl.user_session.set("last_said", msg.content)
         await graph.run(human(msg.content))
         await cl.Message(content=DONE).send()
 
@@ -232,6 +234,7 @@ def test_a_turn_is_drawn_once_finished_once_and_recorded(
             thread_id,
             lambda d: (
                 (d.metadata or {}).get("__agent_runs") is not None
+                and (d.metadata or {}).get("last_said") == "world"
                 and any(s.output == "hello, world" for s in d.steps)
                 and any(s.output == "3 found" for s in d.steps)
             ),
@@ -711,6 +714,7 @@ def test_the_webhook_finishes_a_run_nobody_reads_once_however_often_it_comes(
     graph.on_end(ends)
 
     async def on_message(msg: cl.Message) -> None:
+        cl.user_session.set("last_said", msg.content)
         await graph.run(human(msg.content))
         await cl.Message(content=DONE).send()
 
@@ -765,6 +769,8 @@ def test_the_webhook_finishes_a_run_nobody_reads_once_however_often_it_comes(
     assert [s.output for s in detail.steps].count("finished alone") == 1
     entry = detail.metadata["__agent_runs"]["hello"]["runs"][run.run_id]
     assert entry["finalized"] is True
+    # The record is patched in beside the application's keys, not over them.
+    assert detail.metadata["last_said"] == "go"
 
 
 def test_an_unset_webhook_token_closes_the_route_to_everyone(
@@ -1239,3 +1245,41 @@ def test_a_stateless_graph_runs_in_a_thread_of_its_own_and_stop_reaches_it(
         ("success", False),
         ("interrupted", True),
     ]
+
+
+def test_several_interrupts_in_one_superstep_are_answered_by_id(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+) -> None:
+    seed_user(db_url, ALICE)
+    ends = Ends()
+    graph = declare(test_config, ends)
+    seen: List[List[str]] = []
+
+    @graph.on_interrupt
+    async def _(interrupts: List[cl.AgentInterrupt]) -> Any:
+        seen.append([i.id for i in interrupts])
+        return {i.id: f"answer to {i.value}" for i in interrupts}
+
+    def script(run: FakeRun) -> list:
+        if run.body.get("command"):
+            return [Say("both answered", id="m-both")]
+        return [AskMany({"int-a": "size", "int-b": "colour"})]
+
+    fake.script = script
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            open_session(ws)
+            frames = turn(ws, "go")
+
+    assert seen == [["int-a", "int-b"]]
+    second = fake.run_ids()[1]
+    assert fake.runs[second].body["command"] == {
+        "resume": {"int-a": "answer to size", "int-b": "answer to colour"}
+    }
+    assert "both answered" in outputs(frames)
+    assert len(ends.runs) == 1

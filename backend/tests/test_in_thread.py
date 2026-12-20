@@ -14,6 +14,7 @@ is where a webhook route would run.
 
 from __future__ import annotations
 
+import json
 import threading
 from typing import Any, Dict, List
 
@@ -42,6 +43,7 @@ from tests.test_runner_persistence import (  # noqa: F401 - fixture re-export
     seed_user,
     send_and_read_reply,
     wait_for_thread,
+    wait_until,
 )
 
 pytestmark = pytest.mark.usefixtures("test_config")
@@ -126,6 +128,15 @@ def test_with_nobody_there_the_block_writes_the_thread_the_resume_reads(
                 assert cl.user_session.get("seen") == "hello"
                 cl.user_session.set("note", "written while away")
                 await cl.Message(content="while you were away").send()
+                # What an operation draws: a panel tab and an artifact.
+                await cl.Sidebar.set_slot(
+                    "cards",
+                    [cl.Text(id="panel-cards", name="cards", content="20 cards")],
+                )
+                await cl.Artifacts.upsert_topic("lamps", "Lamps")
+                await cl.Artifacts.upsert(
+                    "art-1", topic="lamps", kind="search", title="Search"
+                )
 
         client.blocking_portal.call(outside)
         detail = wait_for_thread(
@@ -134,6 +145,7 @@ def test_with_nobody_there_the_block_writes_the_thread_the_resume_reads(
             lambda d: (
                 any(s.output == "while you were away" for s in d.steps)
                 and (d.metadata or {}).get("note") == "written while away"
+                and "__sidebar" in (d.metadata or {})
             ),
         )
         with client.websocket_connect("/ws") as ws:
@@ -150,6 +162,15 @@ def test_with_nobody_there_the_block_writes_the_thread_the_resume_reads(
         -1
     ] == "while you were away"
     assert resumed == ["written while away"]
+    # The panel's row hangs off no step; its shape and the tree are engine
+    # metadata; the resume rebuilt both before on_chat_resume.
+    assert [e.for_id for e in detail.elements if e.name == "cards"] == [None]
+    assert "cards" in json.dumps(detail.metadata["__sidebar"])
+    assert "art-1" in json.dumps(detail.metadata["__artifacts"])
+    assert "panel-cards" in json.dumps(
+        [f for f in replay if f["t"] == "sidebar.state"]
+    ) or "cards" in json.dumps([f for f in replay if f["t"] == "sidebar.state"])
+    assert "art-1" in json.dumps([f for f in replay if f["t"] == "artifacts.state"])
     # The detached session is gone with its block: nothing holds the thread.
     assert plugin.runner.registry.entry_of_thread(thread_id) is not None  # the resume's
 
@@ -231,3 +252,48 @@ def test_a_thread_that_is_not_there_or_not_theirs_is_refused(
         client.blocking_portal.call(outside, thread_id, ALICE)
 
     assert errors == [LookupError, PermissionError]
+
+
+def test_in_the_disconnect_grace_the_block_runs_in_the_kept_session(
+    plugin: ChainlitPlugin,  # noqa: F811 - the imported fixture
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+) -> None:
+    """The tab closed a moment ago: the kept session owns the thread, the reload gets it."""
+    seed_user(db_url, ALICE)
+    echo(test_config)
+    plugin.runner.session_timeout = 30
+    scopes: List[cl.host.ThreadScope] = []
+
+    with create_test_client(plugins=[plugin]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            thread_id = open_session(ws)[0]["threadId"]
+            send_and_read_reply(ws, "hello")
+        kept = plugin.runner.registry.find_thread(thread_id)
+        assert kept is not None
+        wait_until(lambda: not kept.connected)
+
+        async def outside() -> None:
+            async with cl.host.in_thread(thread_id) as scope:
+                scopes.append(scope)
+                await cl.Message(content="while the tab was closed").send()
+
+        client.blocking_portal.call(outside)
+        with client.websocket_connect("/ws") as ws:
+            # The client kept its feed (a network blip, not F5): what the
+            # block said waited in the kept session's queue and drains now.
+            frames = open_session(ws, pageLoad=False, threadId=thread_id)
+            frames += read_until(ws, "step.upsert")
+        detail = wait_for_thread(
+            db_url,
+            thread_id,
+            lambda d: any(s.output == "while the tab was closed" for s in d.steps),
+        )
+
+    assert [s.live for s in scopes] == [True]
+    ready = next(f for f in frames if f["t"] == "session.ready")
+    assert ready["restored"] is True
+    assert "while the tab was closed" in json.dumps(frames)
+    assert [s.output for s in detail.steps].count("while the tab was closed") == 1

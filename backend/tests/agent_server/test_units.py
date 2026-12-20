@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import ast
+import base64
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -38,7 +40,14 @@ def test_a_grant_verifies_for_its_thread_user_and_graph_only() -> None:
         token, secret="s3cret", thread_id="t1", user_identifier="alice", now=1001
     )
     assert claims is not None
-    assert (claims.graph, claims.expires_at) == ("hello", 1060)
+    # Who pays is said, never left to the reader: per_op unless declared.
+    assert (claims.graph, claims.pay, claims.ref, claims.expires_at) == (
+        "hello",
+        "per_op",
+        None,
+        1060,
+    )
+    assert token.startswith("v2.")
 
     def denied(**changes: object) -> bool:
         kwargs: dict = dict(
@@ -56,24 +65,93 @@ def test_a_grant_verifies_for_its_thread_user_and_graph_only() -> None:
     assert denied(now=1060)  # expired at exp, not after it
 
 
+def test_pay_and_ref_are_signed_and_cannot_be_swapped() -> None:
+    """The receiving side bills by ``pay``: a run must not be able to make itself free."""
+    token = mint_grant(
+        "k",
+        thread_id="t",
+        user_identifier="alice",
+        graph="hello",
+        pay="run",
+        ref="art-1",
+        ttl=60,
+        now=0,
+    )
+    claims = verify_grant(
+        token, secret="k", thread_id="t", user_identifier="alice", now=1
+    )
+    assert claims is not None
+    assert (claims.pay, claims.ref) == ("run", "art-1")
+
+    version, body, signature = token.split(".")
+    payload = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+
+    def reissued(**changes: object) -> str:
+        forged = {**payload, **changes}
+        raw = json.dumps(forged, sort_keys=True, separators=(",", ":")).encode()
+        return ".".join(
+            (version, base64.urlsafe_b64encode(raw).rstrip(b"=").decode(), signature)
+        )
+
+    for forged in (
+        reissued(pay="free"),
+        reissued(pay="per_op"),
+        reissued(ref="art-2"),
+        reissued(ref=None),
+        reissued(graph="other"),
+        reissued(exp=10**9),
+    ):
+        assert (
+            verify_grant(
+                forged, secret="k", thread_id="t", user_identifier="alice", now=1
+            )
+            is None
+        ), forged
+    # Unchanged, the body round-trips to the very token: the refusals above
+    # are the MAC's, not a parser tripping on a re-encoded body.
+    assert reissued() == token
+
+
 def test_a_grant_with_a_forged_graph_or_garbage_is_refused_without_raising() -> None:
     token = mint_grant(
         "k", thread_id="t", user_identifier=None, graph="hello", ttl=60, now=0
     )
-    version, exp, _graph, signature = token.split(".")
-    forged = ".".join((version, exp, "dGhyZWFk", signature))  # "thread"
-    for bad in (forged, "", "v1.x.y", "v2." + token[3:], "v1.10.!!.??", token + "x"):
+    v1 = "v1.60.aGVsbG8." + token.split(".")[2]
+    for bad in (
+        "",
+        "v2.x",
+        "v2.x.y",
+        "v2.!!.??",
+        token + "x",
+        token.replace("v2.", "v1.", 1),
+        v1,
+        token + ".extra",
+    ):
         assert (
             verify_grant(bad, secret="k", thread_id="t", user_identifier=None, now=1)
             is None
         ), bad
 
 
+def test_a_grant_refuses_an_unknown_pay_mode() -> None:
+    with pytest.raises(ValueError, match="unknown pay mode"):
+        mint_grant(
+            "k",
+            thread_id="t",
+            user_identifier=None,
+            graph="g",
+            pay="later",  # type: ignore[arg-type]
+            ttl=1,
+        )
+    with pytest.raises(ValueError, match="unknown pay"):
+        AgentGraph("g-pay", recursion_limit=1, pay="later")  # type: ignore[arg-type]
+
+
 def test_an_empty_secret_is_a_configuration_error_not_a_refusal() -> None:
     with pytest.raises(ValueError, match="non-empty secret"):
         mint_grant("", thread_id="t", user_identifier=None, graph="g", ttl=1)
     with pytest.raises(ValueError, match="non-empty secret"):
-        verify_grant("v1.1.Zw.AA", secret="", thread_id="t", user_identifier=None)
+        verify_grant("v2.e30.AA", secret="", thread_id="t", user_identifier=None)
 
 
 # ----------------------------------------------------------------- record

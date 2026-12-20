@@ -61,6 +61,7 @@ from chainlit.agent_server.client import (
 from chainlit.agent_server.grant import mint_grant
 from chainlit.agent_server.graph import (
     ENGINE_CONTEXT_KEYS,
+    GRANT_REF_KEY,
     AgentBusyError,
     AgentGraph,
     AgentInterrupt,
@@ -278,6 +279,12 @@ async def _context(
         graph=graph.name,
     )
     own: Dict[str, Any] = dict(await graph._context(ref)) if graph._context else {}
+    grant_ref = own.pop(GRANT_REF_KEY, None)
+    if grant_ref is not None and not isinstance(grant_ref, str):
+        raise TypeError(
+            f"@{graph.name}.context returned {GRANT_REF_KEY}={grant_ref!r}; "
+            "a grant ref is a string"
+        )
     clash = [key for key in ENGINE_CONTEXT_KEYS if key in own]
     if clash:
         logger.warning(
@@ -296,6 +303,8 @@ async def _context(
             thread_id=rs.thread_id,
             user_identifier=user,
             graph=graph.name,
+            pay=graph.pay,
+            ref=grant_ref,
             ttl=settings.grant_ttl,
         )
     await _check_context_schema(graph, ctx)

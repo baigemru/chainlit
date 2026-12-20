@@ -76,9 +76,20 @@ run; once it has ended there is nothing to rejoin, resume or retry.
 - `context = {**app_context, "thread_id", "user_identifier", "grant"}` — the engine's keys win.
   **The graph's `context_schema` must declare all three**: the server drops undeclared keys
   without a word (in debug the engine compares with `/assistants/{id}/schemas` and warns).
-- `grant` — `v1.<exp>.<b64url(graph)>.<b64url(HMAC-SHA256(secret, "thread|user|graph|exp"))>`,
-  secret from `[agent_server].grant_secret_env`, `ttl = grant_ttl`. The graph verifies with
-  `chainlit.agent_server.grant.verify_grant` (stdlib only — vendorable).
+- `grant` — `v2.<b64url(claims)>.<b64url(HMAC-SHA256(secret, "v2.<b64url(claims)>." + binding))>`
+  with `claims` = canonical JSON `{"exp", "graph", "pay", "ref"}` (sorted keys, no spaces) and
+  `binding` = canonical JSON `[thread_id, user_identifier or ""]`. Secret from
+  `[agent_server].grant_secret_env`, `ttl = grant_ttl`.
+  - `pay` — who pays for the run's operations: `per_op` (each operation charges, the default),
+    `run` (paid when the run started) or `free`. Declared: `AgentGraph(..., pay=...)`; the
+    receiving side reads it from the grant and never infers it from the graph's name.
+  - `ref` — optional, opaque: `@graph.context` returns it as `grant_ref` (`GRANT_REF_KEY`); the
+    engine takes it out of the context and signs it in.
+  - One minting module (`grant.py`); the receiver only verifies:
+    `verify_grant(token, *, secret, thread_id, user_identifier, graph=None, now=None) ->
+GrantClaims | None` (`thread_id, user_identifier, graph, pay, ref, expires_at`). Never
+    raises on a bad token; raises `ValueError` on an empty secret. `v1` grants are refused.
+    Standard library only — vendorable.
 - `metadata`: the app's, plus `chainlit_thread_id`, `chainlit_graph`, `chainlit_user`,
   `chainlit_origin`, `chainlit_retry`. The webhook routes by them.
 - `config = {"recursion_limit"}`, `stream_mode = ["updates", "custom"]`, `stream_subgraphs`,

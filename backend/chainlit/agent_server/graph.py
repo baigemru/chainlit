@@ -49,6 +49,7 @@ from typing import (
 
 import msgspec
 
+from chainlit.agent_server.grant import PAY_MODES, PayMode
 from chainlit.logger import logger
 
 if TYPE_CHECKING:
@@ -74,6 +75,10 @@ Multitask = Literal["reject", "interrupt", "enqueue"]
 #: Context keys the engine fills itself. ``@graph.context`` may not set them:
 #: a grant an application could overwrite would be no grant.
 ENGINE_CONTEXT_KEYS = ("thread_id", "user_identifier", "grant")
+
+#: The key of ``@graph.context``'s result the engine signs into the grant as
+#: its ``ref`` and removes from the context.
+GRANT_REF_KEY = "grant_ref"
 
 
 class AgentBusyError(RuntimeError):
@@ -263,9 +268,12 @@ class AgentGraph:
         author: Optional[str] = None,
         auto_retries: int = 1,
         max_retries: int = 2,
+        pay: PayMode = "per_op",
     ) -> None:
         if not name:
             raise ValueError("an AgentGraph needs a name")
+        if pay not in PAY_MODES:
+            raise ValueError(f"unknown pay {pay!r}; expected one of {PAY_MODES}")
         if recursion_limit <= 0:
             raise ValueError("recursion_limit must be positive")
         if multitask not in ("reject", "interrupt", "enqueue"):
@@ -298,6 +306,9 @@ class AgentGraph:
         self.author = author
         self.auto_retries = auto_retries
         self.max_retries = max_retries
+        #: Who pays for the run's operations, signed into its grant. The
+        #: caller's declaration, never inferred by the receiving side.
+        self.pay: PayMode = pay
 
         self._context: Optional[ContextHook] = None
         self._on_interrupt: Optional[InterruptHook] = None
@@ -328,6 +339,9 @@ class AgentGraph:
         and they win over anything returned here. The server drops any key
         the graph's ``context_schema`` does not declare, silently; in debug
         mode the engine compares and warns.
+
+        ``grant_ref`` (``GRANT_REF_KEY``) is taken out of what is returned
+        and signed into the grant as its ``ref`` -- not sent as a key.
         """
         self._context = fn
         return fn

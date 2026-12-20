@@ -185,7 +185,7 @@ def test_a_turn_is_drawn_once_finished_once_and_recorded(
     seed_user(db_url, ALICE)
     ends = Ends()
     seen_custom: List[Any] = []
-    graph = declare(test_config, ends)
+    graph = declare(test_config, ends, pay="run")
 
     @graph.on_custom("app")
     async def _(value: Any) -> None:
@@ -194,7 +194,11 @@ def test_a_turn_is_drawn_once_finished_once_and_recorded(
     @graph.context
     async def _(ref: cl.ThreadRef) -> Dict[str, Any]:
         # An application key goes through; an engine key cannot be spoofed.
-        return {"tenant": f"t-{ref.user_identifier}", "thread_id": "spoofed"}
+        return {
+            "tenant": f"t-{ref.user_identifier}",
+            "thread_id": "spoofed",
+            "grant_ref": f"ref-{ref.thread_id}",
+        }
 
     fake.script = lambda run: [
         Emit(
@@ -268,13 +272,18 @@ def test_a_turn_is_drawn_once_finished_once_and_recorded(
     assert create.body["context"]["thread_id"] == thread_id
     assert create.body["context"]["tenant"] == f"t-{ALICE}"
     assert create.body["context"]["user_identifier"] == ALICE
-    assert cl.agent_server.verify_grant(
+    claims = cl.agent_server.verify_grant(
         create.body["context"]["grant"],
         secret="grant-secret",
         thread_id=thread_id,
         user_identifier=ALICE,
         graph="hello",
     )
+    # Who pays is the declaration's, and the ref the app named, both signed;
+    # the ref travels in the grant, not as a context key of its own.
+    assert claims is not None
+    assert (claims.pay, claims.ref) == ("run", f"ref-{thread_id}")
+    assert "grant_ref" not in create.body["context"]
     assert create.body["metadata"]["chainlit_thread_id"] == thread_id
     assert create.body["stream_resumable"] is True
     assert create.body["on_disconnect"] == "continue"

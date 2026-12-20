@@ -19,8 +19,16 @@ from chainlit.agent_server.frames import (
     StepFrame,
     frames_schema,
 )
-from chainlit.agent_server.grant import GrantClaims, mint_grant, verify_grant
+from chainlit.agent_server.grant import (
+    GRANT_VERSION,
+    PAY_MODES,
+    GrantClaims,
+    PayMode,
+    mint_grant,
+    verify_grant,
+)
 from chainlit.agent_server.graph import (
+    GRANT_REF_KEY,
     AgentBusyError,
     AgentGraph,
     AgentInterrupt,
@@ -34,6 +42,9 @@ from chainlit.agent_server.graph import (
 
 __all__ = [
     "ENGINE_FRAME_KEY",
+    "GRANT_REF_KEY",
+    "GRANT_VERSION",
+    "PAY_MODES",
     "AgentBusyError",
     "AgentGraph",
     "AgentInterrupt",
@@ -46,6 +57,7 @@ __all__ = [
     "GrantClaims",
     "MessageFrame",
     "Multitask",
+    "PayMode",
     "StepFrame",
     "ThreadRef",
     "frames_schema",

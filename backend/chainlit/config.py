@@ -283,6 +283,18 @@ default_avatar_file_url = ""
 #     enabled = true
 #     title = "Account"    # Optional. Menu row and page heading; empty uses the UI translation.
 
+# The LangGraph Agent Server behind `cl.AgentGraph` (pip extra `agent-server`).
+# Secrets are named by the environment variable holding them, never written here.
+# [agent_server]
+# url = "http://localhost:2024"
+# api_key_env = "LANGGRAPH_API_KEY"
+# The URL the server posts a finished run to; empty means no webhook.
+# webhook_url = "http://my-app:8000/agent-server/webhook"
+# webhook_path = "/agent-server/webhook"
+# webhook_token_env = "AGENT_SERVER_WEBHOOK_TOKEN"
+# webhook_token_header = "X-Chainlit-Webhook-Token"
+# grant_secret_env = "AGENT_SERVER_GRANT_SECRET"
+
 [meta]
 generated_by = "{__version__}"
 """
@@ -623,6 +635,54 @@ class ProjectSettings(Settings):
     interrupted_ask_message: Optional[str] = None
 
 
+class AgentServerSettings(Settings):
+    """``[agent_server]``: where the LangGraph Agent Server is and how it calls back.
+
+    Read by ``chainlit.agent_server`` and nothing else. Every secret is named
+    by the environment variable that holds it, never written here: this file
+    is committed, and the deployment's ``.env`` is what changes between a
+    laptop and production. An empty name means "no such secret", which is a
+    refusal where the secret guards something -- the webhook route answers
+    401 to everyone rather than to no one.
+    """
+
+    #: Base URL of the server. ``cl.AgentGraph(url=...)`` overrides it per graph.
+    url: str = "http://localhost:2024"
+    #: The variable holding the server's ``x-api-key``. Passed to the SDK
+    #: explicitly, an empty value included: left to itself the SDK falls back
+    #: to ``LANGSMITH_API_KEY``, which is the server's licence and not a
+    #: password anybody should be sending.
+    api_key_env: str = "LANGGRAPH_API_KEY"
+    connect_timeout: float = 5.0
+    #: Between two frames of a run's stream. The liveness watchdog asks the
+    #: server long before this; it only bounds a socket nobody is reading.
+    read_timeout: float = 600.0
+    #: The absolute URL the *server* posts a finished run to. Empty: runs are
+    #: created without a webhook, and a run whose reader died is finalized by
+    #: the next resume of its thread instead.
+    webhook_url: str = ""
+    #: Where the plugin mounts the receiving route, e.g.
+    #: ``/agent-server/webhook``. Empty (the default): no route at all.
+    webhook_path: str = ""
+    webhook_token_env: str = "AGENT_SERVER_WEBHOOK_TOKEN"
+    #: The header the server sets from its ``langgraph.json`` ``webhooks.headers``.
+    webhook_token_header: str = "X-Chainlit-Webhook-Token"
+    #: The secret the run grant is signed with (``agent_server.grant``).
+    grant_secret_env: str = "AGENT_SERVER_GRANT_SECRET"
+    #: How long a grant stays valid: the longest run plus the server's retries.
+    grant_ttl: float = 7200.0
+    #: Liveness thresholds, seconds (``agent_server.liveness``).
+    slow_after: float = 30.0
+    stream_silence: float = 120.0
+    silent_after: float = 300.0
+    pending_stuck: float = 300.0
+    #: Runs remembered per graph in ``__agent_runs``; older ones are dropped.
+    runs_kept: int = 10
+    #: How long a cold resume waits on the server before giving up on it for
+    #: this resume. The thread opens either way.
+    resume_timeout: float = 5.0
+
+
 class ChainlitConfigOverrides(Settings):
     """What a chat profile changes in the config the UI is handed.
 
@@ -738,7 +798,7 @@ class ChainlitConfig:
     written by the CLI and ``code`` by the decorators as the app imports.
     """
 
-    __slots__ = ("code", "features", "project", "root", "run", "ui")
+    __slots__ = ("agent_server", "code", "features", "project", "root", "run", "ui")
 
     def __init__(
         self,
@@ -749,8 +809,12 @@ class ChainlitConfig:
         code: Optional[CodeSettings] = None,
         run: Optional[RunSettings] = None,
         root: str = APP_ROOT,
+        agent_server: Optional[AgentServerSettings] = None,
     ) -> None:
         self.root = root
+        self.agent_server = (
+            agent_server if agent_server is not None else AgentServerSettings()
+        )
         self.run = run if run is not None else RunSettings()
         self.features = features
         self.ui = ui
@@ -801,7 +865,13 @@ class ChainlitConfig:
             patch = getattr(overrides, name)
             current = getattr(self, name)
             sections[name] = _overlay(current, patch) if patch else current
-        return ChainlitConfig(root=self.root, run=self.run, code=self.code, **sections)
+        return ChainlitConfig(
+            root=self.root,
+            run=self.run,
+            code=self.code,
+            agent_server=self.agent_server,
+            **sections,
+        )
 
 
 def init_config(log: bool = False):
@@ -875,9 +945,9 @@ def load_module(target: str, force_refresh: bool = False):
 
 #: The only tables ``config.toml`` may carry. A top-level name outside this
 #: set is refused here rather than by a Struct, because nothing decodes it:
-#: ``decode_settings`` reaches for four tables by name and would walk past a
-#: fifth without a word.
-KNOWN_TABLES = frozenset({"project", "features", "UI", "meta"})
+#: ``decode_settings`` reaches for five tables by name and would walk past a
+#: sixth without a word.
+KNOWN_TABLES = frozenset({"project", "features", "UI", "meta", "agent_server"})
 
 
 def decode_settings(toml_dict: Dict[str, Any]) -> Dict[str, Any]:
@@ -899,6 +969,7 @@ def decode_settings(toml_dict: Dict[str, Any]) -> Dict[str, Any]:
     project_config = dict(toml_dict.get("project", {}))
     features_config = toml_dict.get("features", {})
     ui_config = toml_dict.get("UI", {})
+    agent_server_config = toml_dict.get("agent_server", {})
     meta = toml_dict.get("meta")
 
     if not meta or meta.get("generated_by") <= "0.3.0":
@@ -910,6 +981,7 @@ def decode_settings(toml_dict: Dict[str, Any]) -> Dict[str, Any]:
         "features": msgspec.convert(features_config, type=FeaturesSettings),
         "ui": msgspec.convert(ui_config, type=UISettings),
         "project": msgspec.convert(project_config, type=ProjectSettings),
+        "agent_server": msgspec.convert(agent_server_config, type=AgentServerSettings),
         "code": CodeSettings(),
     }
 
@@ -939,6 +1011,7 @@ def reload_config():
     config.run = new_cfg.run
     config.features = new_cfg.features
     config.ui = new_cfg.ui
+    config.agent_server = new_cfg.agent_server
 
     if original_module_name and config.run:
         config.run.module_name = original_module_name

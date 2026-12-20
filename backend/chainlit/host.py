@@ -10,12 +10,19 @@ internals and assemble a step by hand, which is what the one consumer did:
 five private imports, two hand-built copies of one message, and a comment
 recording the ordering rule between a thread's owner and its first step.
 
-So this is the seam, and it is deliberately narrow. Four entries, each of
+So this is the seam, and it is deliberately narrow. Five entries, each of
 which answers a question the application cannot answer for itself:
 
+- ``in_thread`` -- run ``cl.*`` code in a conversation the caller is not
+  in: the live session when somebody holds the thread, a detached one
+  built from the database when nobody does. ``cl.Message``, ``cl.Sidebar``,
+  ``cl.Artifacts``, ``cl.user_session`` work the same on both roads; on the
+  second, what they would have sent is written down instead and the next
+  resume shows it.
 - ``deliver_to_thread`` -- where does a message go when the chat may or may
-  not be open? That depends on the session registry, which is transport
-  state.
+  not be open? The one-message form of ``in_thread``, which also creates a
+  thread that does not exist yet. That depends on the session registry,
+  which is transport state.
 - ``refresh_account_badge`` -- which sockets belong to this user? Same.
 - ``persistence`` / ``uow`` -- the engine's own database session, so an
   application storing something of its own next to a thread does it in one
@@ -32,6 +39,8 @@ from __future__ import annotations
 from contextlib import AbstractAsyncContextManager
 from typing import TYPE_CHECKING, Any, Mapping, Optional, Sequence
 
+import msgspec
+
 from chainlit.runner import current_runner
 
 if TYPE_CHECKING:
@@ -40,11 +49,67 @@ if TYPE_CHECKING:
     from chainlit.persistence.config import Persistence, UnitOfWork
 
 __all__ = [
+    "ThreadScope",
     "deliver_to_thread",
+    "in_thread",
     "persistence",
     "refresh_account_badge",
     "uow",
 ]
+
+
+class ThreadScope(msgspec.Struct, frozen=True):
+    """Where ``in_thread`` put the caller.
+
+    ``live`` is the one thing worth branching on, and rarely: a toast or a
+    sound makes sense only when somebody is there to see it. Everything the
+    ``cl.*`` API draws is drawn on both roads.
+    """
+
+    thread_id: str
+    #: A session holds the thread: frames go out now. ``False``: a detached
+    #: session wrote rows, and the next resume of the thread shows them.
+    live: bool
+    user_identifier: Optional[str] = None
+
+
+def in_thread(
+    thread_id: str, *, user_identifier: Optional[str] = None
+) -> "AbstractAsyncContextManager[ThreadScope]":
+    """Run ``cl.*`` code inside a conversation from outside any session.
+
+    ``async with cl.host.in_thread(tid) as scope:`` -- and inside it
+    ``cl.Message(...).send()``, ``cl.Sidebar.set_slot``,
+    ``cl.Artifacts.upsert``, ``cl.user_session`` behave as they do in
+    ``on_message`` of that thread. Two roads, chosen by the engine:
+
+    - **a session holds the thread** (connected, or inside its disconnect
+      grace): the scope is bound to it, so the panel and the artifacts change
+      on screen now, in the transcript a reload replays, in the session's
+      ordered writer. A session still in the middle of its resume is waited
+      for first, so nothing is written into a model the resume replaces;
+    - **nobody does**: a detached session is built from the stored thread
+      exactly as a cold resume builds one -- transcript, panel, composer,
+      artifacts, ``user_session`` -- and the scope is bound to it. Frames
+      are refused on the spot (there is no socket); the rows, the panel's
+      ``__sidebar`` and elements (``forId`` NULL), the ``__artifacts`` tree
+      and the steps are written through its writer, which is drained on the
+      way out. The thread is held against every other writer that goes
+      around a session while the scope is open, a resume arriving meanwhile
+      included -- it waits and reads what the scope wrote. **Keep the body
+      short**: a person opening the thread is waiting on it.
+
+    Inside the thread already (its own ``on_message``, or a scope opened
+    higher up), the scope in force is reused, so nesting cannot deadlock.
+
+    ``user_identifier``, when given, must own the thread (``PermissionError``
+    otherwise) -- the check an HTTP route acting on somebody's behalf owes.
+
+    Raises:
+        LookupError: nobody holds the thread and it is not in the database.
+        RuntimeError: nobody holds it and there is no persistence.
+    """
+    return current_runner().in_thread(thread_id, user_identifier=user_identifier)
 
 
 async def deliver_to_thread(

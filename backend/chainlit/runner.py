@@ -19,14 +19,23 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from typing import TYPE_CHECKING, Any, Awaitable, Mapping, Optional, Sequence
+from contextlib import asynccontextmanager
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    AsyncIterator,
+    Awaitable,
+    Mapping,
+    Optional,
+    Sequence,
+)
 
 import msgspec
 
 from chainlit import persist
 from chainlit.account import decode_stored
 from chainlit.account_badge import push_account_badge
-from chainlit.context import init_context
+from chainlit.context import context_var, init_context, local_steps
 from chainlit.controllers.project import hide_resume_deleted
 from chainlit.emitter import Emitter
 from chainlit.logger import logger
@@ -53,6 +62,7 @@ from chainlit.protocol.payloads import (
     Step,
 )
 from chainlit.utils import utc_now
+from chainlit.ws.agent_runs import AGENT_RUNS_META_KEY, agent_runs_from_meta
 from chainlit.ws.artifacts import ARTIFACTS_META_KEY, artifacts_from_meta
 from chainlit.ws.composer import (
     COMPOSER_META_KEY,
@@ -66,6 +76,7 @@ from chainlit.ws.sidebar import SIDEBAR_META_KEY, state_from_meta
 if TYPE_CHECKING:
     from chainlit.action import Action
     from chainlit.element import Element as ElementObject
+    from chainlit.host import ThreadScope
     from chainlit.persistence.config import Persistence
     from chainlit.protocol.client import Hello
     from chainlit.transit_store import TransitStore
@@ -130,6 +141,11 @@ class ApplicationRunner:
         self.session_timeout = session_timeout
         self.writers = WriterRegistry()
         self._background: set["asyncio.Task[Any]"] = set()
+        #: One lock per thread somebody is writing to without a session --
+        #: ``in_thread``'s detached scope, ``deliver_to_thread``'s stored road
+        #: -- and taken by the resume's read, so a thread is never read half
+        #: written. ``[lock, holders]``, dropped when the last holder leaves.
+        self._gates: dict[str, list[Any]] = {}
         # The process runs one application, so the functions an application
         # calls from outside a session -- an HTTP route of its own, a webhook
         # -- have somewhere to find it. Set here rather than by the plugin so
@@ -286,6 +302,15 @@ class ApplicationRunner:
         socket, and ``on_chat_start`` would run a fresh wizard under a
         conversation that was already restored.
         """
+        try:
+            await self._decide_arrival(arrival)
+        finally:
+            # Whatever was decided, the model is what it is going to be: from
+            # here a write from outside lands on the state the client is
+            # about to be shown, not on one the resume is about to replace.
+            arrival.session.settled.set()
+
+    async def _decide_arrival(self, arrival: Arrival) -> None:
         session = arrival.session
         if arrival.outcome.value == "kept":
             return
@@ -359,8 +384,13 @@ class ApplicationRunner:
             # minted with, and there is nothing to look up or to miss.
             return False
 
-        async with self.persistence.uow() as unit:
-            detail = await unit.threads.get_detail(thread_id)
+        # Under the thread's gate: ``in_thread`` may be writing this thread
+        # through a detached session right now, and the read has to see its
+        # rows, not half of them. Released before the restore, which reads
+        # only what was fetched here.
+        async with self.thread_gate(thread_id):
+            async with self.persistence.uow() as unit:
+                detail = await unit.threads.get_detail(thread_id)
         if detail is None:
             # A conversation that is not there, and not one this connection
             # could be in the middle of: a live thread of this user's is
@@ -394,9 +424,34 @@ class ApplicationRunner:
         # threads now, ``on_arrival`` claims before it resumes, and a
         # claim that found something never reaches this method at all.
 
+        cards = self._restore_into(session, detail)
+        session.first_interaction = "resume"
+        session.resumed_thread_id = thread_id
+        # A resume *is* the start of this chat.
+        session.chat_started = True
+        if session.writer is not None:
+            session.writer.open_gate()
+        # The replay sends it as a snapshot; ``on_ready`` hands the same dict
+        # to the hooks once the screen has been rebuilt from it.
+        arrival.resumed_thread = _thread_dict(detail, cards)
+        return True
+
+    def _restore_into(self, session: Session, detail: ThreadDetail) -> dict[str, str]:
+        """Rebuild a session's engine state from a stored thread, in place.
+
+        The cold half of a resume, shared with ``in_thread``'s detached
+        session: both have to hold exactly what a reload would show --
+        transcript, panel, composer, artifacts, the agent runs, the
+        application's ``user_session`` -- or a write made through one of
+        them would be made against a different picture of the thread than
+        the next reader gets. ``detail`` is filtered and split in place (the
+        panel's rows leave ``elements``, the engine's keys leave
+        ``metadata``), so the caller may build the hooks' dict from it
+        afterwards. Returns the card steps, ``{step id: artifact id}``.
+        """
         # Filtered before anything reads it: the hooks and the client both
         # get a thread already free of the steps a resume takes away.
-        detail = hide_resume_deleted(detail, self.registry)
+        hide_resume_deleted(detail, self.registry)
 
         # The element panel's rows, taken out of the thread before anything
         # is built from it. They hang off no step, so ``forId`` is NULL and
@@ -432,7 +487,7 @@ class ApplicationRunner:
         # because a node of this tree names it, not because its metadata
         # says so -- that dict is the browser's to fill.
         session.artifacts = artifacts_from_meta(engine_metadata.get(ARTIFACTS_META_KEY))
-        cards = session.artifacts.card_steps()
+        cards = dict(session.artifacts.card_steps())
         session.transcript[:] = _transcript_of(detail, cards)
         # Only on this path. A session that is merely reconnecting is
         # ``kept`` and never reaches here, and its panel is the live model --
@@ -449,16 +504,13 @@ class ApplicationRunner:
         # engine's record, and an application that set it once should not
         # have to say it again in ``on_chat_resume``.
         session.composer = composer_from_meta(engine_metadata.get(COMPOSER_META_KEY))
-        session.first_interaction = "resume"
-        session.resumed_thread_id = thread_id
-        # A resume *is* the start of this chat.
-        session.chat_started = True
-        if session.writer is not None:
-            session.writer.open_gate()
-        # The replay sends it as a snapshot; ``on_ready`` hands the same dict
-        # to the hooks once the screen has been rebuilt from it.
-        arrival.resumed_thread = _thread_dict(detail, cards)
-        return True
+        # Read here and acted on in ``_resume_hooks``: which runs this thread
+        # still owes an ending is the engine's record, and nothing may talk to
+        # the Agent Server before ``session.ready`` has gone out.
+        session.agent_runs = agent_runs_from_meta(
+            engine_metadata.get(AGENT_RUNS_META_KEY)
+        )
+        return cards
 
     async def _disown_thread(self, session: Session) -> None:
         """Give the session a thread of its own, and a writer to match."""
@@ -551,15 +603,41 @@ class ApplicationRunner:
             return await unit.users.get_account(identifier)
 
     async def _resume_hooks(self, session: Session, thread: Mapping[str, Any]) -> None:
-        """``on_chat_resume`` first, then ``on_thread_ready`` in its own slot.
+        """The Agent Server's leftovers, ``on_chat_resume``, then ``on_thread_ready``.
 
-        The second runs even if the first raised: a resume that crashed is
-        still a resume, and the hook that waits on it has always been told.
+        The thread's unfinished runs are settled first, so ``on_chat_resume``
+        reads a thread in which a run that ended while nobody was there has
+        been finished (``@on_end`` called, its reply drawn). A run that is
+        still going, or waits on a question, comes back *after* the hook --
+        rejoined or asked again as the session's own work, in the slot its
+        graph's ``background`` names, so the composer is shut exactly when it
+        would have been had the person never left.
+
+        ``on_thread_ready`` runs even if ``on_chat_resume`` raised: a resume
+        that crashed is still a resume, and the hook that waits on it has
+        always been told.
         """
+        follow_ups: list[Any] = []
+        engine = _agent_engine()
+        if engine is not None and session.agent_runs:
+            try:
+                follow_ups = await engine.on_resume(session)
+            except Exception:
+                logger.exception("Settling the agent runs of %s failed", session.id)
         try:
             if self.code.on_chat_resume:
                 await self.code.on_chat_resume(thread)
         finally:
+            foreground = []
+            for graph, follow_up in follow_ups:
+                if graph.background:
+                    self.launch_background(session, follow_up())
+                else:
+                    foreground.append(follow_up)
+            if foreground:
+                # One slot, one task: two of them in ``current_task`` would
+                # leave the first one held by nothing Stop can reach.
+                self._launch(session, _in_turn(foreground))
             if self.code.on_thread_ready:
                 self._launch(
                     session, self.code.on_thread_ready(thread), slot="thread_ready_task"
@@ -971,6 +1049,16 @@ class ApplicationRunner:
         from chainlit.message import Message
 
         emitter = self._bind(session)
+        # The tasks reading the Agent Server's runs were cancelled with the
+        # rest, which stops the reading and nothing else -- teardown cancels
+        # them too, and a closed tab must not kill a run. Stop is the one
+        # thing that cancels the runs themselves.
+        engine = _agent_engine()
+        if engine is not None and session.agent_runs:
+            try:
+                await engine.on_stop(session)
+            except Exception:
+                logger.exception("Stopping the agent runs of %s failed", session.id)
         await Message(content="Task manually stopped.").send()
         if self.code.on_stop:
             try:
@@ -1076,7 +1164,9 @@ class ApplicationRunner:
                     "stored without a session to upload its blob through."
                 )
 
-        session = self.registry.find_thread(thread_id)
+        # Settled, not merely registered: a session whose resume is still
+        # reading the thread would have this message replaced by the read.
+        session = await self._settled_session(thread_id)
         if session is not None:
             self._bind(session)
             await Message(
@@ -1138,10 +1228,229 @@ class ApplicationRunner:
             end=moment,
             metadata=stored_metadata,
         )
-        await isolated(
-            self._store_delivery(thread_id, record, user_identifier, element_records)
-        )
+        async with self.thread_gate(thread_id):
+            await isolated(
+                self._store_delivery(
+                    thread_id, record, user_identifier, element_records
+                )
+            )
         return "stored"
+
+    # ------------------------------------------------------ thread scopes
+
+    @asynccontextmanager
+    async def thread_gate(self, thread_id: str) -> AsyncIterator[None]:
+        """Hold ``thread_id`` against every other writer that goes around a session.
+
+        In-process only, like the registry it complements: one replica owns
+        a thread's sessions, so one replica's lock is the whole guard. The
+        entry is dropped with its last holder, so the map is as big as the
+        number of threads being written *right now*.
+        """
+        entry = self._gates.get(thread_id)
+        if entry is None:
+            entry = self._gates[thread_id] = [asyncio.Lock(), 0]
+        entry[1] += 1
+        try:
+            async with entry[0]:
+                yield
+        finally:
+            entry[1] -= 1
+            if entry[1] == 0 and self._gates.get(thread_id) is entry:
+                del self._gates[thread_id]
+
+    @asynccontextmanager
+    async def in_thread(
+        self, thread_id: str, *, user_identifier: Optional[str] = None
+    ) -> AsyncIterator["ThreadScope"]:
+        """Bind the caller to ``thread_id``: its live session, or a detached one.
+
+        See ``chainlit.host.in_thread`` for the contract. The mechanics:
+
+        - already inside that thread (the session's own task, or a scope
+          opened further up the stack) -- the scope is the one in force;
+          nothing is rebound, and a nested scope cannot deadlock on the gate
+          its parent holds;
+        - a session is registered on it -- wait until its arrival has
+          settled, then bind to it;
+        - nobody is -- take the thread's gate, build a session from the
+          stored thread exactly as a resume would, bind to it, and on the
+          way out drain its writer and release the gate. A session arriving
+          meanwhile waits for the gate in its resume and reads what the
+          scope wrote.
+        """
+        from chainlit.host import ThreadScope
+
+        current = context_var.get(None)
+        if current is not None and current.session.thread_id == thread_id:
+            yield ThreadScope(
+                thread_id=thread_id,
+                live=current.session.runner is self
+                and self.registry.find_thread(thread_id) is current.session,
+                user_identifier=_identifier(current.session.user),
+            )
+            return
+
+        session = await self._settled_session(thread_id)
+        if session is not None:
+            async with self._bound(session):
+                yield ThreadScope(
+                    thread_id=thread_id,
+                    live=True,
+                    user_identifier=_identifier(session.user),
+                )
+            return
+
+        if self.persistence is None:
+            raise RuntimeError(
+                f"Nothing to write into: thread {thread_id} has no live session "
+                "and this application has no persistence."
+            )
+        gate = self.thread_gate(thread_id)
+        await gate.__aenter__()
+        released = False
+        try:
+            live = self.registry.find_thread(thread_id)
+            if live is not None:
+                # Registered while we waited for the gate. Its resume is
+                # queued behind it, so let go before waiting on it.
+                released = True
+                await gate.__aexit__(None, None, None)
+                session = await self._settled_session(thread_id)
+                if session is None:  # pragma: no cover - released in between
+                    raise LookupError(f"thread {thread_id} lost its session")
+                async with self._bound(session):
+                    yield ThreadScope(
+                        thread_id=thread_id,
+                        live=True,
+                        user_identifier=_identifier(session.user),
+                    )
+                return
+            detached = await self._detached_session(thread_id, user_identifier)
+            app_state = dict(detached.state)
+            try:
+                async with self._bound(detached):
+                    yield ThreadScope(
+                        thread_id=thread_id,
+                        live=False,
+                        user_identifier=_identifier(detached.user),
+                    )
+            finally:
+                await self._close_detached(detached, app_state)
+        finally:
+            if not released:
+                await gate.__aexit__(None, None, None)
+
+    async def _settled_session(self, thread_id: str) -> Optional[Session]:
+        session = self.registry.find_thread(thread_id)
+        if session is None:
+            return None
+        await session.settled.wait()
+        # The arrival may have disowned the thread (not the owner's, nothing
+        # to resume into): the session is then somewhere else.
+        return session if session.thread_id == thread_id else None
+
+    @asynccontextmanager
+    async def _bound(self, session: Session) -> AsyncIterator[None]:
+        """The context variables set to ``session`` for the body, and put back after.
+
+        Reset by token, not left behind: the caller is somebody else's task
+        -- an HTTP handler, a webhook -- and code after the scope must not
+        find itself inside a conversation. ``local_steps`` goes too, so a
+        step opened in the scope does not hang under whatever step the
+        caller happened to be in.
+        """
+        from chainlit.context import ChainlitContext
+
+        emitter = Emitter(session, transit=self.transit)
+        ctx_token = context_var.set(ChainlitContext(session, emitter))
+        steps_token = local_steps.set(None)
+        try:
+            yield
+        finally:
+            local_steps.reset(steps_token)
+            context_var.reset(ctx_token)
+
+    async def _detached_session(
+        self, thread_id: str, user_identifier: Optional[str]
+    ) -> Session:
+        """A session of nobody's, holding the stored thread as a resume would.
+
+        Not registered: it is not a conversation anybody is in, and the
+        registry's answer to "is somebody in this thread" must stay no.
+        Its queue is closed before anything is sent, so every frame the
+        ``cl.*`` API emits is refused on the spot instead of piling up for a
+        socket that will never come. Its writer is open from the start: the
+        thread exists, so there is no first interaction to wait for.
+        """
+        from chainlit.user import User
+
+        assert self.persistence is not None
+        async with self.persistence.uow() as unit:
+            detail = await unit.threads.get_detail(thread_id)
+        if detail is None:
+            raise LookupError(f"thread {thread_id} does not exist")
+        if user_identifier is not None and detail.user_identifier != user_identifier:
+            raise PermissionError(
+                f"thread {thread_id} does not belong to {user_identifier!r}"
+            )
+        owner = detail.user_identifier
+        session = Session(
+            id=f"detached-{uuid.uuid4()}",
+            runner=self,
+            user=User(identifier=owner) if owner else None,
+            thread_id=thread_id,
+        )
+        session.outbound.abort(NORMAL_CLOSURE, "detached")
+        session.connected = False
+        self._restore_into(session, detail)
+        session.first_interaction = detail.name or "resume"
+        session.chat_started = True
+        session.settled.set()
+        session.writer = SessionWriter(
+            self.persistence, thread_id, registry=self.writers
+        ).start()
+        return session
+
+    async def _close_detached(
+        self, session: Session, app_state: dict[str, Any]
+    ) -> None:
+        """Write what the scope changed of ``user_session``, drain, sort the thread as of now.
+
+        The engine's records (panel, artifacts, runs) were patched as they
+        changed; the application's keys are patched here, and only those
+        whose value moved, so a scope that never touched ``user_session``
+        rewrites nothing an earlier writer put there.
+        """
+        changed = {
+            key: value
+            for key, value in session.state.items()
+            if key not in persist.ENGINE_METADATA_KEYS
+            and app_state.get(key, _MISSING) != value
+        }
+        removed = {key: None for key in app_state if key not in session.state}
+        writer = session.writer
+        session.writer = None
+        if isinstance(writer, SessionWriter):
+            if changed or removed:
+                writer.submit(
+                    PatchThread(
+                        session.thread_id or "",
+                        ThreadPatch(metadata=persist.jsonable({**changed, **removed})),
+                    )
+                )
+            try:
+                await writer.aclose()
+            except Exception:
+                logger.exception(
+                    "Writer of the detached scope on %s did not close cleanly",
+                    session.thread_id,
+                )
+        assert self.persistence is not None
+        assert session.thread_id
+        async with self.persistence.uow() as unit:
+            await unit.threads.touch(session.thread_id)
+        session.discard_files()
 
     async def _store_delivery(
         self,
@@ -1179,6 +1488,28 @@ class ApplicationRunner:
 
 
 _current: Optional[ApplicationRunner] = None
+_MISSING = object()
+
+
+async def _in_turn(steps: Sequence[Any]) -> None:
+    for step in steps:
+        await step()
+
+
+def _agent_engine() -> Any:
+    """``chainlit.agent_server.engine`` if the application declared a graph, else ``None``.
+
+    Looked up, never imported on spec: an application that never touched
+    ``cl.AgentGraph`` pays nothing for the capability, not even the import.
+    """
+    import sys
+
+    graph_module = sys.modules.get("chainlit.agent_server.graph")
+    if graph_module is None or not graph_module.graphs():
+        return None
+    from chainlit.agent_server import engine
+
+    return engine
 
 
 def current_runner() -> ApplicationRunner:

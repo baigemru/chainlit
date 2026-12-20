@@ -341,6 +341,18 @@ class ChainlitPlugin(InitPlugin):
             PwaController,
             self._websocket(),
         ]
+        # The Agent Server's webhook: the road by which a run whose reader is
+        # gone gets finished. Mounted whenever a path is configured -- whether
+        # any graph is declared is known only after the app module imports.
+        agent_server = getattr(
+            self._config if self._config is not None else chainlit.config.config,
+            "agent_server",
+            None,
+        )
+        if agent_server is not None and agent_server.webhook_path:
+            from chainlit.agent_server.webhook import webhook_handler
+
+            handlers.append(webhook_handler(agent_server))
         # Custom element sources, ahead of ``/public`` and only for the
         # freshness header. Two overlapping static routers coexist and the
         # more specific path wins, so this is the whole of the difference:
@@ -592,6 +604,12 @@ class ChainlitPlugin(InitPlugin):
         finally:
             if shutdown := getattr(code, "on_app_shutdown", None):
                 await shutdown()
+            # The SDK clients' pools, if any graph opened one.
+            if (
+                graph_module := sys.modules.get("chainlit.agent_server.graph")
+            ) is not None:
+                for graph in list(graph_module.graphs().values()):
+                    await graph.aclose()
             # The spool is per process: nothing in it outlives the server.
             shutil.rmtree(FILES_DIRECTORY, ignore_errors=True)
 

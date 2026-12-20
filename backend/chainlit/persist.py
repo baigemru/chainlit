@@ -37,6 +37,7 @@ from chainlit.persistence.writer import (
     SaveStep,
     SessionWriter,
 )
+from chainlit.ws.agent_runs import AGENT_RUNS_META_KEY, agent_runs_meta
 from chainlit.ws.artifacts import ARTIFACTS_META_KEY, artifacts_meta
 from chainlit.ws.composer import COMPOSER_META_KEY, composer_meta
 from chainlit.ws.sidebar import SIDEBAR_META_KEY, sidebar_meta
@@ -51,7 +52,9 @@ __all__ = [
     "delete_element",
     "delete_step",
     "drop_elements",
+    "jsonable",
     "open_thread",
+    "patch_agent_runs",
     "patch_artifacts",
     "patch_composer",
     "patch_sidebar",
@@ -71,7 +74,7 @@ __all__ = [
 # takes them out before a resume hands the rest to the application, and the
 # share route keeps them off a public thread. One set, three readers.
 ENGINE_METADATA_KEYS = frozenset(
-    {SIDEBAR_META_KEY, COMPOSER_META_KEY, ARTIFACTS_META_KEY}
+    {SIDEBAR_META_KEY, COMPOSER_META_KEY, ARTIFACTS_META_KEY, AGENT_RUNS_META_KEY}
 )
 
 # State keys that describe a live session, never a thread. ``transit`` is a
@@ -319,6 +322,27 @@ def patch_artifacts(session: "Session") -> None:
     )
 
 
+def patch_agent_runs(session: "Session") -> None:
+    """Write down what the thread knows of its Agent Server runs, as one patch.
+
+    Immediate on the moves that matter -- a run started, a run finished, a
+    run waiting on a person -- and not on every frame: the cursor moves with
+    the stream and is carried by ``thread_state`` on the session's next
+    patch, which a release always makes. ``None`` deletes the key.
+    """
+    writer = writer_of(session)
+    if writer is None or not session.thread_id:
+        return
+    writer.submit(
+        PatchThread(
+            session.thread_id,
+            ThreadPatch(
+                metadata={AGENT_RUNS_META_KEY: agent_runs_meta(session.agent_runs)}
+            ),
+        )
+    )
+
+
 async def open_thread(session: "Session", name: str, *, announce: bool = True) -> None:
     """The thread's first interaction: name the row, then release the writes.
 
@@ -384,10 +408,11 @@ def thread_state(session: "Session") -> dict[str, Any]:
     state[SIDEBAR_META_KEY] = sidebar_meta(session.sidebar)
     state[COMPOSER_META_KEY] = composer_meta(session.composer)
     state[ARTIFACTS_META_KEY] = artifacts_meta(session.artifacts)
-    return _jsonable(state)
+    state[AGENT_RUNS_META_KEY] = agent_runs_meta(session.agent_runs)
+    return jsonable(state)
 
 
-def _jsonable(value: Mapping[str, Any]) -> dict[str, Any]:
+def jsonable(value: Mapping[str, Any]) -> dict[str, Any]:
     """Drop what JSON cannot carry rather than fail the whole write.
 
     Round-tripped through msgspec key by key: what survives is plain JSON

@@ -1,0 +1,257 @@
+"""``__agent_runs``: what a thread remembers about the runs it started on the Agent Server.
+
+The model behind ``chainlit.agent_server``, kept beside the session's other
+engine state (the panel, the composer, the artifacts) because it lives the
+same life: held on the session, written into the thread's metadata under a
+key the application never sees, rebuilt by a cold resume before
+``on_chat_resume`` runs. Nothing here talks to the server -- it is the record
+the code that does reads and writes.
+
+One writer per thread, by construction. The record is one top-level metadata
+key, and a metadata patch replaces a top-level key whole
+(``statements._merged_metadata``), so two writers holding two copies would
+take turns erasing each other: a stream reader saving its cursor over a
+webhook's "finalized", and the result posted twice. So every write goes
+through a session -- the live one when somebody is in the thread, the
+detached one ``cl.host.in_thread`` builds when nobody is -- and the runner
+never lets the two exist at once for one thread.
+
+What is deliberately *not* here: anything the server already knows. The
+status is the last one this process saw, a hint for recovery, never the
+truth; the truth is ``runs.get``.
+
+Shape (JSON, in thread metadata)::
+
+    {graph: {"serverThread": "...", "runs": {run_id: {...RunEntry...}}}}
+"""
+
+from __future__ import annotations
+
+import time
+from typing import Any, Dict, Iterator, List, Literal, Mapping, Optional, Tuple
+
+import msgspec
+
+from chainlit.logger import logger
+
+__all__ = [
+    "ACTIVE_STATUSES",
+    "AGENT_RUNS_META_KEY",
+    "AgentRunsState",
+    "GraphRuns",
+    "RunEntry",
+    "RunStatus",
+    "agent_runs_from_meta",
+    "agent_runs_meta",
+]
+
+AGENT_RUNS_META_KEY = "__agent_runs"
+"""The thread metadata key the record is stored under.
+
+Dunder-prefixed and one of ``persist.ENGINE_METADATA_KEYS``, like
+``__sidebar``: ``split_engine_metadata`` keeps it out of ``user_session``,
+and the share route keeps it off a public thread.
+"""
+
+RunStatus = Literal[
+    "pending",
+    "running",
+    # The run ended on a graph interrupt: it is the *thread* that waits, for
+    # a ``Command(resume=...)``.
+    "waiting",
+    "success",
+    "error",
+    "timeout",
+    "interrupted",
+]
+
+#: Statuses of a run somebody may still have to finish: rejoin, resume or finalize.
+ACTIVE_STATUSES: Tuple[str, ...] = ("pending", "running", "waiting")
+
+
+class RunEntry(msgspec.Struct, rename="camel", omit_defaults=True):
+    """One run, as this thread last saw it."""
+
+    status: RunStatus = "pending"
+    #: The last SSE event id read, for ``join_stream(last_event_id=...)``.
+    #: Saved on status moves and when the session ends, not on every frame:
+    #: replaying from an older cursor draws nothing twice (every drawing is
+    #: keyed by an id the stream carries).
+    cursor: Optional[str] = None
+    started_at: float = 0.0
+    #: The first run of the chain a retry belongs to; ``None`` on a first run.
+    origin: Optional[str] = None
+    retries: int = 0
+    #: ``@on_end`` has been called for this run. The dedup of the three roads
+    #: that can finish a run: its own stream, the webhook, a cold resume.
+    finalized: bool = False
+    #: Cancelled to make room for a steer or a retry: its successor answers.
+    superseded: bool = False
+    cancel_reason: Optional[str] = None
+
+
+class GraphRuns(msgspec.Struct, rename="camel", omit_defaults=True):
+    """The runs of one graph in this thread, oldest first."""
+
+    #: ``None`` for a stateless graph: there is no server thread to rejoin.
+    server_thread: Optional[str] = None
+    runs: Dict[str, RunEntry] = {}
+
+
+class AgentRunsState:
+    """Every graph's runs in one thread. Mutated in place; written by the caller."""
+
+    __slots__ = ("graphs",)
+
+    def __init__(self, graphs: Optional[Dict[str, GraphRuns]] = None) -> None:
+        self.graphs: Dict[str, GraphRuns] = graphs if graphs is not None else {}
+
+    # ------------------------------------------------------------- reading
+
+    def entry(self, graph: str, run_id: str) -> Optional[RunEntry]:
+        runs = self.graphs.get(graph)
+        return runs.runs.get(run_id) if runs is not None else None
+
+    def server_thread(self, graph: str) -> Optional[str]:
+        runs = self.graphs.get(graph)
+        return runs.server_thread if runs is not None else None
+
+    def unfinished(self) -> Iterator[Tuple[str, str, RunEntry]]:
+        """``(graph, run_id, entry)`` of every run nobody has finalized, oldest first."""
+        for graph, runs in self.graphs.items():
+            for run_id, entry in runs.runs.items():
+                if not entry.finalized:
+                    yield graph, run_id, entry
+
+    def latest(self, graph: str) -> Optional[Tuple[str, RunEntry]]:
+        runs = self.graphs.get(graph)
+        if runs is None or not runs.runs:
+            return None
+        run_id = next(reversed(runs.runs))
+        return run_id, runs.runs[run_id]
+
+    def active(self, graph: str) -> List[Tuple[str, RunEntry]]:
+        """Runs of ``graph`` still going on the server as far as this thread knows."""
+        runs = self.graphs.get(graph)
+        if runs is None:
+            return []
+        return [
+            (run_id, entry)
+            for run_id, entry in runs.runs.items()
+            if entry.status in ("pending", "running") and not entry.finalized
+        ]
+
+    def __bool__(self) -> bool:
+        return any(runs.runs for runs in self.graphs.values())
+
+    # ------------------------------------------------------------ changing
+
+    def record(
+        self,
+        graph: str,
+        run_id: str,
+        *,
+        server_thread: Optional[str],
+        keep: int,
+        origin: Optional[str] = None,
+        retries: int = 0,
+        now: Optional[float] = None,
+    ) -> RunEntry:
+        """A run has started. The oldest runs past ``keep`` are forgotten.
+
+        Forgetting is safe for a finished run and refused for an unfinished
+        one: a run nobody finalized is the one a resume still has to finish,
+        and dropping it to make room would lose a result. A thread with more
+        than ``keep`` unfinished runs keeps them all and logs it.
+        """
+        runs = self.graphs.get(graph)
+        if runs is None:
+            runs = self.graphs[graph] = GraphRuns(server_thread=server_thread, runs={})
+        elif server_thread is not None:
+            runs.server_thread = server_thread
+        entry = runs.runs.get(run_id)
+        if entry is None:
+            entry = runs.runs[run_id] = RunEntry(
+                status="pending",
+                started_at=time.time() if now is None else now,
+                origin=origin,
+                retries=retries,
+            )
+        self._prune(graph, keep)
+        return entry
+
+    def update(self, graph: str, run_id: str, **changes: Any) -> Optional[RunEntry]:
+        """Change fields of a known run. An unknown one is ignored and ``None`` returned."""
+        entry = self.entry(graph, run_id)
+        if entry is None:
+            return None
+        for name, value in changes.items():
+            setattr(entry, name, value)
+        return entry
+
+    def claim_final(self, graph: str, run_id: str) -> bool:
+        """Mark the run finalized; ``True`` only for the caller that did it.
+
+        Synchronous, so between the check and the mark there is no await for
+        a second road to slip into: in one process, under one session, this
+        *is* the lock.
+        """
+        entry = self.entry(graph, run_id)
+        if entry is None:
+            runs = self.graphs.setdefault(graph, GraphRuns(runs={}))
+            entry = runs.runs[run_id] = RunEntry(status="pending")
+        if entry.finalized:
+            return False
+        entry.finalized = True
+        return True
+
+    def release_final(self, graph: str, run_id: str) -> None:
+        """Undo ``claim_final`` after an ``@on_end`` that failed, so a later road retries."""
+        entry = self.entry(graph, run_id)
+        if entry is not None:
+            entry.finalized = False
+
+    def _prune(self, graph: str, keep: int) -> None:
+        runs = self.graphs[graph].runs
+        excess = len(runs) - max(keep, 1)
+        if excess <= 0:
+            return
+        for run_id in [
+            run_id
+            for run_id, entry in sorted(runs.items(), key=lambda kv: kv[1].started_at)
+            if entry.finalized
+        ][:excess]:
+            del runs[run_id]
+        if len(runs) > max(keep, 1):
+            logger.warning(
+                "Thread keeps %d unfinished runs of graph %s, more than %d",
+                len(runs),
+                graph,
+                keep,
+            )
+
+
+def agent_runs_from_meta(value: Any) -> AgentRunsState:
+    """The record as stored; anything unreadable is an empty record, logged.
+
+    A thread whose record cannot be read loses its recovery hints, not its
+    conversation: the resume goes on, and a run that was still going is
+    finalized by its webhook instead.
+    """
+    if not value:
+        return AgentRunsState()
+    try:
+        graphs = msgspec.convert(value, Dict[str, GraphRuns])
+    except msgspec.ValidationError as error:
+        logger.warning("Unreadable %s, ignored: %s", AGENT_RUNS_META_KEY, error)
+        return AgentRunsState()
+    return AgentRunsState(graphs)
+
+
+def agent_runs_meta(state: AgentRunsState) -> Optional[Mapping[str, Any]]:
+    """The record as stored; ``None`` (which deletes the key) when there is nothing."""
+    if not state:
+        return None
+    return msgspec.to_builtins(
+        {graph: runs for graph, runs in state.graphs.items() if runs.runs}
+    )

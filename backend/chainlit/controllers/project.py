@@ -104,6 +104,7 @@ from chainlit.persistence.storage.disposition import content_disposition, elemen
 from chainlit.persistence.writer import SessionWriter
 from chainlit.protocol.payloads import Element
 from chainlit.security import AuthedRequest
+from chainlit.ws.agent_runs import AGENT_RUNS_META_KEY
 from chainlit.ws.artifacts import ARTIFACTS_META_KEY, artifacts_tree_meta
 from chainlit.ws.composer import COMPOSER_META_KEY
 from chainlit.ws.sidebar import SIDEBAR_META_KEY
@@ -154,7 +155,7 @@ Language = Annotated[
 # ``chainlit.context``, and this half must stay importable without it. A test
 # holds the two sets together.
 PRIVATE_METADATA_KEYS = frozenset({"chat_profile", "chat_settings", "env"}) | frozenset(
-    {SIDEBAR_META_KEY, COMPOSER_META_KEY, ARTIFACTS_META_KEY}
+    {SIDEBAR_META_KEY, COMPOSER_META_KEY, ARTIFACTS_META_KEY, AGENT_RUNS_META_KEY}
 )
 
 # The step-metadata keys of the engine's that no reader of a stored thread

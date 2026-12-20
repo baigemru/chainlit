@@ -59,6 +59,7 @@ from chainlit.protocol.payloads import (
     FileRef,
     Step as StepPayload,
 )
+from chainlit.ws.agent_runs import AgentRunsState
 from chainlit.ws.artifacts import ArtifactsState
 from chainlit.ws.composer import ComposerState
 from chainlit.ws.outbound import Outbound
@@ -342,6 +343,12 @@ class Session:
         #: revision: the user and the application both move the address.
         self.artifacts = ArtifactsState()
 
+        #: What this thread knows of its runs on the Agent Server
+        #: (``chainlit.agent_server``): the cursor to rejoin from, which run
+        #: is still owed its ending. On the session so there is one writer of
+        #: the record per thread -- see ``chainlit.ws.agent_runs``.
+        self.agent_runs = AgentRunsState()
+
         self.files: Dict[str, Dict[str, Any]] = {}
         self.files_spec: Dict[str, Any] = {}
         self._files_root = files_root
@@ -398,6 +405,14 @@ class Session:
         #: session lives on -- the ``kept`` branch of the handshake -- can
         #: cancel it without knowing who scheduled it.
         self.reaper: Optional["asyncio.Task[Any]"] = None
+
+        #: Set once the runner has decided what this session's arrival means
+        #: and rebuilt its state accordingly (``on_arrival``). A session is in
+        #: the registry a few awaits *before* that -- the claim and the
+        #: register are synchronous, the resume reads the database -- and
+        #: code reaching it from outside (``cl.host.in_thread``) must not
+        #: write into a model the resume is about to replace.
+        self.settled = asyncio.Event()
 
     # ------------------------------------------------------------ SessionView
 

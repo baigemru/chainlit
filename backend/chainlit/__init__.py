@@ -21,6 +21,15 @@ from chainlit.account import (
     Toast as AccountToast,
 )
 from chainlit.action import Action
+from chainlit.agent_server import (
+    AgentBusyError,
+    AgentGraph,
+    AgentInterrupt,
+    AgentRetryRefused,
+    AgentRun,
+    AgentThread,
+    ThreadRef,
+)
 from chainlit.artifacts import (
     ArtifactAddress,
     ArtifactCard,
@@ -58,6 +67,7 @@ from chainlit.element import (
 )
 from chainlit.host import (
     deliver_to_thread,
+    in_thread,
     persistence,
     refresh_account_badge,
     uow,
@@ -126,6 +136,12 @@ __all__ = [
     "AccountRefresh",
     "AccountToast",
     "Action",
+    "AgentBusyError",
+    "AgentGraph",
+    "AgentInterrupt",
+    "AgentRetryRefused",
+    "AgentRun",
+    "AgentThread",
     "ArtifactAddress",
     "ArtifactCard",
     "ArtifactFact",
@@ -161,6 +177,7 @@ __all__ = [
     "TaskList",
     "TaskStatus",
     "Text",
+    "ThreadRef",
     "User",
     "Video",
     "__version__",
@@ -173,6 +190,7 @@ __all__ = [
     "context",
     "deliver_to_thread",
     "element_file_url",
+    "in_thread",
     "is_offered",
     "logger",
     "matches_device",

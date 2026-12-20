@@ -23,6 +23,10 @@ jobs:
           # about the protocol and nobody would find out until runtime.
           - name: 'Protocol types: up to date'
             command: uv run --no-project --directory backend scripts/gen_protocol_types.py --check
+          # The schema of the custom frames a graph sends the engine. The graph
+          # repository generates its types from it.
+          - name: 'Agent Server frames: up to date'
+            command: uv run --no-project --directory backend scripts/gen_agent_frames.py --check
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v6

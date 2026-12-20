@@ -85,6 +85,9 @@ custom-data = [
     "boto3>=1.43.79,<2.0.0",
     "google-cloud-storage>=3.13.1,<4.0.0",
 ]
+agent-server = [
+    "langgraph-sdk>=0.4.17,<0.5",
+]
 
 [build-system]
 requires = ["hatchling"]

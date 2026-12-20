@@ -56,12 +56,27 @@ import chainlit
 #     ArtifactNode, ArtifactsState -- the wire structs, exported as they are:
 #     a second class per shape would be a second place for it to drift;
 #   ArtifactLimitError -- what adding past a limit raises.
+# Changed 2026-12-20, the Agent Server as an engine capability:
+#   AgentGraph, AgentThread -- a graph on the server and where its thread
+#     lives, declared once; the engine starts, draws, recovers and finishes
+#     its runs (``chainlit.agent_server``);
+#   AgentRun, AgentInterrupt, ThreadRef -- what the declaration's handlers
+#     are handed; AgentBusyError, AgentRetryRefused -- what its calls raise;
+#   in_thread -- ``cl.*`` code in a thread from outside any session, the
+#     live one or a detached one built from the database; also
+#     ``cl.host.in_thread``, beside ``cl.host.ThreadScope``.
 EXPECTED_EXPORTS = {
     "AccountOpenThread",
     "AccountOpenUrl",
     "AccountRefresh",
     "AccountToast",
     "Action",
+    "AgentBusyError",
+    "AgentGraph",
+    "AgentInterrupt",
+    "AgentRetryRefused",
+    "AgentRun",
+    "AgentThread",
     "ArtifactAddress",
     "ArtifactCard",
     "ArtifactFact",
@@ -97,6 +112,7 @@ EXPECTED_EXPORTS = {
     "TaskList",
     "TaskStatus",
     "Text",
+    "ThreadRef",
     "User",
     "Video",
     "__version__",
@@ -109,6 +125,7 @@ EXPECTED_EXPORTS = {
     "context",
     "deliver_to_thread",
     "element_file_url",
+    "in_thread",
     "is_offered",
     "logger",
     "matches_device",

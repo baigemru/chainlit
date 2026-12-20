@@ -15,7 +15,8 @@ where the transport is the whole story:
 
 The server runs from its own project (``live/pyproject.toml``) as a
 subprocess, once per module. Needs ``uv`` on the path; the first run
-syncs the project.
+syncs the project (network). ``CHAINLIT_AGENT_SERVER_LIVE=0`` skips the
+module, for a runner that cannot reach a package index.
 """
 
 from __future__ import annotations
@@ -60,6 +61,12 @@ pytestmark = [
     pytest.mark.usefixtures("test_config"),
     pytest.mark.skipif(
         shutil.which("uv") is None, reason="needs uv to run langgraph dev"
+    ),
+    # On by default, like every live-server case. A runner with no package
+    # index (the live project syncs on first use) opts out explicitly.
+    pytest.mark.skipif(
+        os.environ.get("CHAINLIT_AGENT_SERVER_LIVE") == "0",
+        reason="CHAINLIT_AGENT_SERVER_LIVE=0",
     ),
 ]
 
@@ -418,11 +425,89 @@ async def test_live_the_webhook_finishes_a_run_nobody_reads(
     assert entry["finalized"] is True
 
 
+async def test_live_a_steer_takes_the_run_over_and_an_enqueue_waits_its_turn(
+    make_app: Callable[[], Any],
+    test_config: Any,
+    db_url: str,  # noqa: F811
+    agent_server: str,
+) -> None:
+    """``multitask`` against the real queue: ``reason=taken`` and ``enqueue``."""
+    await asyncio.to_thread(seed_user, db_url, ALICE)
+    steer = cl.AgentGraph("hello", recursion_limit=10, multitask="interrupt")
+    queue = cl.AgentGraph(
+        "hello_q",
+        assistant="hello",
+        recursion_limit=10,
+        multitask="enqueue",
+        thread=cl.AgentThread.derived("queue"),
+    )
+    ends: List[cl.AgentRun] = []
+    steer.on_end(lambda run, scope: _append(ends, run))
+    queue.on_end(lambda run, scope: _append(ends, run))
+
+    async def on_message(msg: cl.Message) -> None:
+        graph = queue if msg.content.startswith("q ") else steer
+        await graph.run(human(msg.content.removeprefix("q ")))
+
+    test_config.code.on_message = on_message
+
+    async with make_app() as app, app.socket() as sock:
+        thread_id = (await open_live(sock))[0]["threadId"]
+        # Steer: the second message takes the first run over.
+        await sock.send(message("slow 30"))
+        await read_for(
+            sock,
+            lambda f: (
+                f["t"] in ("step.upsert", "step.update")
+                and f["step"].get("output") == "1/30"
+            ),
+        )
+        await sock.send(message("instead"))
+        await read_for(sock, said("hello, instead"))
+        await eventually(lambda: len(ends) == 1)
+        # Enqueue: the second waits for the first, and both answer.
+        await sock.send(message("q slow 2"))
+        await read_for(
+            sock,
+            lambda f: (
+                f["t"] in ("step.upsert", "step.update")
+                and f["step"].get("output") == "1/2"
+            ),
+        )
+        await sock.send(message("q after"))
+        frames = await read_for(sock, said("hello, after"))
+        await eventually(lambda: len(ends) == 3)
+
+    # One report for the steer, by the run that answered; the displaced
+    # one was cancelled on the server *as taken*, not as stopped.
+    steered = ends[0]
+    rows = await _server_runs(agent_server, thread_id)
+    assert sorted(r["status"] for r in rows) == ["interrupted", "success"]
+    [displaced] = [r for r in rows if r["status"] == "interrupted"]
+    assert str(displaced["cancel_reason"]).startswith("taken:")
+    assert (steered.graph, steered.status) == ("hello", "success")
+    assert steered.run_id != displaced["run_id"]
+    # Queued, not concurrent: the first answer is drawn before the second.
+    texts = [f["step"].get("output") for f in frames if f["t"] == "step.upsert"]
+    assert texts.index("hello, slow 2") < texts.index("hello, after")
+    assert [(r.graph, r.status) for r in ends[1:]] == [("hello_q", "success")] * 2
+
+
 # ---------------------------------------------------------------- helpers
 
 
 async def _append(target: List[Any], value: Any) -> None:
     target.append(value)
+
+
+async def _server_runs(url: str, thread_id: str) -> List[Dict[str, Any]]:
+    from langgraph_sdk import get_client
+
+    client = get_client(url=url, api_key=None)
+    try:
+        return [dict(r) for r in await client.runs.list(thread_id)]
+    finally:
+        await client.aclose()
 
 
 async def _server_run(url: str, thread_id: str, run_id: str) -> Dict[str, Any]:

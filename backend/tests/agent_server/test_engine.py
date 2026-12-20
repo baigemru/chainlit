@@ -237,6 +237,15 @@ def test_a_turn_is_drawn_once_finished_once_and_recorded(
             ),
         )
 
+    # A foreground run holds the turn: running, composer shut, until it ends.
+    sent = next(i for i, f in enumerate(frames) if said(f, "hello, world"))
+    holding = [
+        (f["running"], f.get("accepting", True))
+        for f in frames[:sent]
+        if f["t"] == "task.indicator"
+    ]
+    assert holding
+    assert holding[-1] == (True, False)
     answer_id = message_step_id(thread_id, "message", "m-1")
     answers = [f for f in frames if said(f, "hello, world")]
     assert [f["step"]["id"] for f in answers] == [answer_id]
@@ -274,10 +283,6 @@ def test_a_turn_is_drawn_once_finished_once_and_recorded(
     assert run_id == run.run_id
     assert entry["status"] == "success"
     assert entry["finalized"] is True
-    # The engine's key stays out of what the application reads.
-    assert "__agent_runs" not in [
-        k for k in (detail.metadata or {}) if not k.startswith("__")
-    ]
 
 
 def test_a_dropped_stream_is_rejoined_from_its_cursor_and_draws_nothing_twice(
@@ -329,7 +334,10 @@ def test_a_gap_is_filled_from_the_thread_state(
         fake.threads[run.thread_id].values["messages"].append(
             {"type": "ai", "content": "only in the state", "id": "m-lost"}
         )
-        return [Emit("gap", {"from": "1-0", "to": "9-0"})]
+        return [
+            Say("said before the gap", id="m-seen"),
+            Emit("gap", {"reason": "expired"}),
+        ]
 
     fake.script = script
     with create_test_client(plugins=[app]) as client:
@@ -339,6 +347,8 @@ def test_a_gap_is_filled_from_the_thread_state(
             frames = turn(ws, "go")
 
     assert outputs(frames).count("only in the state") == 1
+    # Reconciled from a state that holds it too: drawn once, by the stream.
+    assert outputs(frames).count("said before the gap") == 1
 
 
 # --------------------------------------------------------- the question
@@ -570,7 +580,8 @@ def test_a_second_run_of_a_reject_graph_is_refused_before_the_server_is_asked(
             turn(ws, "again")
 
     assert outcome == ["busy"]
-    assert len(fake.runs) == 1
+    # Refused here, not by the server's 409: it was never asked.
+    assert len(fake.seen("POST", "/runs/stream")) == 1
 
 
 # ---------------------------------------------------- failure and silence
@@ -825,6 +836,9 @@ def test_a_cold_resume_rejoins_a_run_still_going_and_finishes_it_there(
             fake.wait_for(lambda: bool(fake.seen("GET", "/stream")))
             release.set()
             frames = read_for(ws, lambda f: said(f, "after you came back"))
+            frames += read_for(
+                ws, lambda f: f["t"] == "task.indicator" and not f["running"]
+            )
             wait_until(lambda: len(ends.runs) == 1)
 
     [snapshot] = [f for f in replay if f["t"] == "thread.resume"]
@@ -836,6 +850,15 @@ def test_a_cold_resume_rejoins_a_run_still_going_and_finishes_it_there(
     assert joins[-1].headers.get("last-event-id") == entry["cursor"]
     assert order == ["on_chat_resume"]
     assert ends.scopes[0].live is True
+    # The rejoined run is the session's background work again: shown as
+    # running with the composer open, and over when it is.
+    indicators = [
+        (f["running"], f.get("accepting", True))
+        for f in replay + frames
+        if f["t"] == "task.indicator"
+    ]
+    assert (True, True) in indicators
+    assert indicators[-1] == (False, True)
 
 
 def test_a_cold_resume_finishes_a_run_that_ended_while_nobody_was_there(
@@ -859,6 +882,8 @@ def test_a_cold_resume_finishes_a_run_that_ended_while_nobody_was_there(
     async def on_chat_resume(thread: Dict[str, Any]) -> None:
         # Settled before the hook: on_end has already run.
         seen_by_resume.append(len(ends.runs))
+        # The engine's record is not the application's: not in user_session.
+        seen_by_resume.append(cl.user_session.get("__agent_runs"))
 
     test_config.code.on_message = on_message
     test_config.code.on_chat_resume = on_chat_resume
@@ -888,7 +913,7 @@ def test_a_cold_resume_finishes_a_run_that_ended_while_nobody_was_there(
             lambda d: any(s.output == "done meanwhile" for s in d.steps),
         )
 
-    assert seen_by_resume == [1]
+    assert seen_by_resume == [1, None]
     assert outputs(frames).count("done meanwhile") == 1
     assert [s.output for s in detail.steps].count("done meanwhile") == 1
 
@@ -948,4 +973,269 @@ def test_retry_by_hand_continues_from_the_checkpoint_and_says_why_it_will_not(
     assert [(r.run_id, r.status) for r in ends.runs] == [
         (first, "error"),
         (second, "success"),
+    ]
+
+
+def test_a_question_left_unanswered_is_closed_by_the_next_message(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+) -> None:
+    """The person writes instead of answering: the old run never reports a turn."""
+    seed_user(db_url, ALICE)
+    ends = Ends()
+    declare(test_config, ends)
+
+    async def on_chat_resume(thread: Dict[str, Any]) -> None:
+        return None
+
+    test_config.code.on_chat_resume = on_chat_resume
+
+    def script(run: FakeRun) -> list:
+        if run.input_text == "first":
+            return [Ask("which one?", id="int-x")]
+        return [Say("fresh start", id="m-fresh")]
+
+    fake.script = script
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            thread_id = open_session(ws)[0]["threadId"]
+            turn(ws, "first")
+            turn(ws, "something else")
+            reap_soon(app)
+        reaped(app, thread_id)
+        with client.websocket_connect("/ws") as ws:
+            open_session(ws, threadId=thread_id)
+        detail = wait_for_thread(db_url, thread_id, lambda d: True)
+
+    first, second = fake.run_ids()
+    assert [r.run_id for r in ends.runs] == [second]
+    entry = detail.metadata["__agent_runs"]["hello"]["runs"][first]
+    assert (entry["finalized"], entry["superseded"], entry["cancelReason"]) == (
+        True,
+        True,
+        "abandoned",
+    )
+
+
+def test_a_cold_resume_asks_a_pending_question_again_after_on_chat_resume(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+) -> None:
+    seed_user(db_url, ALICE)
+    ends = Ends()
+    graph = cl.AgentGraph("hello", recursion_limit=25)
+    graph.on_end(ends)
+    order: List[str] = []
+    answers: List[Any] = []
+
+    @graph.on_interrupt
+    async def _(interrupts: List[cl.AgentInterrupt]) -> Any:
+        order.append("on_interrupt")
+        # Not answered in the first session: the tab closes on the question.
+        return answers.pop() if answers else None
+
+    async def on_message(msg: cl.Message) -> None:
+        await graph.run(human(msg.content))
+        await cl.Message(content=DONE).send()
+
+    async def on_chat_resume(thread: Dict[str, Any]) -> None:
+        order.append("on_chat_resume")
+        answers.append("blue")
+
+    test_config.code.on_message = on_message
+    test_config.code.on_chat_resume = on_chat_resume
+
+    def script(run: FakeRun) -> list:
+        if run.body.get("command"):
+            return [Say("blue it is", id="m-blue")]
+        return [Ask("which colour?", id="int-c")]
+
+    fake.script = script
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            thread_id = open_session(ws)[0]["threadId"]
+            turn(ws, "paint it")
+            reap_soon(app)
+        reaped(app, thread_id)
+        with client.websocket_connect("/ws") as ws:
+            open_session(ws, threadId=thread_id)
+            frames = read_for(ws, lambda f: said(f, "blue it is"))
+            wait_until(lambda: len(ends.runs) == 1)
+
+    assert order == ["on_interrupt", "on_chat_resume", "on_interrupt"]
+    second = fake.run_ids()[1]
+    assert fake.runs[second].body["command"] == {"resume": {"int-c": "blue"}}
+    assert [r.run_id for r in ends.runs] == [second]
+    assert outputs(frames).count("blue it is") == 1
+
+
+def test_the_webhook_leaves_a_run_that_ended_on_a_question_waiting(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+) -> None:
+    seed_user(db_url, ALICE)
+    ends = Ends()
+    graph = cl.AgentGraph("hello", recursion_limit=25, background=True)
+    graph.on_end(ends)
+
+    async def on_message(msg: cl.Message) -> None:
+        await graph.run(human(msg.content))
+        await cl.Message(content=DONE).send()
+
+    test_config.code.on_message = on_message
+    release = threading.Event()
+    fake.script = lambda run: [
+        Checkpoint(),
+        WaitFor(release),
+        Ask("still there?", id="int-w"),
+    ]
+
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            thread_id = open_session(ws)[0]["threadId"]
+            turn(ws, "go")
+            reap_soon(app)
+        reaped(app, thread_id)
+        release.set()
+        fake.wait_for(lambda: fake.runs[fake.run_ids()[0]].ended)
+        response = client.post(
+            "/agent-server/webhook",
+            json=fake.webhook_body(fake.runs[fake.run_ids()[0]]),
+            headers={"X-Chainlit-Webhook-Token": TOKEN},
+        )
+        detail = wait_for_thread(
+            db_url,
+            thread_id,
+            lambda d: (
+                (d.metadata or {})
+                .get("__agent_runs", {})
+                .get("hello", {})
+                .get("runs", {})
+                .get(fake.run_ids()[0], {})
+                .get("status")
+                == "waiting"
+            ),
+        )
+
+    assert response.json()["result"] == "waiting"
+    assert ends.runs == []
+    entry = detail.metadata["__agent_runs"]["hello"]["runs"][fake.run_ids()[0]]
+    assert entry.get("finalized", False) is False
+
+
+def test_an_on_end_that_raises_gives_the_run_back_to_the_next_webhook(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+) -> None:
+    """A 500 is what makes the server retry; the retry must find the run unclaimed."""
+    seed_user(db_url, ALICE)
+    calls: List[str] = []
+    graph = cl.AgentGraph("hello", recursion_limit=25, background=True)
+
+    @graph.on_end
+    async def _(run: cl.AgentRun, scope: Any) -> None:
+        calls.append(run.status)
+        if len(calls) == 1:
+            raise RuntimeError("the billing call failed")
+
+    async def on_message(msg: cl.Message) -> None:
+        await graph.run(human(msg.content))
+        await cl.Message(content=DONE).send()
+
+    test_config.code.on_message = on_message
+    release = threading.Event()
+    fake.script = lambda run: [Checkpoint(), WaitFor(release), Say("done", id="m-done")]
+
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            thread_id = open_session(ws)[0]["threadId"]
+            turn(ws, "go")
+            reap_soon(app)
+        reaped(app, thread_id)
+        release.set()
+        fake.wait_for(lambda: fake.runs[fake.run_ids()[0]].ended)
+        body = fake.webhook_body(fake.runs[fake.run_ids()[0]])
+        headers = {"X-Chainlit-Webhook-Token": TOKEN}
+        results = [
+            client.post("/agent-server/webhook", json=body, headers=headers)
+            for _ in range(3)
+        ]
+
+    assert [r.status_code for r in results] == [500, 200, 200]
+    assert [r.json()["result"] for r in results] == ["failed", "finalized", "duplicate"]
+    assert calls == ["success", "success"]
+
+
+def test_a_stateless_graph_runs_in_a_thread_of_its_own_and_stop_reaches_it(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+) -> None:
+    seed_user(db_url, ALICE)
+    ends = Ends()
+    declare(test_config, ends, thread=cl.AgentThread.stateless())
+
+    def script(run: FakeRun) -> list:
+        if run.input_text == "wait":
+            return [
+                Emit(
+                    "custom",
+                    {
+                        "chainlit": {
+                            "t": "step",
+                            "id": "w",
+                            "name": "working",
+                            "status": "running",
+                        }
+                    },
+                ),
+                Hang(),
+            ]
+        return [Say(f"once: {run.input_text}", id=f"m-{run.input_text}")]
+
+    fake.script = script
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            thread_id = open_session(ws)[0]["threadId"]
+            frames = turn(ws, "hi")
+            ws.send_text(message("wait"))
+            read_for(
+                ws,
+                lambda f: (
+                    f["t"] == "step.upsert" and f["step"].get("name") == "working"
+                ),
+            )
+            ws.send_text(json.dumps({"t": "stop"}))
+            wait_until(lambda: len(ends.runs) == 2)
+
+    assert "once: hi" in outputs(frames)
+    # No thread of the conversation's on the server, and none created for it.
+    assert thread_id not in fake.threads
+    assert not fake.seen("POST", "/threads")
+    first, second = fake.run_ids()
+    assert fake.runs[first].thread_id != fake.runs[second].thread_id
+    [cancel] = fake.seen("POST", "/cancel")
+    assert f"/threads/{fake.runs[second].thread_id}/runs/{second}/" in cancel.path
+    assert [(r.status, r.stopped) for r in ends.runs] == [
+        ("success", False),
+        ("interrupted", True),
     ]

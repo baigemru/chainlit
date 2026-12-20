@@ -201,6 +201,13 @@ async def start(
     elif steer is False:
         multitask = "reject"
 
+    # A question nobody answered is not answered by a new message: the new
+    # run starts over, and the waiting one is closed for good -- or the next
+    # resume would find it unfinished and report its turn as a success.
+    for run_id, entry in session.agent_runs.ordered(graph.name):
+        if entry.status == "waiting" and not entry.finalized:
+            _mark_superseded(graph, run_id, "abandoned", status="success")
+
     strategy = "reject"
     active = session.agent_runs.active(graph.name)
     if active:
@@ -396,7 +403,7 @@ def _on_created(
         # A stateless run still has a thread for as long as it runs; it is
         # what ``runs.get`` and ``join`` are addressed by.
         rs.server_thread = str(meta["thread_id"])
-    session.agent_runs.record(
+    entry = session.agent_runs.record(
         graph.name,
         run_id,
         server_thread=graph.thread.server_thread(rs.thread_id),
@@ -404,6 +411,8 @@ def _on_created(
         origin=rs.origin,
         retries=rs.retries,
     )
+    if graph.thread.kind == "stateless":
+        entry.server_thread = rs.server_thread
     persist.patch_agent_runs(session)
     if not rs.created.done():
         rs.created.set_result(run_id)
@@ -875,7 +884,7 @@ async def _supersede(graph: AgentGraph, run_id: str) -> None:
     running for the next message's ``multitask`` check.
     """
     session = _session()
-    server_thread = session.agent_runs.server_thread(graph.name)
+    server_thread = session.agent_runs.run_thread(graph.name, run_id)
     _mark_superseded(graph, run_id, "taken")
     if server_thread is not None:
         await cancel_run(graph.client(), server_thread, run_id, taken=True)
@@ -957,7 +966,7 @@ async def resume(graph: AgentGraph, value: Any) -> AgentRun:
     thread_id = session.thread_id or ""
     rs = _RunState(
         thread_id=thread_id,
-        server_thread=session.agent_runs.server_thread(graph.name),
+        server_thread=session.agent_runs.run_thread(graph.name, run_id),
         run_id=run_id,
         origin=entry.origin,
         retries=entry.retries,
@@ -984,7 +993,7 @@ async def retry(graph: AgentGraph, run_id: Optional[str]) -> AgentRun:
         entry = found
     rs = _RunState(
         thread_id=session.thread_id or "",
-        server_thread=ledger.server_thread(graph.name),
+        server_thread=ledger.run_thread(graph.name, run_id),
         run_id=run_id,
         origin=entry.origin,
         retries=entry.retries,
@@ -1006,7 +1015,7 @@ async def join(graph: AgentGraph) -> Optional[AgentRun]:
     run_id, entry = active[-1]
     rs = _RunState(
         thread_id=session.thread_id or "",
-        server_thread=session.agent_runs.server_thread(graph.name),
+        server_thread=session.agent_runs.run_thread(graph.name, run_id),
         run_id=run_id,
         origin=entry.origin,
         retries=entry.retries,
@@ -1026,7 +1035,7 @@ async def stop_graph(graph: AgentGraph) -> None:
 async def _stop_run(
     graph: AgentGraph, session: "Session", run_id: str, entry: RunEntry
 ) -> None:
-    server_thread = session.agent_runs.server_thread(graph.name)
+    server_thread = session.agent_runs.run_thread(graph.name, run_id)
     if server_thread is not None:
         try:
             await cancel_run(graph.client(), server_thread, run_id)
@@ -1090,7 +1099,7 @@ async def on_resume(session: "Session") -> List[FollowUp]:
     ledger = session.agent_runs
     for name, run_id, entry in list(ledger.unfinished()):
         graph = graphs().get(name)
-        server_thread = ledger.server_thread(name)
+        server_thread = ledger.run_thread(name, run_id)
         if graph is None or server_thread is None:
             continue
         try:

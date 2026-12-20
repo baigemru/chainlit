@@ -63,7 +63,13 @@ open. `AgentBusyError` — a run is going and `multitask="reject"`; `AgentRetryR
 `no_run`, `ceiling`, `vetoed`, `nothing_to_resume`.
 
 Not called: `@on_end` for a run displaced by a steer, a resume or a retry (its successor reports
-the turn), and for a run that ended on a graph interrupt (`status="waiting"` until answered).
+the turn), and for a run that ended on a graph interrupt (`status="waiting"` until answered). A
+question left unanswered is closed when the graph's next run starts (`cancel_reason="abandoned"`):
+the new message starts over, and the old run never reports a turn.
+
+`AgentThread.stateless()`: no server thread of the conversation's; the server makes one per run
+and deletes it with the run. The record keeps that thread per run, so Stop reaches a stateless
+run; once it has ended there is nothing to rejoin, resume or retry.
 
 ## What the run is sent
 
@@ -123,7 +129,9 @@ patched on status moves and with the session's state at its end.
   claimed (`claim_final`, synchronous — the dedup), its `values` reconciled, `@on_end(run, scope)`.
   A success that left the thread interrupted becomes `waiting`. Answers `finalized`,
   `duplicate`, `waiting`, `superseded` or `ignored` (200); a raising `@on_end` gives the claim
-  back and answers 500 so the server retries.
+  back and answers 500 — the server retries a 5xx (`langgraph_api/http.py`, `retry_http`: three
+  attempts with jittered backoff), and a run still unfinished after that is the next resume's.
+  The body is the whole root state, so the route takes up to 64 MiB (`WEBHOOK_MAX_BODY`).
 - **A cold resume** (`engine.on_resume`, before `on_chat_resume`). Each unfinished run is looked
   up (`resume_timeout`): ended → reconciled and finished here; waiting → asked again; still going
   → rejoined from the cursor. The last two run after `on_chat_resume`, as foreground or background

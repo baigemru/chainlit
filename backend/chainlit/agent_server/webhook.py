@@ -38,7 +38,13 @@ from chainlit.logger import logger
 if TYPE_CHECKING:
     from chainlit.config import AgentServerSettings
 
-__all__ = ["webhook_handler"]
+__all__ = ["WEBHOOK_MAX_BODY", "webhook_handler"]
+
+#: The body is the run row plus the root graph's final ``values`` -- the
+#: whole conversation state, which grows with the thread. Litestar's 10 MB
+#: default would turn a long thread's ending into a 413, and that run would
+#: wait for the next resume to be finished. Sized for state, not uploads.
+WEBHOOK_MAX_BODY = 64 * 1024 * 1024
 
 
 def _token_ok(settings: "AgentServerSettings", given: str | None) -> bool:
@@ -69,6 +75,7 @@ def webhook_handler(settings: "AgentServerSettings") -> Any:
         opt={"exclude_from_auth": True},
         include_in_schema=False,
         name="chainlit_agent_server_webhook",
+        request_max_body_size=WEBHOOK_MAX_BODY,
     )
     async def agent_server_webhook(
         request: Request[Any, Any, Any],

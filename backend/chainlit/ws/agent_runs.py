@@ -88,6 +88,10 @@ class RunEntry(msgspec.Struct, rename="camel", omit_defaults=True):
     #: Cancelled to make room for a steer or a retry: its successor answers.
     superseded: bool = False
     cancel_reason: Optional[str] = None
+    #: The run's own server thread, for a stateless graph: the server makes
+    #: one per run and deletes it with the run. ``None`` for every other
+    #: graph, whose runs share ``GraphRuns.server_thread``.
+    server_thread: Optional[str] = None
 
 
 class GraphRuns(msgspec.Struct, rename="camel", omit_defaults=True):
@@ -115,6 +119,13 @@ class AgentRunsState:
     def server_thread(self, graph: str) -> Optional[str]:
         runs = self.graphs.get(graph)
         return runs.server_thread if runs is not None else None
+
+    def run_thread(self, graph: str, run_id: str) -> Optional[str]:
+        """The server thread ``run_id`` lives in: its own (stateless), else the graph's."""
+        entry = self.entry(graph, run_id)
+        if entry is not None and entry.server_thread:
+            return entry.server_thread
+        return self.server_thread(graph)
 
     def unfinished(self) -> Iterator[Tuple[str, str, RunEntry]]:
         """``(graph, run_id, entry)`` of every run nobody has finalized, oldest first."""

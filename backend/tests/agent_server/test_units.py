@@ -197,7 +197,9 @@ def test_engine_frames_decode_by_tag_and_refuse_unknown_ones() -> None:
     with pytest.raises(msgspec.ValidationError):
         frames.decode_engine_frame({"t": "artifact.explode", "id": "a"})
     with pytest.raises(msgspec.ValidationError):
-        frames.decode_engine_frame({"t": "step", "id": "s", "status": "sideways"})
+        frames.decode_engine_frame(
+            {"t": "step", "id": "s", "name": "n", "status": "sideways"}
+        )
 
 
 def test_the_committed_frame_schema_is_current() -> None:

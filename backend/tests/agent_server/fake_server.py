@@ -364,6 +364,12 @@ class FakeAgentServer:
                 thread = self._thread_of(tid)
                 limit = int((payload or {}).get("limit") or 10)
                 return await _json(send, 200, thread.history[:limit])
+            case "POST", ["runs", "stream"]:
+                # Stateless: a thread of its own for the run, gone with it
+                # on the real server (``on_completion="delete"``).
+                tid = self._create_thread({})["thread_id"]
+                run = self._create_run(tid, payload or {})
+                return await self._stream(send, run, None, created=True)
             case "POST", ["threads", tid, "runs", "stream"]:
                 run = self._create_run(tid, payload or {})
                 return await self._stream(send, run, None, created=True)

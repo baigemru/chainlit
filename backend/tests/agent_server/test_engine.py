@@ -1283,3 +1283,129 @@ def test_several_interrupts_in_one_superstep_are_answered_by_id(
     }
     assert "both answered" in outputs(frames)
     assert len(ends.runs) == 1
+
+
+def test_a_derived_graph_runs_on_a_server_thread_of_its_own_key(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+) -> None:
+    seed_user(db_url, ALICE)
+    ends = Ends()
+    declare(test_config, ends, thread=cl.AgentThread.derived("search"))
+    fake.script = lambda run: [Say(f"hello, {run.input_text}", id="m-d")]
+
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            thread_id = open_session(ws)[0]["threadId"]
+            turn(ws, "one")
+            turn(ws, "two")
+
+    derived = cl.AgentThread.derived("search").server_thread(thread_id)
+    assert derived not in (None, thread_id)
+    # Created once, under the derived id, and both turns run on it.
+    [create] = fake.seen("POST", "/threads")
+    assert create.body["thread_id"] == derived
+    assert {fake.runs[r].thread_id for r in fake.run_ids()} == {derived}
+    assert [r.server_thread for r in ends.runs] == [derived, derived]
+
+
+def test_in_debug_context_keys_the_graph_does_not_declare_are_warned_about(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The server drops an undeclared key silently; the engine says so once."""
+    from chainlit.agent_server import engine
+
+    seed_user(db_url, ALICE)
+    monkeypatch.setattr(test_config.run, "debug", True)
+    warned: List[Any] = []
+    monkeypatch.setattr(
+        engine.logger, "warning", lambda msg, *args: warned.append(args)
+    )
+    graph = declare(test_config, Ends())
+
+    @graph.context
+    async def _(ref: cl.ThreadRef) -> Dict[str, Any]:
+        return {"tenant": "t-1"}
+
+    fake.script = lambda run: [Say("ok", id=f"m-{run.input_text}")]
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            open_session(ws)
+            turn(ws, "one")
+            turn(ws, "two")
+
+    assert [args for args in warned if args and args[0] == "hello"] == [
+        ("hello", ["tenant"])
+    ]
+    # Resolved by name to the graph's assistant, as /schemas wants an id.
+    [search] = fake.seen("POST", "/assistants/search")
+    assert search.body["graph_id"] == "hello"
+
+
+def test_a_resume_finishes_a_run_the_server_no_longer_has_as_failed(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+) -> None:
+    """A stateless run, a TTL, a fresh deployment: a 404 is an ending, not a spinner."""
+    seed_user(db_url, ALICE)
+    ends = Ends()
+    graph = cl.AgentGraph("hello", recursion_limit=25, background=True)
+    graph.on_end(ends)
+
+    async def on_message(msg: cl.Message) -> None:
+        await graph.run(human(msg.content))
+        await cl.Message(content=DONE).send()
+
+    async def on_chat_resume(thread: Dict[str, Any]) -> None:
+        return None
+
+    test_config.code.on_message = on_message
+    test_config.code.on_chat_resume = on_chat_resume
+    release = threading.Event()
+    fake.script = lambda run: [Checkpoint(), WaitFor(release), Say("lost", id="m-l")]
+
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            thread_id = open_session(ws)[0]["threadId"]
+            turn(ws, "go")
+            reap_soon(app)
+        reaped(app, thread_id)
+        release.set()
+        run_id = fake.run_ids()[0]
+        fake.wait_for(lambda: fake.runs[run_id].ended)
+        del fake.runs[run_id]
+        with client.websocket_connect("/ws") as ws:
+            open_session(ws, threadId=thread_id)
+            wait_until(lambda: len(ends.runs) == 1)
+        detail = wait_for_thread(
+            db_url,
+            thread_id,
+            lambda d: (
+                (d.metadata or {})
+                .get("__agent_runs", {})
+                .get("hello", {})
+                .get("runs", {})
+                .get(run_id, {})
+                .get("finalized")
+                is True
+            ),
+        )
+
+    [run] = ends.runs
+    assert (run.run_id, run.status) == (run_id, "error")
+    assert run.error == "the Agent Server no longer has this run"
+    assert detail.metadata["__agent_runs"]["hello"]["runs"][run_id]["status"] == "error"

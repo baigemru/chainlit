@@ -100,6 +100,10 @@ mask_user_env = false
 # stops. Set to "" for no trace at all.
 # interrupted_ask_message = "The action was interrupted and has to be started again."
 
+# What the engine writes into the thread when the user presses Stop. Set to ""
+# when the application writes its own line from @cl.on_stop.
+# stop_message = "Task manually stopped."
+
 [features]
 # Process and display HTML in messages. This can be a security risk (see https://stackoverflow.com/questions/19603097/why-is-it-dangerous-to-render-user-generated-html-or-javascript)
 unsafe_allow_html = false
@@ -633,6 +637,10 @@ class ProjectSettings(Settings):
     # A server-side string, not a UI one: it becomes a persisted step, so the
     # deployment's own language belongs here and not in the client bundle.
     interrupted_ask_message: Optional[str] = None
+    # The line the engine writes when the user presses Stop. ``None`` takes
+    # the built-in wording (``runner.DEFAULT_STOP_MESSAGE``); ``""`` writes
+    # nothing, for an application that says it itself in ``@cl.on_stop``.
+    stop_message: Optional[str] = None
 
 
 class AgentServerSettings(Settings):

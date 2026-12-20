@@ -236,6 +236,54 @@ def test_stop_cancels_the_running_task_and_calls_on_stop(
     assert frames[-1]["running"] is False
 
 
+@pytest.mark.parametrize(
+    ("configured", "expected"),
+    [
+        (None, "Task manually stopped."),
+        ("Остановил.", "Остановил."),
+        ("", None),
+    ],
+)
+def test_the_stop_line_is_the_projects_and_empty_means_none(
+    plugin: ChainlitPlugin, test_config: Any, configured: Any, expected: Any
+) -> None:
+    """``project.stop_message``: unset keeps the old English line, a string
+    replaces it, ``""`` leaves the feed to ``@cl.on_stop`` alone -- which
+    here writes its own line, so the test can tell "nothing from the engine"
+    from "nothing arrived yet"."""
+    running: List[bool] = []
+
+    async def on_message(msg: cl.Message) -> None:
+        running.append(True)
+        await asyncio.sleep(30)
+
+    async def on_stop() -> None:
+        await cl.Message(content="from the app").send()
+
+    test_config.code.on_message = on_message
+    test_config.code.on_stop = on_stop
+    test_config.project.stop_message = configured
+
+    with (
+        create_test_client(plugins=[plugin]) as client,
+        client.websocket_connect("/ws") as ws,
+    ):
+        open_session(ws)
+        ws.send_text(message("go"))
+        read_until(ws, "task.indicator")
+        for _ in range(250):
+            if running:
+                break
+            time.sleep(0.02)
+        ws.send_text(json.dumps({"t": "stop"}))
+        outputs: List[str] = []
+        while "from the app" not in outputs:
+            frames = read_until(ws, "step.upsert")
+            outputs.append(frames[-1]["step"]["output"])
+
+    assert outputs == ([expected] if expected else []) + ["from the app"]
+
+
 def test_a_closed_socket_schedules_the_reaper_which_ends_the_chat(
     plugin: ChainlitPlugin, test_config: Any
 ) -> None:

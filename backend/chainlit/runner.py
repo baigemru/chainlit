@@ -105,6 +105,13 @@ label in the client bundle, so it cannot come from the browser's locale.
 """
 
 
+DEFAULT_STOP_MESSAGE = "Task manually stopped."
+"""What the feed says after Stop, unless ``project.stop_message`` says
+otherwise. ``""`` there means the engine says nothing: the application's
+``@cl.on_stop`` has its own words, and two lines about one stop is one too
+many."""
+
+
 def _identifier(user: Any) -> Optional[str]:
     return getattr(user, "identifier", None) if user is not None else None
 
@@ -1059,7 +1066,11 @@ class ApplicationRunner:
                 await engine.on_stop(session)
             except Exception:
                 logger.exception("Stopping the agent runs of %s failed", session.id)
-        await Message(content="Task manually stopped.").send()
+        project = getattr(self.config, "project", None)
+        configured = getattr(project, "stop_message", None)
+        text = DEFAULT_STOP_MESSAGE if configured is None else configured
+        if text:
+            await Message(content=text).send()
         if self.code.on_stop:
             try:
                 await self.code.on_stop()

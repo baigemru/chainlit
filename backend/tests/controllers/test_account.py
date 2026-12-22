@@ -805,3 +805,80 @@ def test_a_write_that_lands_while_the_load_hook_runs_survives_it(registered):
     assert response.status_code == 200
     assert users.stored["notify"] is False
     assert users.stored["feed"]["cards"] == [{"title": "Замер", "price": 0.0}]
+
+
+# --- quota bars: a readOnly list the load hook fills ------------------------
+
+
+class QuotaRow(msgspec.Struct):
+    label: str = ""
+    left: Optional[int] = None
+    total: Optional[int] = None
+    text: str = ""
+    note: str = ""
+    badge: str = ""
+
+
+class Plan(msgspec.Struct):
+    quotas: Annotated[
+        List[QuotaRow],
+        Meta(
+            title="Осталось в этом периоде",
+            extra_json_schema={"x-widget": "quota", "readOnly": True},
+        ),
+    ] = []
+
+
+class QuotaAccount(msgspec.Struct):
+    plan: Annotated[
+        Plan, Meta(title="Тариф и квоты", extra_json_schema={"x-group": "Аккаунт"})
+    ] = msgspec.field(default_factory=Plan)
+    notify: Annotated[bool, Meta(title="Уведомления")] = True
+
+
+QUOTAS = [
+    {"label": "Быстрые поиски", "left": 23, "total": 30},
+    {"label": "Аналитика Amazon", "text": "2 в месяц", "badge": "скоро"},
+]
+
+
+def test_quota_bars_are_drawn_from_the_load_hook_and_never_stored(caplog):
+    """The bars are the application's numbers of the moment: the load hook
+    puts them on the page, the store keeps `[]`, and a save that carries them
+    back -- in `values` and in `base`, different on each side because the
+    numbers moved while the page was open -- is neither refused nor merged
+    element by element. There is no `x-key` on a quota row and none is
+    needed: `strip_readonly` empties the list before the merge sees it."""
+    config.code.account = QuotaAccount
+
+    async def load(user, account, tab):
+        return msgspec.structs.replace(
+            account, plan=msgspec.convert({"quotas": QUOTAS}, Plan)
+        )
+
+    config.code.on_account_load = load
+    users = FakeUsers()
+    with _client(users) as client:
+        _sign_in(client)
+        page = client.get("/project/account").json()
+        shown = page["values"]
+        moved = {
+            **shown,
+            "plan": {"quotas": [{**shown["plan"]["quotas"][0], "left": 22}]},
+        }
+        response = client.put(
+            "/project/account",
+            json={"values": {**moved, "notify": False}, "base": shown},
+        )
+
+    plan = page["schema"]["$defs"]["QuotaAccount"]["properties"]["plan"]
+    assert plan["x-group"] == "Аккаунт"
+    assert [row["label"] for row in shown["plan"]["quotas"]] == [
+        "Быстрые поиски",
+        "Аналитика Amazon",
+    ]
+    assert response.status_code == 200
+    assert users.stored == {"plan": {"quotas": []}, "notify": False}
+    # The answer is drawn by the load hook again, bars and all.
+    assert response.json()["values"]["plan"]["quotas"][0]["left"] == 23
+    assert "x-key" not in caplog.text

@@ -515,6 +515,50 @@ describe('the account dialog', () => {
     ).toEqual(['settings-2', 'calculator', 'settings-2']);
   });
 
+  it('draws no group caption when no section names a group', async () => {
+    await mount();
+
+    // Everything in the menu column is a row: a schema written before
+    // `x-group` existed gets the menu it always got.
+    const column = document.querySelector('.w-60 .overflow-y-auto');
+    expect(
+      Array.from(column?.children ?? []).map((node) => node.tagName)
+    ).toEqual(['BUTTON', 'BUTTON', 'BUTTON']);
+  });
+
+  it('captions each run of sections that names the same group', async () => {
+    resolved = {
+      sections: [],
+      tabs: [
+        { name: 'plan', title: 'Тариф и квоты', group: 'Аккаунт', fields: [] },
+        { name: 'home', title: 'Главная', group: 'Аккаунт', fields: [] },
+        { name: 'reports', title: 'Отчёты', group: 'Моё', fields: [] },
+        { name: 'loose', title: 'Без группы', fields: [] },
+        { name: 'calc', title: 'Расчёт', group: 'Настройки', fields: [] }
+      ]
+    };
+
+    await mount();
+
+    const column = document.querySelector('.w-60 .overflow-y-auto');
+    // A caption where the group changes, the rows in declaration order, and
+    // a section with no group drawn under no caption of its own.
+    expect(
+      Array.from(column?.children ?? []).map((node) =>
+        node.tagName === 'BUTTON' ? node.textContent : `[${node.textContent}]`
+      )
+    ).toEqual([
+      '[Аккаунт]',
+      'Тариф и квоты',
+      'Главная',
+      '[Моё]',
+      'Отчёты',
+      'Без группы',
+      '[Настройки]',
+      'Расчёт'
+    ]);
+  });
+
   it('opens the section the address names', async () => {
     search = 'tab=watch';
 

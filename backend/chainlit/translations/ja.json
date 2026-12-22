@@ -265,7 +265,10 @@
       "placeholder": "Search settings",
       "empty": "Nothing matches."
     },
-    "close": "Close"
+    "close": "Close",
+    "quota": {
+      "of": "{{left}} / {{total}}"
+    }
   },
   "alerts": {
     "info": "Info",

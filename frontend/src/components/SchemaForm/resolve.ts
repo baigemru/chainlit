@@ -28,6 +28,7 @@ export type FieldKind =
   | 'markdown'
   | 'link'
   | 'cards'
+  | 'quota'
   | 'group'
   | 'hidden'
   | 'unsupported';
@@ -96,6 +97,13 @@ export interface ResolvedTab {
    * made one should read the same as one written before the key existed.
    */
   pinned?: boolean;
+  /**
+   * `x-group`: the caption the menu draws over this section and the ones
+   * after it that name the same group. Only a heading -- the sections stay in
+   * declaration order, and a schema without the key draws the menu it always
+   * drew.
+   */
+  group?: string;
 }
 
 export interface ResolvedForm {
@@ -271,9 +279,9 @@ const tonesOf = (
   ) as Record<string, IAccountTone>;
 };
 
-const iconOf = (schema: IJsonSchema): string | undefined => {
-  const icon = schema['x-icon'];
-  return typeof icon === 'string' && icon ? icon : undefined;
+const textOf = (schema: IJsonSchema, key: string): string | undefined => {
+  const value = schema[key];
+  return typeof value === 'string' && value ? value : undefined;
 };
 
 /**
@@ -426,6 +434,12 @@ const buildField = (
             : undefined
       };
     }
+    // Quota bars read fixed keys of the element (`label`, `left`, `total`,
+    // `text`, `note`, `badge`), so the element's own schema is not resolved
+    // into fields: there is nothing in it to edit and nothing to search.
+    if (widget === 'quota' && isObjectSchema(items)) {
+      return { ...base, kind: 'quota' };
+    }
     if (Array.isArray(items.schema.enum)) {
       // The labels may sit on the item schema or beside the array; either
       // way they are the declaration order the checkbox list is drawn in.
@@ -506,8 +520,9 @@ export const resolveForm = (schema: IJsonSchema): ResolvedForm => {
         // The property's keys are layered over the `$ref`ed def, so an
         // `x-actions` written beside the `$ref` is visible here.
         actions: actionsOf(resolution.schema),
-        icon: iconOf(resolution.schema),
-        pinned: pinnedOf(resolution.schema)
+        icon: textOf(resolution.schema, 'x-icon'),
+        pinned: pinnedOf(resolution.schema),
+        group: textOf(resolution.schema, 'x-group')
       });
       continue;
     }
@@ -618,7 +633,7 @@ export const visibleSection = (
  * bar that came and went with the data would move under the user's thumb.
  *
  * A card list counts only for its switches, the one control a card carries
- * (see `Cards`); markdown and links are displays; `unsupported` is shown as
+ * (see `Cards`); markdown, links and quota bars are displays; `unsupported` is shown as
  * JSON and sent back as it came; `hidden` is never shown at all.
  */
 export const hasEditable = (fields: ResolvedField[]): boolean =>
@@ -631,6 +646,7 @@ export const hasEditable = (fields: ResolvedField[]): boolean =>
         return (field.itemFields ?? []).some(isCardControl);
       case 'markdown':
       case 'link':
+      case 'quota':
       case 'hidden':
       case 'unsupported':
         return false;

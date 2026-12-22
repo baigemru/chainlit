@@ -11,6 +11,7 @@ import { Textarea } from '@/components/ui/textarea';
 
 import Cards from './Cards';
 import EnumSelect, { optionLabel } from './EnumSelect';
+import Quota from './Quota';
 import TagsInput from './TagsInput';
 import { useSchemaForm } from './index';
 import type { ResolvedField } from './resolve';
@@ -141,6 +142,15 @@ const Field = ({ field }: Props) => {
               </div>
             );
           }
+
+          case 'quota':
+            return (
+              <Quota
+                title={field.title}
+                description={field.description}
+                value={rhf.value}
+              />
+            );
 
           case 'boolean':
             return (

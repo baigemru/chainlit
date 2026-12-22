@@ -643,7 +643,14 @@ control (`slider`, `textarea`, `password`, `radio`, `markdown`, `link`, and on a
 `list[Struct]` the `cards` grid, whose items read `image`, `title` and `input` — the one
 string a card lets the user edit, next to its switch — and `badge`, a string or enum drawn
 as a pill beside the title, its words from `x-enum-labels` and its colour from `x-tones`
-(`success`/`warning`/`danger`/`muted`, the default; an empty value draws no pill); a `markdown` read-out takes `x-appearance: lead|muted|boxed` — a price, a line of state, fine print in a dashed box — set on the `prose` root itself, since only a utility on that element outranks it; `hidden` resolves to
+(`success`/`warning`/`danger`/`muted`, the default; an empty value draws no pill); `quota` on a
+`readOnly` `list[Struct]` draws one bar per element (`SchemaForm/Quota.tsx` over `ui/progress`)
+from fixed keys — `label`, `left`, `total`, `text`, `note`, `badge` — the count
+`account.quota.of` («23 из 30») and a bar of `left/total` when both numbers are there and
+`total > 0`, otherwise the row is muted and shows `text` («2 в месяц», «не входит»); `badge`
+is a chip after the label («скоро»), `note` a line under the bar, and `left <= 0` turns the
+count and the note to `text-warning`; the field's title is a caption over the bars, its
+description a line under them; a `markdown` read-out takes `x-appearance: lead|muted|boxed` — a price, a line of state, fine print in a dashed box — set on the `prose` root itself, since only a utility on that element outranks it; `hidden` resolves to
 a kind of its own that neither `Field` nor a card draws and search does not find — the
 value rides in the form's values and goes back with every save, and a hidden Struct at the
 top is not made a section) and
@@ -674,7 +681,9 @@ action wiring, and publishes them through RHF's `FormProvider` plus `useSchemaFo
 `components/AccountDialog/Layout.tsx` composes the rest inside that `<form>` — a left
 column (search box, the signed-in user, one row per section with the lucide icon its
 `x-icon` names, or `settings-2`, the top-level scalars listed first as
-`account.general`), and a right column (the section's title and description, its
+`account.general`; a section field's `x-group` puts a caption over it wherever the group
+differs from the row above — declaration order is kept, a section without the key gets no
+caption, and the phone's chip strip ignores groups), and a right column (the section's title and description, its
 `x-actions` buttons, the fields under them, Save/Reset at the foot — replaced by the
 `account.readonly` notice where the engine will not store). A non-empty query swaps the
 section body for `SchemaMatches`, the matches across every section, bound to the same

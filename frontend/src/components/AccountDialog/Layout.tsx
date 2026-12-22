@@ -31,6 +31,7 @@ interface Section {
   description?: string;
   icon?: string;
   actions?: IAccountAction[];
+  group?: string;
 }
 
 /**
@@ -63,7 +64,8 @@ export default function AccountLayout() {
         title: tab.title,
         description: tab.description,
         icon: tab.icon,
-        actions: tab.actions
+        actions: tab.actions,
+        group: tab.group
       });
     }
     return rows;
@@ -181,12 +183,25 @@ export default function AccountLayout() {
             </div>
           </div>
           <div className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-2">
-            {sections.map((section) =>
-              row(
+            {sections.map((section, index) => {
+              const item = row(
                 section,
                 'flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm'
-              )
-            )}
+              );
+              // A caption where the group changes, not a regrouping: the
+              // sections keep the order the Struct declares them in.
+              const heading =
+                section.group &&
+                section.group !== sections[index - 1]?.group ? (
+                  <p
+                    key={`group:${section.name}`}
+                    className="px-2 pb-1 pt-3 text-xs font-medium uppercase tracking-wide text-muted-foreground first:pt-1"
+                  >
+                    {section.group}
+                  </p>
+                ) : null;
+              return heading ? [heading, item] : item;
+            })}
           </div>
         </div>
       )}

@@ -266,7 +266,10 @@
       "placeholder": "Search settings",
       "empty": "Nothing matches."
     },
-    "close": "Close"
+    "close": "Close",
+    "quota": {
+      "of": "{{total}}-இல் {{left}}"
+    }
   },
   "alerts": {
     "info": "Info",

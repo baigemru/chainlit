@@ -58,6 +58,10 @@ export const pageOf = (
   return page && section ? { page, section } : undefined;
 };
 
+/** The section a page opens on: its first one that is served. */
+export const firstOpen = (page: AccountPageGroup) =>
+  (page.sections.find((tab) => !tab.soon) ?? page.sections[0]).name;
+
 /** Where a section lives: `/account/<name>`. */
 export const sectionHref = (name: string) =>
   `/account/${encodeURIComponent(name)}`;

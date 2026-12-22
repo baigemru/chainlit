@@ -13,7 +13,12 @@ import {
 } from '@/components/SchemaForm/resolve';
 import SoonChip from '@/components/SoonChip';
 
-import { type AccountPageGroup, menuPages, sectionHref } from './pages';
+import {
+  type AccountPageGroup,
+  firstOpen,
+  menuPages,
+  sectionHref
+} from './pages';
 import { CardHeading, PageTitle, cardClass } from './parts';
 
 /**
@@ -81,7 +86,7 @@ export default function StackLayout({
               {others.map((other) => (
                 <Link
                   key={other.group}
-                  to={sectionHref(other.sections[0].name)}
+                  to={sectionHref(firstOpen(other))}
                   className="flex items-center gap-2 rounded-[10px] px-3 py-2 text-sm text-brand hover:bg-accent/60"
                 >
                   <SlidersHorizontal className="size-4" />

@@ -12,8 +12,11 @@ import {
   useConfig
 } from '@chainlit/react-client';
 
-import { menuPages, sectionHref } from '@/components/AccountPage/pages';
-import type { AccountPageGroup } from '@/components/AccountPage/pages';
+import {
+  firstOpen,
+  menuPages,
+  sectionHref
+} from '@/components/AccountPage/pages';
 import { resolveForm } from '@/components/SchemaForm/resolve';
 import { useTheme } from '@/components/ThemeProvider';
 import UserAvatar from '@/components/UserAvatar';
@@ -67,10 +70,6 @@ interface Props {
 
 type Theme = 'light' | 'dark' | 'system';
 const THEMES: Theme[] = ['light', 'dark', 'system'];
-
-/** The section a page opens on: its first one that is served. */
-const firstOpen = (page: AccountPageGroup) =>
-  (page.sections.find((tab) => !tab.soon) ?? page.sections[0]).name;
 
 /**
  * The wallet's words, or `undefined` while there are none.

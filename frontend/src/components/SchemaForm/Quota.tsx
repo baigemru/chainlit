@@ -47,19 +47,20 @@ const QuotaLine = ({ row }: { row: QuotaRow }) => {
   return (
     <div className="flex flex-col gap-1.5" data-empty={empty || undefined}>
       <div className="flex items-baseline justify-between gap-3 text-sm">
-        <span
-          className={cn(
-            'flex min-w-0 items-center gap-1.5',
-            !bar && 'text-muted-foreground'
-          )}
-        >
-          <span>{asText(row.label)}</span>
+        {/* Not flex: a label that wraps keeps the chip after its last word
+            instead of centring it beside two lines. A div, because `Badge`
+            is one. */}
+        <div className={cn('min-w-0', !bar && 'text-muted-foreground')}>
+          {asText(row.label)}
           {badge ? (
-            <Badge variant="outline" className="px-1.5 py-0 font-normal">
+            <Badge
+              variant="outline"
+              className="ml-1.5 px-1.5 py-0 align-middle font-normal"
+            >
               {badge}
             </Badge>
           ) : null}
-        </span>
+        </div>
         <span
           className={cn(
             'shrink-0 text-right tabular-nums',

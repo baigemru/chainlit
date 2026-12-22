@@ -4,6 +4,8 @@ import { useTranslation } from '@/components/i18n/Translator';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 
+import { asText } from './Cards';
+
 /**
  * One element of an `x-widget: "quota"` list, as the application sent it.
  *
@@ -21,9 +23,6 @@ interface QuotaRow {
   note?: unknown;
   badge?: unknown;
 }
-
-const asText = (value: unknown): string =>
-  typeof value === 'string' ? value : '';
 
 const asCount = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) ? value : null;
@@ -45,7 +44,7 @@ const QuotaLine = ({ row }: { row: QuotaRow }) => {
   const note = asText(row.note);
 
   return (
-    <div className="flex flex-col gap-1.5" data-empty={empty || undefined}>
+    <div className="flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-3 text-sm">
         {/* Not flex: a label that wraps keeps the chip after its last word
             instead of centring it beside two lines. A div, because `Badge`
@@ -94,12 +93,11 @@ const QuotaLine = ({ row }: { row: QuotaRow }) => {
 interface Props {
   /** The field's title, drawn as a caption over the bars; empty draws none. */
   title: string;
-  description?: string;
   value: unknown;
 }
 
 /** `x-widget: "quota"` on a `readOnly` `list[Struct]`: one bar per element. */
-export default function Quota({ title, description, value }: Props) {
+export default function Quota({ title, value }: Props) {
   const rows = Array.isArray(value) ? (value as QuotaRow[]) : [];
   if (rows.length === 0) return null;
   return (
@@ -108,9 +106,6 @@ export default function Quota({ title, description, value }: Props) {
       {rows.map((row, index) => (
         <QuotaLine key={index} row={row ?? {}} />
       ))}
-      {description ? (
-        <p className="text-xs text-muted-foreground">{description}</p>
-      ) : null}
     </div>
   );
 }

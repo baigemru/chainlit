@@ -176,7 +176,7 @@ interface Props {
   field: ResolvedField;
 }
 
-const asText = (value: unknown): string =>
+export const asText = (value: unknown): string =>
   value === null || value === undefined ? '' : String(value);
 
 /**

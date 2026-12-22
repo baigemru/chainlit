@@ -220,14 +220,14 @@ describe('x-widget: quota', () => {
   it('marks an exhausted quota, its count and its note', () => {
     mount();
 
-    const exhausted = lines()[1];
-    expect(exhausted).toHaveAttribute('data-empty', 'true');
     expect(screen.getByText('account.quota.of(0/15)')).toHaveClass(
       'text-warning'
     );
     expect(screen.getByText('дальше — 2 кредита')).toHaveClass('text-warning');
     // Only the exhausted one.
-    expect(lines()[0]).not.toHaveAttribute('data-empty');
+    expect(screen.getByText('account.quota.of(23/30)')).not.toHaveClass(
+      'text-warning'
+    );
   });
 
   it('draws a row with nothing to count as its text and badge, no bar', () => {

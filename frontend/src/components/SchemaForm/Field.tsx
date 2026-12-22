@@ -144,13 +144,7 @@ const Field = ({ field }: Props) => {
           }
 
           case 'quota':
-            return (
-              <Quota
-                title={field.title}
-                description={field.description}
-                value={rhf.value}
-              />
-            );
+            return <Quota title={field.title} value={rhf.value} />;
 
           case 'boolean':
             return (

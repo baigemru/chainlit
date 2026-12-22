@@ -649,8 +649,7 @@ from fixed keys — `label`, `left`, `total`, `text`, `note`, `badge` — the co
 `account.quota.of` («23 из 30») and a bar of `left/total` when both numbers are there and
 `total > 0`, otherwise the row is muted and shows `text` («2 в месяц», «не входит»); `badge`
 is a chip after the label («скоро»), `note` a line under the bar, and `left <= 0` turns the
-count and the note to `text-warning`; the field's title is a caption over the bars, its
-description a line under them; a `markdown` read-out takes `x-appearance: lead|muted|boxed` — a price, a line of state, fine print in a dashed box — set on the `prose` root itself, since only a utility on that element outranks it; `hidden` resolves to
+count and the note to `text-warning`; the field's title is a caption over the bars; a `markdown` read-out takes `x-appearance: lead|muted|boxed` — a price, a line of state, fine print in a dashed box — set on the `prose` root itself, since only a utility on that element outranks it; `hidden` resolves to
 a kind of its own that neither `Field` nor a card draws and search does not find — the
 value rides in the form's values and goes back with every save, and a hidden Struct at the
 top is not made a section) and

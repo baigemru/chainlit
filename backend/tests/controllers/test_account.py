@@ -44,23 +44,53 @@ class Feed(msgspec.Struct):
     seen: Annotated[bool, Meta(title="Просмотрено")] = False
 
 
-class Account(msgspec.Struct):
-    calculation: Annotated[Calculation, Meta(title="Расчёт")] = msgspec.field(
-        default_factory=Calculation
-    )
+class Profile(msgspec.Struct):
+    """Профиль"""
+
     notify: Annotated[bool, Meta(title="Уведомления")] = True
-    feed: Annotated[Feed, Meta(title="Лента")] = msgspec.field(default_factory=Feed)
     plan: Annotated[str, Meta(title="Тариф", extra_json_schema={"readOnly": True})] = (
         "free"
     )
 
 
+def _section(title: str, group: str) -> Meta:
+    return Meta(title=title, extra_json_schema={"x-group": group})
+
+
+class Account(msgspec.Struct):
+    """The engine's only shape: every top-level field a grouped section."""
+
+    calculation: Annotated[Calculation, _section("Расчёт", "Настройки")] = (
+        msgspec.field(default_factory=Calculation)
+    )
+    profile: Annotated[Profile, _section("Профиль", "Аккаунт")] = msgspec.field(
+        default_factory=Profile
+    )
+    feed: Annotated[Feed, _section("Лента", "Моё")] = msgspec.field(
+        default_factory=Feed
+    )
+
+
 DEFAULTS = {
     "calculation": {"margin": 20, "currency": "USD"},
-    "notify": True,
+    "profile": {"notify": True, "plan": "free"},
     "feed": {"cards": [], "seen": False},
-    "plan": "free",
 }
+
+PROFILE_KEYS = ("notify", "plan")
+
+
+def _defaults(**changes: Any) -> Dict[str, Any]:
+    """`DEFAULTS` with `changes` applied; `notify` and `plan` land in `profile`."""
+    profile = {key: changes.pop(key) for key in PROFILE_KEYS if key in changes}
+    return {**DEFAULTS, **changes, "profile": {**DEFAULTS["profile"], **profile}}
+
+
+def _profile(account: Account, **changes: Any) -> Account:
+    """`account` with `changes` made to its profile section, the rest kept."""
+    return msgspec.structs.replace(
+        account, profile=msgspec.structs.replace(account.profile, **changes)
+    )
 
 
 class FakeUsers:
@@ -169,7 +199,13 @@ def test_the_page_carries_the_schema_the_defaults_and_readonly(registered):
     body = response.json()
     assert response.status_code == 200
     assert body["schema"]["$ref"] == "#/$defs/Account"
-    assert set(body["schema"]["$defs"]) == {"Account", "Calculation", "Feed", "Card"}
+    assert set(body["schema"]["$defs"]) == {
+        "Account",
+        "Calculation",
+        "Profile",
+        "Feed",
+        "Card",
+    }
     assert body["values"] == DEFAULTS
     assert body["message"] is None
 
@@ -191,28 +227,26 @@ def test_with_a_store_the_page_is_writable(registered):
 
 
 def test_stored_values_are_merged_over_the_defaults(registered):
-    users = FakeUsers({"notify": False, "calculation": {"margin": 35}})
+    users = FakeUsers({"calculation": {"margin": 35}, "profile": {"notify": False}})
     with _client(users) as client:
         _sign_in(client)
         response = client.get("/project/account")
 
-    assert response.json()["values"] == {
-        **DEFAULTS,
-        "calculation": {"margin": 35, "currency": "USD"},
-        "notify": False,
-    }
+    assert response.json()["values"] == _defaults(
+        calculation={"margin": 35, "currency": "USD"}, notify=False
+    )
 
 
 def test_a_stale_stored_key_is_dropped_and_the_rest_survives(registered):
     """The app retired a field. Refusing the whole document would take the
     page away from everyone who saved while it existed."""
-    users = FakeUsers({"retired": "x", "notify": False})
+    users = FakeUsers({"retired": "x", "profile": {"notify": False}})
     with _client(users) as client:
         _sign_in(client)
         response = client.get("/project/account")
 
     assert response.status_code == 200
-    assert response.json()["values"]["notify"] is False
+    assert response.json()["values"]["profile"]["notify"] is False
     assert "retired" not in response.json()["values"]
 
 
@@ -220,16 +254,16 @@ def test_on_account_load_wins_over_the_store(registered):
     async def load(user, account, tab):
         assert user is not None
         assert user.identifier == "ada"
-        return msgspec.structs.replace(account, notify=False, plan="pro")
+        return _profile(account, notify=False, plan="pro")
 
     config.code.on_account_load = load
-    users = FakeUsers({"plan": "free"})
+    users = FakeUsers({"profile": {"plan": "free"}})
     with _client(users) as client:
         _sign_in(client)
         response = client.get("/project/account")
 
-    assert response.json()["values"]["plan"] == "pro"
-    assert response.json()["values"]["notify"] is False
+    assert response.json()["values"]["profile"]["plan"] == "pro"
+    assert response.json()["values"]["profile"]["notify"] is False
 
 
 def test_the_load_hook_is_handed_what_the_request_read(registered):
@@ -244,13 +278,15 @@ def test_the_load_hook_is_handed_what_the_request_read(registered):
         return account
 
     config.code.on_account_load = load
-    with _client(FakeUsers({"notify": False, "feed": {"seen": True}})) as client:
+    with _client(
+        FakeUsers({"feed": {"seen": True}, "profile": {"notify": False}})
+    ) as client:
         _sign_in(client)
         response = client.get("/project/account")
 
     assert response.status_code == 200
     assert isinstance(seen[0], Account)
-    assert seen[0].notify is False
+    assert seen[0].profile.notify is False
     assert seen[0].feed.seen is True
 
 
@@ -262,15 +298,13 @@ def test_what_the_load_hook_returns_is_stored(registered):
         return msgspec.structs.replace(account, feed=Feed(seen=True))
 
     config.code.on_account_load = load
-    users = FakeUsers({"notify": False})
+    users = FakeUsers({"profile": {"notify": False}})
     with _client(users) as client:
         _sign_in(client)
         response = client.get("/project/account")
 
     assert response.json()["values"]["feed"]["seen"] is True
-    assert users.written == [
-        {**DEFAULTS, "notify": False, "feed": {"cards": [], "seen": True}}
-    ]
+    assert users.written == [_defaults(notify=False, feed={"cards": [], "seen": True})]
 
 
 def test_a_load_hook_that_changes_nothing_writes_nothing(registered):
@@ -281,7 +315,7 @@ def test_a_load_hook_that_changes_nothing_writes_nothing(registered):
         return account
 
     config.code.on_account_load = load
-    users = FakeUsers({"notify": False})
+    users = FakeUsers({"profile": {"notify": False}})
     with _client(users) as client:
         _sign_in(client)
         client.get("/project/account")
@@ -296,17 +330,17 @@ def test_a_readonly_field_the_load_hook_filled_in_is_shown_but_not_stored(regist
     stale."""
 
     async def load(user, account, tab):
-        return msgspec.structs.replace(account, plan="pro", notify=False)
+        return _profile(account, plan="pro", notify=False)
 
     config.code.on_account_load = load
-    users = FakeUsers({"notify": True})
+    users = FakeUsers({"profile": {"notify": True}})
     with _client(users) as client:
         _sign_in(client)
         response = client.get("/project/account")
 
-    assert response.json()["values"]["plan"] == "pro"
-    assert users.written == [{**DEFAULTS, "notify": False}]
-    assert users.written[0]["plan"] == "free"
+    assert response.json()["values"]["profile"]["plan"] == "pro"
+    assert users.written == [_defaults(notify=False)]
+    assert users.written[0]["profile"]["plan"] == "free"
 
 
 def test_a_readonly_field_alone_is_not_a_change(registered):
@@ -315,15 +349,15 @@ def test_a_readonly_field_alone_is_not_a_change(registered):
     legacy row that still holds one would be rewritten on every load too."""
 
     async def load(user, account, tab):
-        return msgspec.structs.replace(account, plan="enterprise")
+        return _profile(account, plan="enterprise")
 
     config.code.on_account_load = load
-    users = FakeUsers({"notify": False, "plan": "pro"})
+    users = FakeUsers({"profile": {"notify": False, "plan": "pro"}})
     with _client(users) as client:
         _sign_in(client)
         response = client.get("/project/account")
 
-    assert response.json()["values"]["plan"] == "enterprise"
+    assert response.json()["values"]["profile"]["plan"] == "enterprise"
     assert users.written == []
 
 
@@ -369,7 +403,9 @@ def test_a_load_hook_returning_none_is_a_500_naming_the_fix(registered):
         return None
 
     config.code.on_account_load = load
-    with _client(FakeUsers({"plan": "pro"}), raise_server_exceptions=False) as client:
+    with _client(
+        FakeUsers({"profile": {"plan": "pro"}}), raise_server_exceptions=False
+    ) as client:
         _sign_in(client)
         response = client.get("/project/account")
 
@@ -430,7 +466,7 @@ def test_a_save_draws_its_answer_for_the_section_it_was_made_from(registered):
         _sign_in(client)
         response = client.put(
             "/project/account?tab=calculation",
-            json=_save({**DEFAULTS, "notify": False}),
+            json=_save(_defaults(notify=False)),
         )
 
     assert response.status_code == 200
@@ -456,7 +492,10 @@ def test_a_valid_put_reaches_the_hook_as_a_struct_and_the_store_as_builtins(
         response = client.put(
             "/project/account",
             json=_save(
-                {"calculation": {"margin": 35}, "notify": False, "plan": "free"}
+                {
+                    "calculation": {"margin": 35},
+                    "profile": {"notify": False, "plan": "free"},
+                }
             ),
         )
 
@@ -465,7 +504,7 @@ def test_a_valid_put_reaches_the_hook_as_a_struct_and_the_store_as_builtins(
     assert isinstance(account, Account)
     assert account.calculation.margin == 35
     assert users.written == [
-        {**DEFAULTS, "calculation": {"margin": 35, "currency": "USD"}, "notify": False}
+        _defaults(calculation={"margin": 35, "currency": "USD"}, notify=False)
     ]
     body = response.json()
     assert response.status_code == 200
@@ -487,7 +526,9 @@ def test_a_save_hook_that_raises_fails_the_request_and_stores_nothing(registered
     users = FakeUsers()
     with _client(users) as client:
         _sign_in(client)
-        response = client.put("/project/account", json=_save({"notify": False}))
+        response = client.put(
+            "/project/account", json=_save({"profile": {"notify": False}})
+        )
 
     assert response.status_code == 500
     assert users.written == []
@@ -498,7 +539,7 @@ def test_a_load_hook_that_raises_is_a_500_not_the_stored_values(registered):
         raise RuntimeError("no")
 
     config.code.on_account_load = load
-    with _client(FakeUsers({"notify": False})) as client:
+    with _client(FakeUsers({"profile": {"notify": False}})) as client:
         _sign_in(client)
         response = client.get("/project/account")
 
@@ -512,7 +553,9 @@ def test_a_sync_hook_is_accepted_too(registered):
     config.code.on_account_update = save
     with _client(FakeUsers()) as client:
         _sign_in(client)
-        response = client.put("/project/account", json=_save({"notify": False}))
+        response = client.put(
+            "/project/account", json=_save({"profile": {"notify": False}})
+        )
 
     assert response.status_code == 200
     assert response.json()["message"] == "ok"
@@ -526,12 +569,13 @@ def test_a_put_never_stores_a_readonly_leaf_the_browser_sent_back(registered):
     with _client(users) as client:
         _sign_in(client)
         response = client.put(
-            "/project/account", json=_save({"notify": False, "plan": "enterprise"})
+            "/project/account",
+            json=_save({"profile": {"notify": False, "plan": "enterprise"}}),
         )
 
     assert response.status_code == 200
-    assert users.written == [{**DEFAULTS, "notify": False}]
-    assert users.written[0]["plan"] == "free"
+    assert users.written == [_defaults(notify=False)]
+    assert users.written[0]["profile"]["plan"] == "free"
 
 
 def test_a_put_strips_a_readonly_leaf_inside_a_card_too(registered):
@@ -560,11 +604,12 @@ def test_the_update_hook_is_shown_what_will_be_stored(registered):
     with _client(FakeUsers()) as client:
         _sign_in(client)
         client.put(
-            "/project/account", json=_save({"notify": False, "plan": "enterprise"})
+            "/project/account",
+            json=_save({"profile": {"notify": False, "plan": "enterprise"}}),
         )
 
-    assert seen[0].plan == "free"
-    assert seen[0].notify is False
+    assert seen[0].profile.plan == "free"
+    assert seen[0].profile.notify is False
 
 
 def test_a_put_writes_once_when_the_load_hook_agrees_with_it(registered):
@@ -572,16 +617,18 @@ def test_a_put_writes_once_when_the_load_hook_agrees_with_it(registered):
     uses. A second write there would be an UPDATE nobody asked for."""
 
     async def load(user, account, tab):
-        return msgspec.structs.replace(account, plan="pro")
+        return _profile(account, plan="pro")
 
     config.code.on_account_load = load
     users = FakeUsers()
     with _client(users) as client:
         _sign_in(client)
-        response = client.put("/project/account", json=_save({"notify": False}))
+        response = client.put(
+            "/project/account", json=_save({"profile": {"notify": False}})
+        )
 
     assert len(users.written) == 1
-    assert response.json()["values"]["plan"] == "pro"
+    assert response.json()["values"]["profile"]["plan"] == "pro"
 
 
 def test_the_load_hook_after_a_put_sees_what_the_put_stored(registered):
@@ -597,19 +644,21 @@ def test_the_load_hook_after_a_put_sees_what_the_put_stored(registered):
     config.code.on_account_load = load
     with _client(FakeUsers()) as client:
         _sign_in(client)
-        client.put("/project/account", json=_save({"notify": False}))
+        client.put("/project/account", json=_save({"profile": {"notify": False}}))
 
-    assert seen[0].notify is False
+    assert seen[0].profile.notify is False
 
 
 def test_a_put_with_no_hook_still_stores(registered):
     users = FakeUsers()
     with _client(users) as client:
         _sign_in(client)
-        response = client.put("/project/account", json=_save({"notify": False}))
+        response = client.put(
+            "/project/account", json=_save({"profile": {"notify": False}})
+        )
 
     assert response.status_code == 200
-    assert users.written[0]["notify"] is False
+    assert users.written[0]["profile"]["notify"] is False
     assert response.json()["message"] is None
 
 
@@ -629,10 +678,12 @@ def test_an_out_of_range_value_is_a_400_naming_the_field(registered):
 def test_a_wrong_type_is_a_400_too(registered):
     with _client(FakeUsers()) as client:
         _sign_in(client)
-        response = client.put("/project/account", json=_save({"notify": "maybe"}))
+        response = client.put(
+            "/project/account", json=_save({"profile": {"notify": "maybe"}})
+        )
 
     assert response.status_code == 400
-    assert "$.notify" in response.json()["detail"]
+    assert "$.profile.notify" in response.json()["detail"]
 
 
 def test_nothing_is_stored_when_validation_fails(registered):
@@ -647,14 +698,18 @@ def test_nothing_is_stored_when_validation_fails(registered):
 def test_a_put_with_nowhere_to_store_is_a_405(registered):
     with _client() as client:
         _sign_in(client)
-        response = client.put("/project/account", json=_save({"notify": False}))
+        response = client.put(
+            "/project/account", json=_save({"profile": {"notify": False}})
+        )
 
     assert response.status_code == 405
 
 
 def test_a_put_without_a_cookie_is_a_401(registered):
     with _client(FakeUsers()) as client:
-        response = client.put("/project/account", json=_save({"notify": False}))
+        response = client.put(
+            "/project/account", json=_save({"profile": {"notify": False}})
+        )
 
     assert response.status_code == 401
 
@@ -664,7 +719,7 @@ def test_the_answer_is_rebuilt_not_echoed(registered):
     back would show the user a value the server does not actually hold."""
 
     async def load(user, account, tab):
-        return msgspec.structs.replace(account, notify=False, plan="pro")
+        return _profile(account, notify=False, plan="pro")
 
     async def save(user, account):
         return None
@@ -674,10 +729,11 @@ def test_the_answer_is_rebuilt_not_echoed(registered):
     with _client() as client:
         _sign_in(client)
         response = client.put(
-            "/project/account", json=_save({"notify": True, "plan": "free"})
+            "/project/account",
+            json=_save({"profile": {"notify": True, "plan": "free"}}),
         )
 
-    assert response.json()["values"] == {**DEFAULTS, "notify": False, "plan": "pro"}
+    assert response.json()["values"] == _defaults(notify=False, plan="pro")
 
 
 def test_the_decorators_wire_the_same_routes(registered):
@@ -696,11 +752,13 @@ def test_the_decorators_wire_the_same_routes(registered):
     users = FakeUsers()
     with _client(users) as client:
         _sign_in(client)
-        response = client.put("/project/account", json=_save({"notify": False}))
+        response = client.put(
+            "/project/account", json=_save({"profile": {"notify": False}})
+        )
 
     assert response.json()["message"] == "ok"
     assert isinstance(seen[0], Account)
-    assert seen[0].notify is False
+    assert seen[0].profile.notify is False
 
 
 def test_a_hook_alone_makes_the_page_writable(registered):
@@ -714,11 +772,13 @@ def test_a_hook_alone_makes_the_page_writable(registered):
     config.code.on_account_update = save
     with _client() as client:
         _sign_in(client)
-        response = client.put("/project/account", json=_save({"notify": False}))
+        response = client.put(
+            "/project/account", json=_save({"profile": {"notify": False}})
+        )
 
     assert response.status_code == 200
     assert seen
-    assert seen[0].notify is False
+    assert seen[0].profile.notify is False
 
 
 def test_a_load_hook_returning_a_mapping_is_a_500(registered):
@@ -728,10 +788,10 @@ def test_a_load_hook_returning_a_mapping_is_a_500(registered):
     everything the user had saved."""
 
     async def load(user, account, tab):
-        return {"plan": "pro"}
+        return {"profile": {"plan": "pro"}}
 
     config.code.on_account_load = load
-    users = FakeUsers({"notify": False})
+    users = FakeUsers({"profile": {"notify": False}})
     with _client(users, raise_server_exceptions=False) as client:
         _sign_in(client)
         response = client.get("/project/account")
@@ -748,10 +808,12 @@ def test_a_save_that_cannot_say_what_it_edited_is_refused(registered):
     whole-document write is what silently dropped the other writer's work.
     The client is shipped inside this package, so there is no caller to be
     gentle with -- only one that skipped the GET."""
-    users = FakeUsers({"notify": False})
+    users = FakeUsers({"profile": {"notify": False}})
     with _client(users) as client:
         _sign_in(client)
-        response = client.put("/project/account", json={"values": {"notify": True}})
+        response = client.put(
+            "/project/account", json={"values": {"profile": {"notify": True}}}
+        )
 
     assert response.status_code == 428
     assert "base" in response.json()["detail"]
@@ -762,7 +824,9 @@ def test_a_write_that_landed_while_the_page_was_open_survives_the_save(registere
     """The race this whole mechanism exists for: the tab was opened, an
     arrival put a card in the document, and the user then pressed Save on a
     form that had never heard of it."""
-    users = FakeUsers({"notify": True, "feed": {"cards": [], "seen": False}})
+    users = FakeUsers(
+        {"feed": {"cards": [], "seen": False}, "profile": {"notify": True}}
+    )
     with _client(users) as client:
         _sign_in(client)
         shown = client.get("/project/account").json()["values"]
@@ -772,11 +836,11 @@ def test_a_write_that_landed_while_the_page_was_open_survives_the_save(registere
         }
         response = client.put(
             "/project/account",
-            json=_save({**shown, "notify": False}, base=shown),
+            json=_save({**shown, "profile": {"notify": False}}, base=shown),
         )
 
     assert response.status_code == 200
-    assert users.stored["notify"] is False
+    assert users.stored["profile"]["notify"] is False
     assert users.stored["feed"]["cards"] == [{"title": "Замер", "price": 0.0}]
     # And the answer shows it, so the form that saved over it adopts it.
     assert response.json()["values"]["feed"]["cards"] == [
@@ -788,14 +852,16 @@ def test_a_write_that_lands_while_the_load_hook_runs_survives_it(registered):
     """A GET writes too -- marking a feed seen is the usual reason -- and the
     hook that decides it may spend a second on the network first. Whatever
     arrives in that second is still there afterwards."""
-    users = FakeUsers({"notify": True, "feed": {"cards": [], "seen": False}})
+    users = FakeUsers(
+        {"feed": {"cards": [], "seen": False}, "profile": {"notify": True}}
+    )
 
     async def load(user, account, tab):
         users.stored = {
             **users.stored,
             "feed": {"cards": [{"title": "Замер", "price": 0.0}], "seen": False},
         }
-        return msgspec.structs.replace(account, notify=False)
+        return _profile(account, notify=False)
 
     config.code.on_account_load = load
     with _client(users) as client:
@@ -803,7 +869,7 @@ def test_a_write_that_lands_while_the_load_hook_runs_survives_it(registered):
         response = client.get("/project/account")
 
     assert response.status_code == 200
-    assert users.stored["notify"] is False
+    assert users.stored["profile"]["notify"] is False
     assert users.stored["feed"]["cards"] == [{"title": "Замер", "price": 0.0}]
 
 
@@ -830,10 +896,12 @@ class Plan(msgspec.Struct):
 
 
 class QuotaAccount(msgspec.Struct):
-    plan: Annotated[
-        Plan, Meta(title="Тариф и квоты", extra_json_schema={"x-group": "Аккаунт"})
-    ] = msgspec.field(default_factory=Plan)
-    notify: Annotated[bool, Meta(title="Уведомления")] = True
+    plan: Annotated[Plan, _section("Тариф и квоты", "Аккаунт")] = msgspec.field(
+        default_factory=Plan
+    )
+    profile: Annotated[Profile, _section("Профиль", "Аккаунт")] = msgspec.field(
+        default_factory=Profile
+    )
 
 
 QUOTAS = [
@@ -868,7 +936,10 @@ def test_quota_bars_are_drawn_from_the_load_hook_and_never_stored(caplog):
         }
         response = client.put(
             "/project/account",
-            json={"values": {**moved, "notify": False}, "base": shown},
+            json={
+                "values": {**moved, "profile": {"notify": False, "plan": "free"}},
+                "base": shown,
+            },
         )
 
     plan = page["schema"]["$defs"]["QuotaAccount"]["properties"]["plan"]
@@ -878,7 +949,10 @@ def test_quota_bars_are_drawn_from_the_load_hook_and_never_stored(caplog):
         "Аналитика Amazon",
     ]
     assert response.status_code == 200
-    assert users.stored == {"plan": {"quotas": []}, "notify": False}
+    assert users.stored == {
+        "plan": {"quotas": []},
+        "profile": {"notify": False, "plan": "free"},
+    }
     # The answer is drawn by the load hook again, bars and all.
     assert response.json()["values"]["plan"]["quotas"][0]["left"] == 23
     assert "x-key" not in caplog.text

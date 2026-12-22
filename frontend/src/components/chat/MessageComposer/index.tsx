@@ -218,14 +218,14 @@ export default function MessageComposer({
       canSend={!disabled && (!!value.trim() || attachments.length > 0)}
       // 40px: the button's own 32px is below every tap-target floor, and a
       // thumb meets this pill on a phone.
-      className="h-10 w-10"
+      className="h-11 w-11 rounded-[12px]"
     />
   );
 
   return (
     <div
       id="message-composer"
-      className="bg-accent dark:bg-card rounded-3xl p-1.5 pl-2 w-full flex flex-col"
+      className="bg-accent dark:bg-card rounded-[16px] border p-2.5 w-full flex flex-col"
     >
       {attachments.length > 0 ? (
         <div className="mb-1">

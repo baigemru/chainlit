@@ -152,7 +152,8 @@
       "title": "પાછલી ચેટ્સ",
       "filters": {
         "search": "શોધો",
-        "placeholder": "Search conversations..."
+        "placeholder": "Search conversations...",
+        "searchChats": "Search chats"
       },
       "timeframes": {
         "today": "આજે",
@@ -164,7 +165,8 @@
       "actions": {
         "close": "સાઇડબાર બંધ કરો",
         "open": "સાઇડબાર ખોલો"
-      }
+      },
+      "history": "History"
     },
     "thread": {
       "untitled": "શીર્ષક વગરની વાતચીત",
@@ -216,7 +218,8 @@
         "light": "Light Theme",
         "dark": "Dark Theme",
         "system": "Follow System"
-      }
+      },
+      "home": "Home"
     },
     "newChat": {
       "button": "નવી ચેટ",
@@ -268,6 +271,10 @@
     "close": "Close",
     "quota": {
       "of": "{{total}} માંથી {{left}}"
+    },
+    "soon": "soon",
+    "page": {
+      "open": "Open: «{{title}}»."
     }
   },
   "alerts": {

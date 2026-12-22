@@ -151,7 +151,8 @@
       "title": "過去のチャット",
       "filters": {
         "search": "検索",
-        "placeholder": "Search conversations..."
+        "placeholder": "Search conversations...",
+        "searchChats": "Search chats"
       },
       "timeframes": {
         "today": "今日",
@@ -163,7 +164,8 @@
       "actions": {
         "close": "サイドバーを閉じる",
         "open": "サイドバーを開く"
-      }
+      },
+      "history": "History"
     },
     "thread": {
       "untitled": "無題の会話",
@@ -215,7 +217,8 @@
         "light": "Light Theme",
         "dark": "Dark Theme",
         "system": "Follow System"
-      }
+      },
+      "home": "Home"
     },
     "newChat": {
       "button": "新規チャット",
@@ -267,6 +270,10 @@
     "close": "Close",
     "quota": {
       "of": "{{left}} / {{total}}"
+    },
+    "soon": "soon",
+    "page": {
+      "open": "Open: «{{title}}»."
     }
   },
   "alerts": {

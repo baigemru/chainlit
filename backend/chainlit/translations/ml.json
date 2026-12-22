@@ -152,7 +152,8 @@
       "title": "മുൻ ചാറ്റുകൾ",
       "filters": {
         "search": "തിരയുക",
-        "placeholder": "Search conversations..."
+        "placeholder": "Search conversations...",
+        "searchChats": "Search chats"
       },
       "timeframes": {
         "today": "ഇന്ന്",
@@ -164,7 +165,8 @@
       "actions": {
         "close": "സൈഡ്ബാർ അടയ്ക്കുക",
         "open": "സൈഡ്ബാർ തുറക്കുക"
-      }
+      },
+      "history": "History"
     },
     "thread": {
       "untitled": "പേരില്ലാത്ത സംഭാഷണം",
@@ -216,7 +218,8 @@
         "light": "Light Theme",
         "dark": "Dark Theme",
         "system": "Follow System"
-      }
+      },
+      "home": "Home"
     },
     "newChat": {
       "button": "പുതിയ ചാറ്റ്",
@@ -268,6 +271,10 @@
     "close": "Close",
     "quota": {
       "of": "{{total}}-ൽ {{left}}"
+    },
+    "soon": "soon",
+    "page": {
+      "open": "Open: «{{title}}»."
     }
   },
   "alerts": {

@@ -152,7 +152,8 @@
       "title": "צ'אטים קודמים",
       "filters": {
         "search": "חיפוש",
-        "placeholder": "Search conversations..."
+        "placeholder": "Search conversations...",
+        "searchChats": "Search chats"
       },
       "timeframes": {
         "today": "היום",
@@ -164,7 +165,8 @@
       "actions": {
         "close": "סגור סרגל צד",
         "open": "פתח סרגל צד"
-      }
+      },
+      "history": "History"
     },
     "thread": {
       "untitled": "שיחה ללא כותרת",
@@ -216,7 +218,8 @@
         "light": "Light Theme",
         "dark": "Dark Theme",
         "system": "Follow System"
-      }
+      },
+      "home": "Home"
     },
     "newChat": {
       "button": "צ'אט חדש",
@@ -268,6 +271,10 @@
     "close": "Close",
     "quota": {
       "of": "{{left}} מתוך {{total}}"
+    },
+    "soon": "soon",
+    "page": {
+      "open": "Open: «{{title}}»."
     }
   },
   "alerts": {

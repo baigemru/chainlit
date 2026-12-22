@@ -39,7 +39,8 @@ vi.mock('recoil', () => ({
 }));
 
 vi.mock('react-router-dom', () => ({
-  useNavigate: () => mockNavigate
+  useNavigate: () => mockNavigate,
+  useInRouterContext: () => true
 }));
 
 vi.mock('@/components/i18n/Translator', () => ({

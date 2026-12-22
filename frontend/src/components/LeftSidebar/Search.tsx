@@ -8,7 +8,6 @@ import { ChainlitContext, IThread } from '@chainlit/react-client';
 
 import { Loader } from '@/components/Loader';
 import { Search } from '@/components/icons/Search';
-import { Button } from '@/components/ui/button';
 import {
   CommandDialog,
   CommandEmpty,
@@ -18,15 +17,7 @@ import {
   CommandList
 } from '@/components/ui/command';
 import { DialogTitle } from '@/components/ui/dialog';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger
-} from '@/components/ui/tooltip';
 import { Translator } from 'components/i18n';
-
-import { Kbd } from '../Kbd';
 
 export default function SearchChats() {
   const { t } = useTranslation();
@@ -89,27 +80,19 @@ export default function SearchChats() {
 
   return (
     <>
-      <TooltipProvider>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              id="search-chats-button"
-              onClick={() => setOpen(!open)}
-              size="icon"
-              variant="ghost"
-              className="text-muted-foreground hover:text-muted-foreground"
-            >
-              <Search className="!size-5" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            <div className="flex flex-col items-center">
-              <Translator path="threadHistory.sidebar.filters.search" />
-              <Kbd>Cmd+k</Kbd>
-            </div>
-          </TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
+      {/* A row of the panel, named: the search is one of the places the
+          panel leads to, not a tool hidden behind an icon. */}
+      <button
+        type="button"
+        id="search-chats-button"
+        onClick={() => setOpen(!open)}
+        className="flex h-9 w-full items-center gap-2.5 rounded-[10px] px-2.5 text-sm hover:bg-sidebar-accent"
+      >
+        <Search className="!size-[17px] text-muted-foreground" />
+        <span className="truncate">
+          <Translator path="threadHistory.sidebar.filters.searchChats" />
+        </span>
+      </button>
       <CommandDialog open={open} onOpenChange={setOpen}>
         <DialogTitle className="sr-only">
           {t('threadHistory.sidebar.filters.search')}

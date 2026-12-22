@@ -152,7 +152,8 @@
       "title": "歷史對話",
       "filters": {
         "search": "搜尋",
-        "placeholder": "搜尋對話..."
+        "placeholder": "搜尋對話...",
+        "searchChats": "Search chats"
       },
       "timeframes": {
         "today": "今天",
@@ -164,7 +165,8 @@
       "actions": {
         "close": "關閉側邊欄",
         "open": "打開側邊欄"
-      }
+      },
+      "history": "History"
     },
     "thread": {
       "untitled": "未命名對話",
@@ -216,7 +218,8 @@
         "light": "淺色主題",
         "dark": "深色主題",
         "system": "跟隨系統"
-      }
+      },
+      "home": "Home"
     },
     "newChat": {
       "button": "新建對話",
@@ -268,6 +271,10 @@
     "close": "Close",
     "quota": {
       "of": "{{left}} / {{total}}"
+    },
+    "soon": "soon",
+    "page": {
+      "open": "Open: «{{title}}»."
     }
   },
   "alerts": {

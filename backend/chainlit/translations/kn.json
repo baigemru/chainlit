@@ -152,7 +152,8 @@
       "title": "ಹಿಂದಿನ ಸಂಭಾಷಣೆಗಳು",
       "filters": {
         "search": "ಹುಡುಕಿ",
-        "placeholder": "Search conversations..."
+        "placeholder": "Search conversations...",
+        "searchChats": "Search chats"
       },
       "timeframes": {
         "today": "ಇಂದು",
@@ -164,7 +165,8 @@
       "actions": {
         "close": "ಪಕ್ಕದ ಪಟ್ಟಿ ಮುಚ್ಚಿ",
         "open": "ಪಕ್ಕದ ಪಟ್ಟಿ ತೆರೆಯಿರಿ"
-      }
+      },
+      "history": "History"
     },
     "thread": {
       "untitled": "ಶೀರ್ಷಿಕೆರಹಿತ ಸಂಭಾಷಣೆ",
@@ -216,7 +218,8 @@
         "light": "Light Theme",
         "dark": "Dark Theme",
         "system": "Follow System"
-      }
+      },
+      "home": "Home"
     },
     "newChat": {
       "button": "ಹೊಸ ಸಂಭಾಷಣೆ",
@@ -268,6 +271,10 @@
     "close": "Close",
     "quota": {
       "of": "{{total}} ರಲ್ಲಿ {{left}}"
+    },
+    "soon": "soon",
+    "page": {
+      "open": "Open: «{{title}}»."
     }
   },
   "alerts": {

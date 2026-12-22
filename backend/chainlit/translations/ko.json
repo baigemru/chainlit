@@ -152,7 +152,8 @@
       "title": "이전 채팅",
       "filters": {
         "search": "검색",
-        "placeholder": "대화 검색..."
+        "placeholder": "대화 검색...",
+        "searchChats": "Search chats"
       },
       "timeframes": {
         "today": "오늘",
@@ -164,7 +165,8 @@
       "actions": {
         "close": "사이드바 닫기",
         "open": "사이드바 열기"
-      }
+      },
+      "history": "History"
     },
     "thread": {
       "untitled": "제목 없는 대화",
@@ -216,7 +218,8 @@
         "light": "밝은 테마",
         "dark": "어두운 테마",
         "system": "시스템 따라가기"
-      }
+      },
+      "home": "Home"
     },
     "newChat": {
       "button": "새 채팅",
@@ -268,6 +271,10 @@
     "close": "Close",
     "quota": {
       "of": "{{left}} / {{total}}"
+    },
+    "soon": "soon",
+    "page": {
+      "open": "Open: «{{title}}»."
     }
   },
   "alerts": {

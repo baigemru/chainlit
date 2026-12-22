@@ -12,6 +12,9 @@ import {
   useConfig
 } from '@chainlit/react-client';
 
+import { menuPages, sectionHref } from '@/components/AccountPage/pages';
+import type { AccountPageGroup } from '@/components/AccountPage/pages';
+import { resolveForm } from '@/components/SchemaForm/resolve';
 import { useTheme } from '@/components/ThemeProvider';
 import UserAvatar from '@/components/UserAvatar';
 import { Badge } from '@/components/ui/badge';
@@ -33,6 +36,7 @@ import { Translator } from 'components/i18n';
 import { useTranslation } from 'components/i18n/Translator';
 
 import { useIsMobile } from '@/hooks/use-mobile';
+import { useOpenHref } from '@/hooks/useOpenHref';
 
 /**
  * Everything about the person and their money, behind the avatar.
@@ -64,8 +68,9 @@ interface Props {
 type Theme = 'light' | 'dark' | 'system';
 const THEMES: Theme[] = ['light', 'dark', 'system'];
 
-const isInternal = (url: string) =>
-  url.startsWith('/') && !url.startsWith('//');
+/** The section a page opens on: its first one that is served. */
+const firstOpen = (page: AccountPageGroup) =>
+  (page.sections.find((tab) => !tab.soon) ?? page.sections[0]).name;
 
 /**
  * The wallet's words, or `undefined` while there are none.
@@ -158,6 +163,7 @@ function MenuBody({ inMenu, onDone }: BodyProps) {
   const { user, logout } = useAuth();
   const { config } = useConfig();
   const navigate = useNavigate();
+  const openHref = useOpenHref();
   const badge = useRecoilValue(accountBadgeState);
   const { wallet, label } = useWallet();
 
@@ -172,11 +178,11 @@ function MenuBody({ inMenu, onDone }: BodyProps) {
       : undefined);
   const account = config?.ui?.account;
   const unseen = badge ?? 0;
+  const pages = account?.schema ? menuPages(resolveForm(account.schema)) : [];
 
   const go = (url: string) => {
     onDone();
-    if (isInternal(url)) navigate(url);
-    else window.location.href = url;
+    openHref(url);
   };
 
   const row = (key: string, onSelect: () => void, children: ReactNode) =>
@@ -293,29 +299,40 @@ function MenuBody({ inMenu, onDone }: BodyProps) {
           )
         : null}
 
+      {/* One row per settings page of the account (`stack` and `list`
+          groups; the pages the left panel pins are the panel's). An
+          account whose schema has not arrived is one row to `/account`. */}
       {account?.enabled
-        ? row(
-            'account',
-            () => go('/account'),
-            <>
-              <span className="truncate">
-                {account.title ? (
-                  account.title
-                ) : (
-                  <Translator path="navigation.user.menu.account" />
-                )}
-              </span>
-              {unseen > 0 ? (
-                <Badge
-                  variant="destructive"
-                  data-testid="user-nav-account-count"
-                  className="px-1.5 py-0"
-                >
-                  {unseen}
-                </Badge>
-              ) : null}
-              <ChevronRight className="ml-auto size-4" />
-            </>
+        ? (pages.length
+            ? pages
+            : [{ group: '', layout: 'stack' as const, sections: [] }]
+          ).map((page, index) =>
+            row(
+              index === 0 ? 'account' : `account-${index}`,
+              () =>
+                go(
+                  page.sections.length
+                    ? sectionHref(firstOpen(page))
+                    : '/account'
+                ),
+              <>
+                <span className="truncate">
+                  {page.group || account.title || (
+                    <Translator path="navigation.user.menu.account" />
+                  )}
+                </span>
+                {index === 0 && unseen > 0 ? (
+                  <Badge
+                    variant="destructive"
+                    data-testid="user-nav-account-count"
+                    className="px-1.5 py-0"
+                  >
+                    {unseen}
+                  </Badge>
+                ) : null}
+                <ChevronRight className="ml-auto size-4" />
+              </>
+            )
           )
         : null}
 
@@ -376,7 +393,7 @@ function WalletChip({ onOpen }: { onOpen: () => void }) {
       data-tone={label.tone || 'ok'}
       onClick={onOpen}
       className={cn(
-        'h-8 whitespace-nowrap rounded-full px-3 text-sm font-normal text-muted-foreground',
+        'h-9 whitespace-nowrap rounded-[12px] bg-secondary px-3 text-sm font-semibold max-md:px-2.5',
         label.tone === 'debt' && 'border-destructive/50 text-destructive'
       )}
     >
@@ -409,7 +426,7 @@ export default function UserNav({ collapsed }: Props) {
     <Button
       id="user-nav-button"
       variant="ghost"
-      className="relative h-8 w-8 rounded-full"
+      className="relative h-9 w-9 rounded-full p-0"
       aria-label={t('navigation.user.menu.open')}
       onClick={isMobile ? () => setMenu(true) : undefined}
     >
@@ -417,6 +434,7 @@ export default function UserNav({ collapsed }: Props) {
         displayName={displayName}
         image={user.metadata?.image}
         unseen={badge ?? 0}
+        className="h-9 w-9"
       />
     </Button>
   );
@@ -444,7 +462,7 @@ export default function UserNav({ collapsed }: Props) {
   }
 
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex items-center gap-2">
       <WalletChip onOpen={() => setMenu(true)} />
       <DropdownMenu open={open} onOpenChange={setMenu}>
         <DropdownMenuTrigger asChild>{avatar}</DropdownMenuTrigger>

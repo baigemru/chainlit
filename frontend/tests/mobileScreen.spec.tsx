@@ -67,7 +67,12 @@ vi.mock('@/components/ButtonLink', () => ({
 vi.mock('@/components/ui/sidebar', () => ({
   useSidebar: () => ({ open: false, openMobile: false, isMobile: false })
 }));
-vi.mock('react-router-dom', () => ({ useNavigate: () => () => undefined }));
+vi.mock('react-router-dom', () => ({
+  useNavigate: () => () => undefined,
+  useInRouterContext: () => true,
+  useLocation: () => ({ pathname: '/thread/t1' }),
+  useMatch: () => null
+}));
 
 const WATERMARK = 'Large language models can make mistakes, check the sources';
 

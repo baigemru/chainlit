@@ -48,7 +48,6 @@ import { Label } from '@/components/ui/label';
 import {
   SidebarGroup,
   SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem
@@ -206,9 +205,9 @@ export function ThreadList({
 
   if (!threadHistory || size(threadHistory?.timeGroupedThreads) === 0) {
     return (
-      <Alert variant="info" className="m-3">
+      <p className="px-2.5 py-1 text-[13px] text-muted-foreground">
         <Translator path="threadHistory.sidebar.empty" />
-      </Alert>
+      </p>
     );
   }
 
@@ -302,22 +301,6 @@ export function ThreadList({
     });
   };
 
-  const getTimeGroupLabel = (group: string) => {
-    const labels = {
-      Today: <Translator path="threadHistory.sidebar.timeframes.today" />,
-      Yesterday: (
-        <Translator path="threadHistory.sidebar.timeframes.yesterday" />
-      ),
-      'Previous 7 days': (
-        <Translator path="threadHistory.sidebar.timeframes.previous7days" />
-      ),
-      'Previous 30 days': (
-        <Translator path="threadHistory.sidebar.timeframes.previous30days" />
-      )
-    };
-    return labels[group as keyof typeof labels] || group;
-  };
-
   return (
     <>
       <AlertDialog
@@ -399,14 +382,9 @@ export function ThreadList({
         {sortedTimeGroupKeys.map((group) => {
           const items = threadHistory!.timeGroupedThreads![group];
           return (
-            <SidebarGroup key={group}>
-              {/* A date is not a destination: set apart from the rows it
-                  heads — upper case, spaced, monospaced — it is read as the
-                  ruler down the side of the list and not as another thread
-                  to open. */}
-              <SidebarGroupLabel className="h-7 font-mono text-xs uppercase tracking-wider">
-                {getTimeGroupLabel(group)}
-              </SidebarGroupLabel>
+            // One list under the panel's «История»: the dates order it, they
+            // do not caption it.
+            <SidebarGroup key={group} className="py-0">
               <SidebarGroupContent>
                 <SidebarMenu>
                   {items.map((thread) => {

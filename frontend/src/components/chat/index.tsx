@@ -30,7 +30,7 @@ import { ErrorBoundary } from '../ErrorBoundary';
 import ChatFooter from './Footer';
 import MessagesContainer from './MessagesContainer';
 import ScrollContainer from './ScrollContainer';
-import WelcomeScreen from './WelcomeScreen';
+import WelcomeScreen, { useWelcomeElement } from './WelcomeScreen';
 
 const Chat = () => {
   const { user } = useAuth();
@@ -69,7 +69,11 @@ const Chat = () => {
   );
 
   const { t } = useTranslation();
-  const layoutMaxWidth = useLayoutMaxWidth();
+  const chatMaxWidth = useLayoutMaxWidth();
+  // The application's own welcome screen is a page, not a column of chat:
+  // it gets the work area's width until the first message arrives.
+  const welcome = useWelcomeElement();
+  const layoutMaxWidth = welcome ? 'min(1112px, 100vw)' : chatMaxWidth;
 
   useEffect(() => {
     uploadFileRef.current = uploadFile;
@@ -265,6 +269,9 @@ const Chat = () => {
             }}
           >
             <ChatFooter
+              // On a phone the application's welcome screen leaves the
+              // composer where the chat keeps it, at the foot of the screen.
+              showIfEmptyThread={isMobile && !!welcome}
               fileSpec={fileSpec}
               onFileUpload={onFileUpload}
               onFileUploadError={onFileUploadError}

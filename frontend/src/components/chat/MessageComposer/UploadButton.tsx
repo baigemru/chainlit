@@ -1,7 +1,8 @@
+import { Plus } from 'lucide-react';
+
 import { FileSpec, useConfig } from '@chainlit/react-client';
 
 import { Translator } from '@/components/i18n';
-import { PaperClip } from '@/components/icons/PaperClip';
 import { Button } from '@/components/ui/button';
 import {
   Tooltip,
@@ -53,13 +54,13 @@ export const UploadButton = ({
             />
             <Button
               id={disabled ? 'upload-button-loading' : 'upload-button'}
-              variant="ghost"
+              variant="outline"
               size="icon"
-              className="hover:bg-muted"
+              className="h-10 w-10 rounded-[10px] bg-secondary text-muted-foreground"
               disabled={disabled}
               {...getRootProps()}
             >
-              <PaperClip className="!size-6" />
+              <Plus className="!size-5" />
             </Button>
           </span>
         </TooltipTrigger>

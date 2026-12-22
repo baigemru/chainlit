@@ -152,7 +152,8 @@
       "title": "Παλαιότερες συνομιλίες",
       "filters": {
         "search": "Αναζήτηση",
-        "placeholder": "Αναζήτηση συνομιλιών..."
+        "placeholder": "Αναζήτηση συνομιλιών...",
+        "searchChats": "Search chats"
       },
       "timeframes": {
         "today": "Σήμερα",
@@ -164,7 +165,8 @@
       "actions": {
         "close": "Κλείσιμο πλαϊνής γραμμής",
         "open": "Άνοιγμα πλαϊνής γραμμής"
-      }
+      },
+      "history": "History"
     },
     "thread": {
       "untitled": "Συνομιλία χωρίς τίτλο",
@@ -216,7 +218,8 @@
         "light": "Φωτεινό Θέμα",
         "dark": "Σκοτεινό θέμα",
         "system": "Ακολουθήστε το σύστημα"
-      }
+      },
+      "home": "Home"
     },
     "newChat": {
       "button": "Νέα Συνομιλία",
@@ -268,6 +271,10 @@
     "close": "Close",
     "quota": {
       "of": "{{left}} από {{total}}"
+    },
+    "soon": "soon",
+    "page": {
+      "open": "Open: «{{title}}»."
     }
   },
   "alerts": {

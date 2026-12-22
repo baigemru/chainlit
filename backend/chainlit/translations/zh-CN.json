@@ -152,7 +152,8 @@
       "title": "历史对话",
       "filters": {
         "search": "搜索",
-        "placeholder": "搜索会话..."
+        "placeholder": "搜索会话...",
+        "searchChats": "Search chats"
       },
       "timeframes": {
         "today": "今天",
@@ -164,7 +165,8 @@
       "actions": {
         "close": "关闭侧边栏",
         "open": "打开侧边栏"
-      }
+      },
+      "history": "History"
     },
     "thread": {
       "untitled": "未命名对话",
@@ -216,7 +218,8 @@
         "light": "浅色主题",
         "dark": "深色主题",
         "system": "跟随系统"
-      }
+      },
+      "home": "Home"
     },
     "newChat": {
       "button": "新建对话",
@@ -268,6 +271,10 @@
     "close": "Close",
     "quota": {
       "of": "{{left}} / {{total}}"
+    },
+    "soon": "soon",
+    "page": {
+      "open": "Open: «{{title}}»."
     }
   },
   "alerts": {

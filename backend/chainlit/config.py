@@ -242,6 +242,16 @@ default_avatar_file_url = ""
 # if `mobile_header` lists "wordmark".
 # header_wordmark = false
 
+# A runtime element that replaces the welcome screen: drawn above the composer
+# with props.slot "top" and under it with "bottom".
+# welcome_element = "Home"
+
+# Pages of the application's own, drawn in the app's frame at /<path>.
+# [[UI.pages]]
+#     path = "tariffs"
+#     element = "Tariffs"
+#     title = "Тарифы"
+
 # A phone opening the app is told the full application lives on a desktop,
 # with a link to it. Off unless an app asks for it: most deployments have
 # nothing a phone cannot do, and a pop-up nobody configured is a bug.
@@ -445,6 +455,21 @@ class AccountSection(Settings):
     title: str = ""
 
 
+class AppPage(Settings):
+    """A page of the application's own, drawn inside the app's frame.
+
+    The header and the left panel stay; the work area is the runtime element
+    ``element`` (``public/elements/<element>.jsx``), rendered with no props --
+    it fetches what it shows from the application's own routes. ``path`` is
+    one segment (``tariffs`` -> ``/tariffs``); ``title`` is the header's
+    caption while the page is open.
+    """
+
+    path: str
+    element: str
+    title: str = ""
+
+
 class WalletSection(Settings):
     """The user's balance: a chip in the header and a block in the user menu.
 
@@ -529,6 +554,17 @@ class UISettings(Settings):
     # A phone shows it only if ``mobile_header`` lists "wordmark" -- there the
     # row is three buttons wide already.
     header_wordmark: bool = False
+    # The tail of ``name`` the wordmark draws in the brand colour.
+    wordmark_accent: Optional[str] = None
+    # A runtime element (``public/elements/<name>.jsx``) that IS the welcome
+    # screen: drawn above the composer with ``props.slot == "top"`` and under
+    # it with ``"bottom"``, in place of the logo, the profile's description
+    # and the starters. On a phone both halves stand above the composer,
+    # which keeps its place at the foot of the screen. None keeps the
+    # built-in screen.
+    welcome_element: Optional[str] = None
+    # Pages of the application's own (``AppPage``), each at ``/<path>``.
+    pages: List[AppPage] = msgspec.field(default_factory=list)
     default_theme: Optional[Literal["light", "dark"]] = "dark"
     language: Optional[str] = None
     layout: Optional[Literal["default", "wide"]] = "default"

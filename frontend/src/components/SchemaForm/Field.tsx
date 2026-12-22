@@ -1,3 +1,4 @@
+import { cn } from '@/lib/utils';
 import { Controller, FieldValues, useFormContext } from 'react-hook-form';
 
 import { Markdown } from '@/components/Markdown';
@@ -9,12 +10,12 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 
-import Cards from './Cards';
+import Cards, { ActionButtons } from './Cards';
 import EnumSelect, { optionLabel } from './EnumSelect';
 import Quota from './Quota';
 import TagsInput from './TagsInput';
-import { useSchemaForm } from './index';
-import type { ResolvedField } from './resolve';
+import { FieldGrid, useSchemaForm } from './index';
+import { type ResolvedField, actionsOf, columnsOf } from './resolve';
 
 interface Props {
   field: ResolvedField;
@@ -49,7 +50,7 @@ const Description = ({ text }: { text?: string }) =>
  */
 const Field = ({ field }: Props) => {
   const { control } = useFormContext<FieldValues>();
-  const { readonly } = useSchemaForm();
+  const { readonly, onAction } = useSchemaForm();
   const name = field.path.join('.');
   const off = readonly || field.readOnly;
 
@@ -66,13 +67,36 @@ const Field = ({ field }: Props) => {
   }
 
   if (field.kind === 'group') {
+    // A card of its own; `x-appearance: plate` is the tinted plate a section
+    // leads with (a plan, a status), with its `x-actions` inside it.
+    const plate = field.schema['x-appearance'] === 'plate';
+    const actions = actionsOf(field.schema);
     return (
-      <fieldset className="flex flex-col gap-4 rounded-lg border p-4">
-        <legend className="px-1 text-sm font-medium">{field.title}</legend>
+      <fieldset
+        data-appearance={plate ? 'plate' : undefined}
+        className={cn(
+          'flex min-w-0 flex-col gap-3 rounded-[14px] border p-5',
+          plate ? 'border-primary/40 bg-primary/10' : 'bg-card'
+        )}
+      >
+        {field.title ? (
+          <legend className="float-left w-full font-heading text-[17px] font-medium leading-snug">
+            {field.title}
+          </legend>
+        ) : null}
         <Description text={field.description} />
-        {(field.fields ?? []).map((child) => (
-          <Field key={child.path.join('.')} field={child} />
-        ))}
+        <FieldGrid
+          fields={field.fields ?? []}
+          columns={columnsOf(field.schema)}
+        />
+        {actions ? (
+          <ActionButtons
+            actions={actions}
+            path={field.path.join('.')}
+            item={null}
+            onAction={onAction}
+          />
+        ) : null}
       </fieldset>
     );
   }

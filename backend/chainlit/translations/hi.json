@@ -152,7 +152,8 @@
       "title": "पिछली चैट",
       "filters": {
         "search": "खोजें",
-        "placeholder": "Search conversations..."
+        "placeholder": "Search conversations...",
+        "searchChats": "Search chats"
       },
       "timeframes": {
         "today": "आज",
@@ -164,7 +165,8 @@
       "actions": {
         "close": "साइडबार बंद करें",
         "open": "साइडबार खोलें"
-      }
+      },
+      "history": "History"
     },
     "thread": {
       "untitled": "शीर्षकहीन वार्तालाप",
@@ -216,7 +218,8 @@
         "light": "Light Theme",
         "dark": "Dark Theme",
         "system": "Follow System"
-      }
+      },
+      "home": "Home"
     },
     "newChat": {
       "button": "नई चैट",
@@ -268,6 +271,10 @@
     "close": "Close",
     "quota": {
       "of": "{{total}} में से {{left}}"
+    },
+    "soon": "soon",
+    "page": {
+      "open": "Open: «{{title}}»."
     }
   },
   "alerts": {

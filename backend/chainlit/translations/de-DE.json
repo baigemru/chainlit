@@ -152,7 +152,8 @@
       "title": "Vergangene Chats",
       "filters": {
         "search": "Suche",
-        "placeholder": "Suche konversationen..."
+        "placeholder": "Suche konversationen...",
+        "searchChats": "Search chats"
       },
       "timeframes": {
         "today": "Heute",
@@ -164,7 +165,8 @@
       "actions": {
         "close": "Seitenleiste schließen",
         "open": "Seitenleiste öffnen"
-      }
+      },
+      "history": "History"
     },
     "thread": {
       "untitled": "Unbenannter Thread",
@@ -216,7 +218,8 @@
         "light": "Helles Design",
         "dark": "Dunkles Design",
         "system": "System Design"
-      }
+      },
+      "home": "Home"
     },
     "newChat": {
       "button": "Neuer Chat",
@@ -268,6 +271,10 @@
     "close": "Close",
     "quota": {
       "of": "{{left}} von {{total}}"
+    },
+    "soon": "soon",
+    "page": {
+      "open": "Open: «{{title}}»."
     }
   },
   "alerts": {

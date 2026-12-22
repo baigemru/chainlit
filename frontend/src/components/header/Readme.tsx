@@ -46,7 +46,8 @@ export default function ReadmeButton({ collapsed }: Props) {
       ) : (
         <Button
           id="readme-button"
-          variant="ghost"
+          variant="outline"
+          className="h-9 rounded-[12px] bg-secondary px-3.5 font-semibold max-md:px-2.5"
           onClick={() => setOpen(true)}
         >
           <Translator path="navigation.header.readme" />

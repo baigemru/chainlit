@@ -1,6 +1,8 @@
 import getRouterBasename from '@/lib/router';
-import { Navigate, createBrowserRouter } from 'react-router-dom';
+import { createBrowserRouter } from 'react-router-dom';
 
+import Account from 'pages/Account';
+import AppPageRoute from 'pages/AppPage';
 import AuthCallback from 'pages/AuthCallback';
 import Element from 'pages/Element';
 import Env from 'pages/Env';
@@ -39,15 +41,16 @@ export const router = createBrowserRouter(
       element: <Thread />
     },
     {
-      // The chat, with the account dialog over it: `Page` mounts the dialog
-      // and it opens on this address, so the session the user was in is what
-      // shows through the blur.
-      path: '/account',
-      element: <Home />
+      // The account is pages of the app: the header and the left panel stay,
+      // the section's group fills the work area.
+      path: '/account/:section?',
+      element: <Account />
     },
     {
+      // The application's own pages (`[[UI.pages]]`), and home for anything
+      // that is not one of them.
       path: '*',
-      element: <Navigate replace to="/" />
+      element: <AppPageRoute />
     }
   ],
   { basename: getRouterBasename() }

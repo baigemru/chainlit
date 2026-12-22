@@ -151,7 +151,8 @@
       "title": "المحادثات السابقة",
       "filters": {
         "search": "بحث",
-        "placeholder": "البحث في المحادثات..."
+        "placeholder": "البحث في المحادثات...",
+        "searchChats": "Search chats"
       },
       "timeframes": {
         "today": "اليوم",
@@ -163,7 +164,8 @@
       "actions": {
         "close": "إغلاق الشريط الجانبي",
         "open": "فتح الشريط الجانبي"
-      }
+      },
+      "history": "History"
     },
     "thread": {
       "untitled": "محادثة بدون عنوان",
@@ -215,7 +217,8 @@
         "light": "السمة الفاتحة",
         "dark": "السمة الداكنة",
         "system": "متابعة النظام"
-      }
+      },
+      "home": "Home"
     },
     "newChat": {
       "button": "محادثة جديدة",
@@ -267,6 +270,10 @@
     "close": "Close",
     "quota": {
       "of": "{{left}} من {{total}}"
+    },
+    "soon": "soon",
+    "page": {
+      "open": "Open: «{{title}}»."
     }
   },
   "alerts": {

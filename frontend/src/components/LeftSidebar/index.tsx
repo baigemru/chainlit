@@ -1,7 +1,10 @@
+import { X } from 'lucide-react';
 import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import SidebarTrigger from '@/components/header/SidebarTrigger';
+import { useTranslation } from '@/components/i18n/Translator';
+import { Button } from '@/components/ui/button';
 import {
   Sidebar,
   SidebarHeader,
@@ -9,6 +12,7 @@ import {
   useSidebar
 } from '@/components/ui/sidebar';
 
+import Wordmark from '../Wordmark';
 import NewChatButton from '../header/NewChat';
 import PinnedAccount from './PinnedAccount';
 import SearchChats from './Search';
@@ -18,7 +22,8 @@ export default function LeftSidebar({
   ...props
 }: React.ComponentProps<typeof Sidebar>) {
   const navigate = useNavigate();
-  const { setOpenMobile } = useSidebar();
+  const { setOpenMobile, isMobile } = useSidebar();
+  const { t } = useTranslation();
   const { key } = useLocation();
 
   // On a phone the sidebar is a modal sheet, and everything inside it that
@@ -49,12 +54,25 @@ export default function LeftSidebar({
           thing in the header with a name on it. The trigger that folds the
           panel and the search that reaches into it stay icons: they act on
           the list, they are not the list's purpose. */}
-      <SidebarHeader className="py-3">
-        <div className="flex items-center gap-1">
-          <SidebarTrigger />
-          <NewChatButton navigate={navigate} wide />
-          <SearchChats />
+      <SidebarHeader className="gap-1.5 px-2.5 pb-1 pt-3.5">
+        <div className="flex h-9 items-center justify-between gap-2 pl-2.5">
+          <Wordmark id="sidebar-wordmark" />
+          {isMobile ? (
+            <Button
+              size="icon"
+              variant="ghost"
+              className="text-muted-foreground"
+              aria-label={t('threadHistory.sidebar.actions.close')}
+              onClick={() => setOpenMobile(false)}
+            >
+              <X className="!size-5" />
+            </Button>
+          ) : (
+            <SidebarTrigger />
+          )}
         </div>
+        <NewChatButton navigate={navigate} wide />
+        <SearchChats />
       </SidebarHeader>
       {/* Outside `ThreadHistory`'s `SidebarContent`, and deliberately: that
           one is the scrolling region, and a pinned destination that scrolls

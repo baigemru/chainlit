@@ -1,3 +1,5 @@
+import { Menu } from 'lucide-react';
+
 import { Button } from '@/components/ui/button';
 import {
   Tooltip,
@@ -26,7 +28,11 @@ export default function SidebarTrigger() {
             variant="ghost"
             className="text-muted-foreground hover:text-muted-foreground"
           >
-            <Sidebar className="!size-6" />
+            {isMobile ? (
+              <Menu className="!size-5" />
+            ) : (
+              <Sidebar className="!size-6" />
+            )}
           </Button>
         </TooltipTrigger>
         <TooltipContent>

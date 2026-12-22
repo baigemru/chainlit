@@ -33,6 +33,10 @@ vi.mock('@/components/LeftSidebar/PinnedAccount', () => ({
 vi.mock('@/components/LeftSidebar/Search', () => ({ default: () => null }));
 vi.mock('@/components/header/NewChat', () => ({ default: () => null }));
 vi.mock('@/components/header/SidebarTrigger', () => ({ default: () => null }));
+vi.mock('@/components/Wordmark', () => ({ default: () => null }));
+vi.mock('@/components/i18n/Translator', () => ({
+  useTranslation: () => ({ t: (path: string) => path })
+}));
 
 let probe: {
   openMobile: boolean;

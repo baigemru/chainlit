@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth, useConfig } from '@chainlit/react-client';
 
 import ButtonLink from '@/components/ButtonLink';
+import Wordmark from '@/components/Wordmark';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -18,6 +19,7 @@ import { useHasLeftSidebar } from '@/hooks/useHasLeftSidebar';
 
 import ApiKeys from './ApiKeys';
 import ChatProfiles from './ChatProfiles';
+import Crumb from './Crumb';
 import NewChatButton from './NewChat';
 import ReadmeButton from './Readme';
 import ShareButton from './Share';
@@ -125,7 +127,7 @@ const Header = memo(() => {
 
   return (
     <div
-      className="p-3 flex h-[60px] items-center justify-between gap-2 relative"
+      className="relative flex h-14 items-center justify-between gap-1 border-b px-2 md:h-16 md:gap-2 md:px-8"
       id="header"
     >
       <div className="flex items-center">
@@ -139,14 +141,14 @@ const Header = memo(() => {
             conjure an overflow button with an empty menu behind it. It still
             answers to `mobile_header`, which is how a phone is given the
             choice between the name and the three buttons it has room for. */}
-        {config?.ui?.header_wordmark && stays('wordmark') ? (
-          <span
-            id="header-wordmark"
-            className="px-2 font-bold tracking-tight truncate"
-          >
-            {config?.ui?.name}
-          </span>
+        {/* The app's mark where the panel that carries it is not on screen:
+            a phone (when `mobile_header` names it) or a folded panel. */}
+        {config?.ui?.header_wordmark &&
+        stays('wordmark') &&
+        (isMobile || !inSidebar || !sidebarOpen) ? (
+          <Wordmark id="header-wordmark" className="px-1 md:px-2" />
         ) : null}
+        {isMobile ? null : <Crumb />}
         {showNewChat && stays('new_chat') ? (
           <NewChatButton navigate={navigate} />
         ) : null}
@@ -155,7 +157,7 @@ const Header = memo(() => {
       </div>
 
       <div />
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-1 md:gap-2">
         {stays('share') ? <ShareButton /> : null}
         {stays('readme') ? <ReadmeButton /> : null}
         {stays('api_keys') ? <ApiKeys /> : null}

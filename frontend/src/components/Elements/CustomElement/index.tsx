@@ -41,6 +41,8 @@ import {
 import Alert from '@/components/Alert';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 
+import { useOpenHref } from '@/hooks/useOpenHref';
+
 import Imports from './Imports';
 import * as Renderer from './Renderer';
 import { compileElement } from './compile';
@@ -59,6 +61,7 @@ type Handlers = {
   ) => unknown;
   submitElement: (props: Record<string, unknown>) => void;
   cancelElement: () => void;
+  navigate: (to: string) => void;
 };
 
 type Instance = {
@@ -83,6 +86,7 @@ const CustomElement = memo(function CustomElement({
   const askUser = useRecoilValue(askUserState);
   const { sendMessage } = useChatInteract();
   const { user } = useAuth();
+  const openHref = useOpenHref();
 
   // Seeded from the cache so a second card of a name already fetched renders
   // its element instead of a blank frame while an effect it does not need runs.
@@ -151,7 +155,10 @@ const CustomElement = memo(function CustomElement({
       ) {
         askUser.callback({ submitted: false });
       }
-    }
+    },
+    // A page of the app goes through the router, so the chat behind it is
+    // not reloaded; anything else is a plain link.
+    navigate: openHref
   };
 
   // Assigned in the render body, not in an effect. React flushes passive
@@ -189,7 +196,8 @@ const CustomElement = memo(function CustomElement({
         ) => latest.current.sendUserMessage(message, payload, command, files),
         submitElement: (props: Record<string, unknown>) =>
           latest.current.submitElement(props),
-        cancelElement: () => latest.current.cancelElement()
+        cancelElement: () => latest.current.cancelElement(),
+        navigate: (to: string) => latest.current.navigate(to)
       }
     };
   }

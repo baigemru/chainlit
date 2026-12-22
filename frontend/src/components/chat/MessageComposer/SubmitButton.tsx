@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils';
+import { ArrowUp } from 'lucide-react';
 
 import {
   useChatData,
@@ -6,7 +7,6 @@ import {
   useChatMessages
 } from '@chainlit/react-client';
 
-import { Send } from '@/components/icons/Send';
 import { Stop } from '@/components/icons/Stop';
 import { Button } from '@/components/ui/button';
 import {
@@ -81,7 +81,7 @@ export default function SubmitButton({
               size="icon"
               className={cn('rounded-full h-8 w-8', className)}
             >
-              <Send className="!size-6" />
+              <ArrowUp className="!size-5" />
             </Button>
           </TooltipTrigger>
           <TooltipContent>

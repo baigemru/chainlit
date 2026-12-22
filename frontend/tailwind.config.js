@@ -11,7 +11,9 @@ export default {
       // its body text in its font and every `font-mono` label in Menlo.
       fontFamily: {
         sans: ['var(--font-sans)'],
-        mono: ['var(--font-mono)']
+        mono: ['var(--font-mono)'],
+        // Headings of the app's own pages; a theme without it keeps the body face.
+        heading: ['var(--font-heading, var(--font-sans))']
       },
       borderRadius: {
         lg: 'var(--radius)',
@@ -75,7 +77,10 @@ export default {
         // besides `destructive`. The fallback keeps the class meaningful on a
         // host whose theme never defines the variable.
         success: 'hsl(var(--success, 158 64% 32%) / <alpha-value>)',
-        warning: 'hsl(var(--warning, 38 92% 40%) / <alpha-value>)'
+        warning: 'hsl(var(--warning, 38 92% 40%) / <alpha-value>)',
+        // The accent text colour (links, prices, "open"), lighter than the
+        // filled primary on a dark page; a theme without it reuses primary.
+        brand: 'hsl(var(--brand, var(--primary)) / <alpha-value>)'
       },
       keyframes: {
         'accordion-down': {

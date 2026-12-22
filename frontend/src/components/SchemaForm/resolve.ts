@@ -104,7 +104,23 @@ export interface ResolvedTab {
    * it; the sections stay in declaration order.
    */
   group?: string;
+  /**
+   * `x-layout` of the group's page, read off the group's first section:
+   * `stack` (every section a card on one page), `list` (sections listed on
+   * the left, one open on the right) or `pages` (each section a page of its
+   * own, reached from the sidebar). Absent is `stack`.
+   */
+  layout?: AccountLayoutKind;
+  /**
+   * `x-soon`: the section is announced, not served. It keeps its place in the
+   * sidebar and in its group's list with a "soon" chip, and opens nothing.
+   */
+  soon?: boolean;
+  /** `x-columns`: the section's fields in a grid this many columns wide. */
+  columns?: number;
 }
+
+export type AccountLayoutKind = 'stack' | 'list' | 'pages';
 
 export interface ResolvedForm {
   /**
@@ -232,7 +248,9 @@ const orderEnum = (
  * with no name posts to no route, and one with no label is a blank rectangle
  * the user is invited to press.
  */
-const actionsOf = (schema: IJsonSchema): IAccountAction[] | undefined => {
+export const actionsOf = (
+  schema: IJsonSchema
+): IAccountAction[] | undefined => {
   const raw: unknown = schema['x-actions'];
   if (!Array.isArray(raw)) return undefined;
   const actions = (raw as unknown[]).filter(
@@ -283,6 +301,21 @@ const textOf = (schema: IJsonSchema, key: string): string | undefined => {
  */
 const pinnedOf = (schema: IJsonSchema): boolean | undefined =>
   schema['x-pinned'] === true ? true : undefined;
+
+const layoutOf = (schema: IJsonSchema): AccountLayoutKind | undefined => {
+  const value = schema['x-layout'];
+  return value === 'stack' || value === 'list' || value === 'pages'
+    ? value
+    : undefined;
+};
+
+/** `x-columns`, a small whole number; anything else is one column. */
+export const columnsOf = (schema: IJsonSchema): number | undefined => {
+  const value = schema['x-columns'];
+  return typeof value === 'number' && Number.isInteger(value) && value > 1
+    ? Math.min(value, 4)
+    : undefined;
+};
 
 const stepOf = (schema: IJsonSchema): number | 'any' => {
   if (typeof schema.multipleOf === 'number') return schema.multipleOf;
@@ -510,7 +543,10 @@ export const resolveForm = (schema: IJsonSchema): ResolvedForm => {
         actions: actionsOf(resolution.schema),
         icon: textOf(resolution.schema, 'x-icon'),
         pinned: pinnedOf(resolution.schema),
-        group: textOf(resolution.schema, 'x-group')
+        group: textOf(resolution.schema, 'x-group'),
+        layout: layoutOf(resolution.schema),
+        soon: resolution.schema['x-soon'] === true ? true : undefined,
+        columns: columnsOf(resolution.schema)
       });
     }
   }

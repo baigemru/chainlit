@@ -152,7 +152,8 @@
       "title": "Discussions passées",
       "filters": {
         "search": "Rechercher",
-        "placeholder": "Rechercher des conversations..."
+        "placeholder": "Rechercher des conversations...",
+        "searchChats": "Search chats"
       },
       "timeframes": {
         "today": "Aujourd'hui",
@@ -164,7 +165,8 @@
       "actions": {
         "close": "Fermer la barre latérale",
         "open": "Ouvrir la barre latérale"
-      }
+      },
+      "history": "History"
     },
     "thread": {
       "untitled": "Conversation sans titre",
@@ -216,7 +218,8 @@
         "light": "Thème clair",
         "dark": "Thème sombre",
         "system": "Suivre le système"
-      }
+      },
+      "home": "Home"
     },
     "newChat": {
       "button": "Nouvelle discussion",
@@ -268,6 +271,10 @@
     "close": "Close",
     "quota": {
       "of": "{{left}} sur {{total}}"
+    },
+    "soon": "soon",
+    "page": {
+      "open": "Open: «{{title}}»."
     }
   },
   "alerts": {

@@ -16,8 +16,11 @@ import {
   useConfig
 } from '@chainlit/react-client';
 
+import AppElement from '@/components/AppElement';
 import { Logo } from '@/components/Logo';
 import { Markdown } from '@/components/Markdown';
+
+import { useIsMobile } from '@/hooks/use-mobile';
 
 import ComposerHint from './ComposerHint';
 import MessageComposer from './MessageComposer';
@@ -30,6 +33,18 @@ interface Props {
   autoScrollRef: MutableRefObject<boolean>;
 }
 
+/**
+ * The runtime element the application drew its welcome screen with, while
+ * that screen is up -- `undefined` once the chat has a message, or when the
+ * application keeps the built-in screen.
+ */
+export function useWelcomeElement(): string | undefined {
+  const { config } = useConfig();
+  const { messages } = useChatMessages();
+  const name = config?.ui?.welcome_element;
+  return name && !hasMessage(messages) ? name : undefined;
+}
+
 export default function WelcomeScreen(props: Props) {
   const apiClient = useContext(ChainlitContext);
   const { config } = useConfig();
@@ -37,6 +52,8 @@ export default function WelcomeScreen(props: Props) {
   const { messages } = useChatMessages();
   const { composer } = useChatData();
   const [isVisible, setIsVisible] = useState(false);
+  const welcomeElement = useWelcomeElement();
+  const isMobile = useIsMobile();
 
   const chatProfiles = config?.chatProfiles;
 
@@ -124,6 +141,37 @@ export default function WelcomeScreen(props: Props) {
   const composerHint = composer?.hint ?? profileHint;
 
   if (hasMessage(messages)) return null;
+
+  // The application's screen: its element above the composer and under it,
+  // nothing of the built-in one. A phone keeps the composer in the footer
+  // (`Chat` shows it there), so both halves stand above it.
+  if (welcomeElement) {
+    return (
+      <div
+        id="welcome-screen"
+        className={cn(
+          'welcome-screen flex w-full flex-col gap-5 pt-4 md:pt-12 transition-opacity duration-500 opacity-0',
+          isVisible && 'opacity-100'
+        )}
+      >
+        <AppElement
+          id="welcome-top"
+          name={welcomeElement}
+          props={{ slot: 'top' }}
+        />
+        {isMobile ? null : (
+          <div className="mx-auto w-full max-w-[760px]">
+            <MessageComposer {...props} />
+          </div>
+        )}
+        <AppElement
+          id="welcome-bottom"
+          name={welcomeElement}
+          props={{ slot: 'bottom' }}
+        />
+      </div>
+    );
+  }
 
   return (
     // Centred by auto margins and not by `justify-center`, and with no

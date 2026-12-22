@@ -1,8 +1,16 @@
 import { cn } from '@/lib/utils';
-import capitalize from 'lodash/capitalize';
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useTranslation } from 'components/i18n/Translator';
+
+/** «Иван Петров» → «ИП»; one word gives its first letter. */
+export const initials = (name: string): string =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0].toUpperCase())
+    .join('');
 
 interface Props {
   /** What the user is called; its first letter is the fallback. */
@@ -46,8 +54,8 @@ export const UserAvatar = ({
             `omit_defaults`), so a user with nothing in it arrives
             without the key at all. */}
         <AvatarImage src={image} alt="user image" />
-        <AvatarFallback className="bg-primary text-primary-foreground font-semibold">
-          {capitalize(displayName[0])}
+        <AvatarFallback className="border bg-secondary text-sm font-semibold text-foreground">
+          {initials(displayName)}
         </AvatarFallback>
       </Avatar>
       {/* The menu is closed most of the time, so the count inside it

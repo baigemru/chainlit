@@ -12,8 +12,8 @@ import { SidebarProvider } from '@/components/ui/sidebar';
  *
  * What the block owns is a claim about the schema and the address: which
  * sections asked to be here, in which order, where each row leads, and which
- * one the account dialog currently has open. The router is real — `Link`,
- * `useLocation` and `useSearchParams` are the subject, not a dependency — and
+ * one the address has open. The router is real — `Link` and `useMatch` are
+ * the subject, not a dependency — and
  * so is `resolveForm`; only the config, the user and the icon font are stood
  * in for.
  */
@@ -24,6 +24,10 @@ const mockUseAuth = vi.fn();
 vi.mock('@chainlit/react-client', () => ({
   useConfig: () => mockUseConfig(),
   useAuth: () => mockUseAuth()
+}));
+
+vi.mock('@/components/i18n', () => ({
+  Translator: ({ path }: { path: string }) => <span>{path}</span>
 }));
 
 // Desktop width: on a phone `Sidebar` is a Radix sheet, and this block is the
@@ -113,30 +117,48 @@ describe('the pinned account sections', () => {
     expect(container.querySelector('[data-sidebar="group"]')).not.toBeNull();
   });
 
-  it('closes the block with a rule against the history below it', () => {
+  it('captions the block with the group of its sections, with no rule', () => {
     const { container } = mount();
 
-    expect(
-      container.querySelector('[data-sidebar="separator"]')
-    ).not.toBeNull();
-  });
-
-  it('draws no rule when it drew no rows', () => {
-    // A line under nothing: the sidebar cannot tell, which is why the
-    // separator is this component's and not the sidebar's.
-    mockUseAuth.mockReturnValue({ user: null });
-    const { container } = mount();
-
+    expect(screen.getByText('Моё')).toBeInTheDocument();
     expect(container.querySelector('[data-sidebar="separator"]')).toBeNull();
   });
 
-  it('sends each row to its section of the account dialog', () => {
+  it('sends each row to its page of the account', () => {
     mount();
 
     expect(rows().map((row) => row.getAttribute('href'))).toEqual([
-      '/account?tab=items',
-      '/account?tab=feed'
+      '/account/items',
+      '/account/feed'
     ]);
+  });
+
+  it('keeps a section marked x-soon as a row that opens nothing', () => {
+    configure({
+      enabled: true,
+      title: '',
+      schema: {
+        ...SCHEMA,
+        $defs: {
+          ...SCHEMA.$defs,
+          Account: {
+            ...SCHEMA.$defs!.Account,
+            properties: {
+              ...(SCHEMA.$defs!.Account as IJsonSchema).properties,
+              trends: section('Тренды', { 'x-pinned': true, 'x-soon': true })
+            }
+          }
+        }
+      } as IJsonSchema
+    });
+    mount();
+
+    expect(rows().map((row) => row.textContent)).toEqual([
+      'Мои товары',
+      'Лента'
+    ]);
+    expect(screen.getByText('Тренды')).toBeInTheDocument();
+    expect(screen.getByText('account.soon')).toBeInTheDocument();
   });
 
   it('takes the icon from x-icon and falls back for a section without one', () => {
@@ -149,8 +171,8 @@ describe('the pinned account sections', () => {
     ).toEqual(['package', 'settings-2']);
   });
 
-  it('lights the row whose section the dialog has open', () => {
-    mount('/account?tab=feed');
+  it('lights the row whose page is open', () => {
+    mount('/account/feed');
 
     const buttons = screen.getAllByRole('link');
     expect(buttons.map((row) => row.getAttribute('data-active'))).toEqual([
@@ -159,10 +181,8 @@ describe('the pinned account sections', () => {
     ]);
   });
 
-  it('lights nothing when ?tab= rides along on another address', () => {
-    // The account dialog is mounted on `/account` and nowhere else, so a
-    // `?tab=` left over in the address of a chat names no open section.
-    mount('/thread/a?tab=feed');
+  it('lights nothing on another address', () => {
+    mount('/thread/a');
 
     expect(
       screen.getAllByRole('link').map((row) => row.getAttribute('data-active'))
@@ -170,7 +190,7 @@ describe('the pinned account sections', () => {
   });
 
   it('lights nothing when the open section is not a pinned one', () => {
-    mount('/account?tab=reports');
+    mount('/account/reports');
 
     expect(
       screen.getAllByRole('link').map((row) => row.getAttribute('data-active'))

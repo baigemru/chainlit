@@ -152,7 +152,8 @@
       "title": "கடந்த உரையாடல்கள்",
       "filters": {
         "search": "தேடு",
-        "placeholder": "Search conversations..."
+        "placeholder": "Search conversations...",
+        "searchChats": "Search chats"
       },
       "timeframes": {
         "today": "இன்று",
@@ -164,7 +165,8 @@
       "actions": {
         "close": "பக்கப்பட்டியை மூடு",
         "open": "பக்கப்பட்டியை திற"
-      }
+      },
+      "history": "History"
     },
     "thread": {
       "untitled": "தலைப்பிடாத உரையாடல்",
@@ -216,7 +218,8 @@
         "light": "Light Theme",
         "dark": "Dark Theme",
         "system": "Follow System"
-      }
+      },
+      "home": "Home"
     },
     "newChat": {
       "button": "புதிய உரையாடல்",
@@ -268,6 +271,10 @@
     "close": "Close",
     "quota": {
       "of": "{{total}}-இல் {{left}}"
+    },
+    "soon": "soon",
+    "page": {
+      "open": "Open: «{{title}}»."
     }
   },
   "alerts": {

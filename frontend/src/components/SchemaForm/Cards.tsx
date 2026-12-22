@@ -4,9 +4,12 @@ import { useWatch } from 'react-hook-form';
 import type { IAccountAction, IAccountTone } from '@chainlit/react-client';
 
 import Icon from '@/components/Icon';
+import SoonChip from '@/components/SoonChip';
 import { Translator } from '@/components/i18n';
 import { Badge } from '@/components/ui/badge';
 import { Button, type ButtonProps } from '@/components/ui/button';
+
+import { useOpenHref } from '@/hooks/useOpenHref';
 
 import { optionLabel } from './EnumSelect';
 import Field from './Field';
@@ -131,6 +134,7 @@ export const ActionButtons = ({
   onAction
 }: ActionButtonsProps) => {
   const [running, setRunning] = useState<string | null>(null);
+  const openHref = useOpenHref();
 
   if (!actions?.length || !onAction) return null;
 
@@ -138,6 +142,36 @@ export const ActionButtons = ({
     <div className="flex flex-wrap gap-2">
       {actions.map((action) => {
         const busy = running === action.name;
+        if (action.soon) {
+          return (
+            <Button
+              key={action.name}
+              type="button"
+              size="sm"
+              variant={buttonVariant(action.variant)}
+              disabled
+              data-soon=""
+            >
+              {fillLabel(action.label, item)}
+              <SoonChip />
+            </Button>
+          );
+        }
+        const href = action.href;
+        if (href) {
+          return (
+            <Button
+              key={action.name}
+              type="button"
+              size="sm"
+              variant={buttonVariant(action.variant)}
+              onClick={() => openHref(href)}
+            >
+              {action.icon ? <Icon name={action.icon} /> : null}
+              {fillLabel(action.label, item)}
+            </Button>
+          );
+        }
         return (
           <Button
             key={action.name}

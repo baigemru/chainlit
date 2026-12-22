@@ -151,7 +151,8 @@
       "title": "Tidligere samtaler",
       "filters": {
         "search": "Søg",
-        "placeholder": "Søg i samtaler..."
+        "placeholder": "Søg i samtaler...",
+        "searchChats": "Search chats"
       },
       "timeframes": {
         "today": "I dag",
@@ -163,7 +164,8 @@
       "actions": {
         "close": "Luk sidepanel",
         "open": "Åbn sidepanel"
-      }
+      },
+      "history": "History"
     },
     "thread": {
       "untitled": "Unavngivet samtale",
@@ -215,7 +217,8 @@
         "light": "Lyst tema",
         "dark": "Mørkt tema",
         "system": "Følg system"
-      }
+      },
+      "home": "Home"
     },
     "newChat": {
       "button": "Ny chat",
@@ -267,6 +270,10 @@
     "close": "Close",
     "quota": {
       "of": "{{left}} af {{total}}"
+    },
+    "soon": "soon",
+    "page": {
+      "open": "Open: «{{title}}»."
     }
   },
   "alerts": {

@@ -53,8 +53,17 @@ export interface IJsonSchema {
    * On an `x-widget: "markdown"` field: how loud it reads. `lead` for the one
    * line a card is about (a price), `muted` for a status line under it, `boxed`
    * for a block of fine print set apart from the rest; absent, body text.
+   * On a nested Struct, `plate`: the tinted plate a section leads with.
    */
-  'x-appearance'?: 'lead' | 'muted' | 'boxed';
+  'x-appearance'?: 'lead' | 'muted' | 'boxed' | 'plate';
+  /** On a field: the card title its run of neighbouring fields is drawn under. */
+  'x-fieldset'?: string;
+  /** On a section or a nested Struct: its fields in this many columns. */
+  'x-columns'?: number;
+  /** On a section: how its group's page is drawn (`stack`, `list`, `pages`). */
+  'x-layout'?: 'stack' | 'list' | 'pages';
+  /** On a section: announced, not served -- a "soon" chip, nothing opens. */
+  'x-soon'?: boolean;
   /** A lucide name, on a nested Struct: the icon of its row in the section menu. */
   'x-icon'?: string;
   'x-enum-labels'?: Record<string, string>;
@@ -73,6 +82,13 @@ export interface IAccountAction {
   icon?: string | null;
   /** How loudly the button asks; absent is the outlined button. */
   variant?: 'primary' | 'ghost' | null;
+  /**
+   * A link and only a link: the button opens this address (inside the app
+   * through the router) and no hook is called -- `name` is then just a key.
+   */
+  href?: string | null;
+  /** Announced, not served: drawn disabled, with the "soon" chip. */
+  soon?: boolean | null;
 }
 
 export type IAccountTone = 'success' | 'warning' | 'danger' | 'muted';

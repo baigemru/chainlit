@@ -138,6 +138,103 @@ const renderField = (field: ResolvedField) => (
 );
 
 /**
+ * Fields in `columns` columns (`x-columns`), one on a phone. A field that is
+ * a block of its own -- a switch with its line, a list of cards, quota bars,
+ * a fieldset, text -- spans the whole row: a third of a card's width is no place for a table.
+ */
+const WIDE: ReadonlySet<string> = new Set([
+  'boolean',
+  'cards',
+  'quota',
+  'group',
+  'markdown',
+  'unsupported'
+]);
+
+const Grid = ({
+  fields,
+  columns
+}: {
+  fields: ResolvedField[];
+  columns?: number;
+}) => {
+  if (!columns) {
+    return <div className="flex flex-col gap-4">{fields.map(renderField)}</div>;
+  }
+  return (
+    <div
+      className="grid grid-cols-1 gap-x-4 gap-y-4 md:grid-cols-[repeat(var(--cols),minmax(0,1fr))]"
+      style={{ ['--cols' as string]: columns }}
+    >
+      {fields
+        .filter((field) => field.kind !== 'hidden')
+        .map((field) => (
+          <div
+            key={field.path.join('.')}
+            className={WIDE.has(field.kind) ? 'md:col-span-full' : undefined}
+          >
+            <Field field={field} />
+          </div>
+        ))}
+    </div>
+  );
+};
+
+/** A run of neighbouring fields under one `x-fieldset` title, or none. */
+const runs = (fields: ResolvedField[]) => {
+  const out: { title?: string; fields: ResolvedField[] }[] = [];
+  for (const field of fields) {
+    const raw = field.schema['x-fieldset'];
+    const title = typeof raw === 'string' && raw ? raw : undefined;
+    const last = out[out.length - 1];
+    if (last && last.title === title) last.fields.push(field);
+    else out.push({ title, fields: [field] });
+  }
+  return out;
+};
+
+/**
+ * A flat section can still read as cards: neighbouring fields that carry the
+ * same `x-fieldset` title are drawn as one card under it, without the
+ * application nesting a Struct (and moving every value its readers know).
+ */
+export const FieldGrid = ({
+  fields,
+  columns
+}: {
+  fields: ResolvedField[];
+  columns?: number;
+}) => {
+  const parts = runs(fields);
+  if (parts.every((part) => !part.title)) {
+    return <Grid fields={fields} columns={columns} />;
+  }
+  return (
+    <div className="flex flex-col gap-4">
+      {parts.map((part) =>
+        part.title ? (
+          <fieldset
+            key={part.fields[0].path.join('.')}
+            className="flex min-w-0 flex-col gap-3 rounded-[14px] border bg-card p-5"
+          >
+            <legend className="float-left w-full font-heading text-[17px] font-medium leading-snug">
+              {part.title}
+            </legend>
+            <Grid fields={part.fields} columns={columns} />
+          </fieldset>
+        ) : (
+          <Grid
+            key={part.fields[0].path.join('.')}
+            fields={part.fields}
+            columns={columns}
+          />
+        )
+      )}
+    </div>
+  );
+};
+
+/**
  * The account page's form, drawn from the JSON Schema the engine publishes.
  *
  * It renders what `msgspec.json.schema` produced and nothing else: there is no
@@ -268,7 +365,25 @@ export const SchemaSection = ({ name }: { name: string }) => {
   const { form } = useSchemaForm();
   const fields = sectionFields(form, name);
   if (!fields.length) return null;
-  return <div className="flex flex-col gap-4">{fields.map(renderField)}</div>;
+  const columns = form.tabs.find((tab) => tab.name === name)?.columns;
+  return <FieldGrid fields={fields} columns={columns} />;
+};
+
+/** The form's Save on its own, for a layout that puts it inside a card. */
+export const SchemaSave = ({
+  variant = 'outline'
+}: {
+  variant?: 'default' | 'outline';
+}) => {
+  const { readonly, isSubmitting } = useSchemaForm();
+  if (readonly) return null;
+  return (
+    <div>
+      <Button type="submit" variant={variant} disabled={isSubmitting}>
+        <Translator path="account.actions.save" />
+      </Button>
+    </div>
+  );
 };
 
 /**

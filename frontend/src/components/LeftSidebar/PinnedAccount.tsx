@@ -1,88 +1,90 @@
+import { cn } from '@/lib/utils';
 import { useMemo } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useMatch } from 'react-router-dom';
 
 import { useAuth, useConfig } from '@chainlit/react-client';
 
+import { sectionHref } from '@/components/AccountPage/pages';
 import Icon from '@/components/Icon';
 import { resolveForm } from '@/components/SchemaForm/resolve';
+import SoonChip from '@/components/SoonChip';
 import {
   SidebarGroup,
+  SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarSeparator
+  SidebarMenuItem
 } from '@/components/ui/sidebar';
 
 /**
- * The account sections the application pinned, as rows above the chat history.
+ * The account sections the application pinned (`x-pinned: true`): the
+ * panel's «Разделы», the pages where the user's work lives, above the chat
+ * history. Captioned with the group of the first of them.
  *
- * The account is a dialog over the chat, reachable only through the user menu
- * behind the avatar — which is the right place for a settings page and the
- * wrong one for the two or three sections that are where the user's work
- * actually lives. A pinned row is the application saying "this section is a
- * destination, not a setting": `x-pinned: true` on the section property, the
- * same `Meta(extra_json_schema=...)` mechanism as `x-icon`.
+ * Read off `ui.account.schema`, which `/project/settings` carries, and not
+ * off `GET /project/account`: that route is the occasion on which the
+ * application marks things seen, and the panel draws on every page.
  *
- * It renders off `ui.account.schema` — the schema the `/project/settings`
- * controller attaches to the config — rather than off `GET /project/account`,
- * because the sidebar draws on every page and that route is the occasion on
- * which the application marks things seen. Names and icons are public; values
- * are not, and none are read here.
- *
- * No ceiling on the number of rows, and no counts on them. How many sections
- * deserve the sidebar is the application's judgement about its own schema, not
- * something this component can enforce without deciding which one it silently
- * drops.
+ * A section marked `x-soon` keeps its row with a "soon" chip and opens
+ * nothing.
  */
 export default function PinnedAccount() {
   const { config } = useConfig();
   const { user } = useAuth();
-  const { pathname } = useLocation();
-  const [searchParams] = useSearchParams();
+  const match = useMatch('/account/:section');
 
   const account = config?.ui?.account;
   const schema = account?.schema;
-
-  // Above the guards below, because it is a hook; keyed on the schema, which
-  // changes only when the config is refetched, so the sidebar's re-renders —
-  // one per navigation — do not walk the whole account schema again.
   const tabs = useMemo(
     () => (schema ? resolveForm(schema).tabs.filter((tab) => tab.pinned) : []),
     [schema]
   );
 
-  // The same three conditions the user menu's row answers to (`UserNav`): no
-  // account page, no schema to read the sections out of, or nobody signed in
-  // to have sections of their own.
-  if (!account?.enabled || !schema || !user) return null;
-  if (tabs.length === 0) return null;
-
-  // Only on `/account` itself: `?tab=` survives in the address of a route that
-  // has nothing to do with the account, and a row lit up behind a chat would
-  // claim the dialog is open when it is not.
-  const active = pathname === '/account' ? searchParams.get('tab') : null;
+  if (!account?.enabled || !schema || !user || tabs.length === 0) return null;
+  const active = match?.params.section;
 
   return (
-    <>
-      <SidebarGroup>
-        <SidebarMenu>
-          {tabs.map((tab) => (
+    <SidebarGroup className="py-0">
+      {tabs[0].group ? (
+        <SidebarGroupLabel className="h-8 text-xs font-semibold">
+          {tabs[0].group}
+        </SidebarGroupLabel>
+      ) : null}
+      <SidebarMenu>
+        {tabs.map((tab) => {
+          const body = (
+            <>
+              <Icon
+                name={tab.icon || 'settings-2'}
+                className="!size-[17px] text-muted-foreground"
+              />
+              <span className="truncate">{tab.title}</span>
+              {tab.soon ? <SoonChip className="ml-auto" /> : null}
+            </>
+          );
+          return (
             <SidebarMenuItem key={tab.name}>
-              <SidebarMenuButton asChild isActive={tab.name === active}>
-                <Link to={`/account?tab=${tab.name}`}>
-                  <Icon name={tab.icon || 'settings-2'} className="size-4" />
-                  <span className="truncate">{tab.title}</span>
-                </Link>
-              </SidebarMenuButton>
+              {tab.soon ? (
+                <SidebarMenuButton
+                  aria-disabled
+                  data-soon=""
+                  className={cn('h-9 cursor-default hover:bg-transparent')}
+                >
+                  {body}
+                </SidebarMenuButton>
+              ) : (
+                <SidebarMenuButton
+                  asChild
+                  className="h-9"
+                  isActive={tab.name === active}
+                >
+                  <Link to={sectionHref(tab.name)}>{body}</Link>
+                </SidebarMenuButton>
+              )}
             </SidebarMenuItem>
-          ))}
-        </SidebarMenu>
-      </SidebarGroup>
-      {/* The rule belongs to the block above it, not to the history below:
-          drawn from the sidebar it would be a line under nothing wherever the
-          application pinned no sections, and this component is the only place
-          that knows whether there are any. */}
-      <SidebarSeparator />
-    </>
+          );
+        })}
+      </SidebarMenu>
+    </SidebarGroup>
   );
 }

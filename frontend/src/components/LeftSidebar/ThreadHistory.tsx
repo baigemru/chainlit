@@ -12,8 +12,10 @@ import {
 import {
   SidebarContent,
   SidebarGroup,
+  SidebarGroupLabel,
   SidebarMenu
 } from '@/components/ui/sidebar';
+import { Translator } from 'components/i18n';
 
 import { ThreadList } from './ThreadList';
 
@@ -154,6 +156,9 @@ export function ThreadHistory() {
   return (
     <SidebarContent onScroll={handleScroll} ref={scrollRef}>
       <SidebarGroup>
+        <SidebarGroupLabel className="h-8 text-xs font-semibold">
+          <Translator path="threadHistory.sidebar.history" />
+        </SidebarGroupLabel>
         <SidebarMenu>
           {threadHistory ? (
             <div id="thread-history" className="flex-grow">

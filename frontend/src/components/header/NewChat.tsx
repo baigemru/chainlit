@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils';
+import { Plus } from 'lucide-react';
 import React, { useState } from 'react';
 
 import { useConfig } from '@chainlit/react-client';
@@ -126,13 +127,15 @@ const NewChatButton = ({
     // button that already says what it does only gets in the way of pressing
     // it on a touch screen.
     <Button
-      variant="outline"
       id="new-chat-button"
-      className={cn('w-full justify-start gap-2 font-normal', className)}
+      className={cn(
+        'h-10 w-full gap-2 rounded-[12px] font-semibold',
+        className
+      )}
       onClick={handleClickOpen}
       {...buttonProps}
     >
-      <EditSquare className="!size-5 shrink-0" />
+      <Plus className="!size-4 shrink-0" />
       <span className="truncate">
         <Translator path="navigation.newChat.button" />
       </span>

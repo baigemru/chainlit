@@ -141,6 +141,15 @@ export interface IChainlitConfig {
      * back to.
      */
     header_wordmark?: boolean;
+    /** The tail of `name` the wordmark draws in the brand colour. */
+    wordmark_accent?: string;
+    /**
+     * A runtime element that is the welcome screen: drawn above the composer
+     * with `props.slot === 'top'` and under it with `'bottom'`.
+     */
+    welcome_element?: string;
+    /** Pages of the application's own, each a runtime element at `/<path>`. */
+    pages?: { path: string; element: string; title?: string }[];
     github?: string;
     custom_css?: string;
     custom_js?: string;

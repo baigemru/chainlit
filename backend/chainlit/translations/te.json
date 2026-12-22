@@ -152,7 +152,8 @@
       "title": "గత చాట్‌లు",
       "filters": {
         "search": "వెతకండి",
-        "placeholder": "Search conversations..."
+        "placeholder": "Search conversations...",
+        "searchChats": "Search chats"
       },
       "timeframes": {
         "today": "ఈరోజు",
@@ -164,7 +165,8 @@
       "actions": {
         "close": "సైడ్‌బార్ మూసివేయండి",
         "open": "సైడ్‌బార్ తెరవండి"
-      }
+      },
+      "history": "History"
     },
     "thread": {
       "untitled": "పేరు లేని సంభాషణ",
@@ -216,7 +218,8 @@
         "light": "Light Theme",
         "dark": "Dark Theme",
         "system": "Follow System"
-      }
+      },
+      "home": "Home"
     },
     "newChat": {
       "button": "కొత్త చాట్",
@@ -268,6 +271,10 @@
     "close": "Close",
     "quota": {
       "of": "{{total}}లో {{left}}"
+    },
+    "soon": "soon",
+    "page": {
+      "open": "Open: «{{title}}»."
     }
   },
   "alerts": {

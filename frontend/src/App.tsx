@@ -18,6 +18,7 @@ import { Loader } from '@/components/Loader';
 import { Toaster } from '@/components/ui/sonner';
 
 import { pickDefaultProfile, useDeviceKey } from '@/hooks/use-mobile';
+import { setAppPages } from '@/hooks/useOpenHref';
 
 import { userEnvState } from 'state/user';
 
@@ -40,6 +41,11 @@ function App() {
   const device = useDeviceKey();
 
   const configLoaded = !!config;
+
+  useEffect(
+    () => setAppPages(config?.ui?.pages?.map((page) => page.path)),
+    [config]
+  );
 
   // The server reads the profile out of `hello` and a session is born with
   // it, so the first handshake must not go out before one is chosen.

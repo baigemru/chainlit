@@ -37,7 +37,8 @@ vi.mock('recoil', () => ({
 }));
 
 vi.mock('react-router-dom', () => ({
-  useNavigate: () => mockNavigate
+  useNavigate: () => mockNavigate,
+  useInRouterContext: () => true
 }));
 
 // Radix opens its content through a portal on `pointerdown` and its popper

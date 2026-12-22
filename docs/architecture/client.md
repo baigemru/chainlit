@@ -771,7 +771,8 @@ appears only when the config carries `ui.account.enabled`; its text is
 translation.
 
 **The user menu and the wallet** (22.12.2026). `UserNav` is the one handle for the
-person: name and address, the balance block with «Пополнить», a plan row, «Личный
+person: name and address (`user.metadata.email`, else an identifier that is itself an
+address), the balance block with «Пополнить», a plan row, «Личный
 кабинет», the theme as three segments (`navigation.user.menu.themeOption.*`), a
 separator, «Выйти». A computer gets a Radix dropdown (`w-80`), a phone a bottom
 `Sheet` with the same rows — at 380 px a dropdown hangs off the edge and the segments

@@ -209,6 +209,27 @@ describe('Header', () => {
     expect(screen.getByText('theme')).toBeInTheDocument();
   });
 
+  it('does not fold «new chat» into the overflow when the left sheet has it', () => {
+    setWidth(375);
+    mockUseAuth.mockReturnValue({
+      data: { requireLogin: true },
+      user: { identifier: 'someone' }
+    });
+    mockUseConfig.mockReturnValue({
+      config: {
+        ui: { mobile_header: ['readme', 'user_nav'] },
+        chatProfiles: [],
+        markdown: '# readme',
+        dataPersistence: true
+      }
+    });
+    render(<Header />);
+
+    expect(screen.queryByText('new_chat')).not.toBeInTheDocument();
+    // Nothing else was folded, so there is no "…" with a duplicate behind it.
+    expect(document.querySelector('#header-overflow-button')).toBeNull();
+  });
+
   it('follows the config when it names a different set', () => {
     setWidth(375);
     renderHeader({ mobile_header: ['readme'] });

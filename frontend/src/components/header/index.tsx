@@ -84,8 +84,12 @@ const Header = memo(() => {
   // Whether a collapsed button would draw anything at all — each of them
   // hides itself when its feature is off, and an overflow button that opens
   // an empty menu is worse than no overflow button.
+  // A phone with the left panel has «Новый чат» at the head of its sheet; a
+  // second copy folded into the overflow menu would conjure a "…" button
+  // for nothing but a duplicate.
+  const newChatInMenu = showNewChat && !(isMobile && inSidebar);
   const drawn: Record<string, boolean> = {
-    new_chat: showNewChat,
+    new_chat: newChatInMenu,
     chat_profiles: (config?.chatProfiles?.length ?? 0) > 1,
     share: Boolean(config?.dataPersistence && (config as any)?.threadSharing),
     readme: !!config?.markdown,
@@ -174,7 +178,7 @@ const Header = memo(() => {
               {/* The buttons that own a dialog of their own are rendered as
                   themselves, not as menu rows: their dialog is mounted here
                   and a row that closed the menu would take it down with it. */}
-              {showNewChat && !stays('new_chat') ? (
+              {newChatInMenu && !stays('new_chat') ? (
                 <div className="flex items-center px-1 py-0.5">
                   <NewChatButton navigate={navigate} />
                 </div>

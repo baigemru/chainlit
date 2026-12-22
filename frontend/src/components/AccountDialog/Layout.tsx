@@ -1,15 +1,15 @@
 import { cn } from '@/lib/utils';
 import capitalize from 'lodash/capitalize';
 import { Search } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
-import { type IAccountAction, useAuth } from '@chainlit/react-client';
+import { useAuth } from '@chainlit/react-client';
 
 import Alert from '@/components/Alert';
 import Icon from '@/components/Icon';
 import {
-  LEADING,
+  type ResolvedTab,
   SchemaMatches,
   SchemaSection,
   SchemaSubmit,
@@ -23,16 +23,6 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Input } from '@/components/ui/input';
 
 import { useIsMobile } from '@/hooks/use-mobile';
-
-/** A row of the menu: the leading scalars, or one of the schema's tabs. */
-interface Section {
-  name: string;
-  title: string;
-  description?: string;
-  icon?: string;
-  actions?: IAccountAction[];
-  group?: string;
-}
 
 /**
  * The settings-dialog layout: sections on the left, one section on the right.
@@ -51,25 +41,7 @@ export default function AccountLayout() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState('');
 
-  const sections = useMemo<Section[]>(() => {
-    const rows: Section[] = [];
-    // msgspec gives the top-level scalars no name of their own, and they are
-    // what the user sees first, so the menu names them.
-    if (form.sections.length > 0) {
-      rows.push({ name: LEADING, title: t('account.general') });
-    }
-    for (const tab of form.tabs) {
-      rows.push({
-        name: tab.name,
-        title: tab.title,
-        description: tab.description,
-        icon: tab.icon,
-        actions: tab.actions,
-        group: tab.group
-      });
-    }
-    return rows;
-  }, [form, t]);
+  const sections = form.tabs;
 
   // The same rule the dialog sends to the server by (`visibleSection`), so
   // the section drawn and the section the application hears are one.
@@ -129,7 +101,7 @@ export default function AccountLayout() {
 
   const displayName = user?.display_name || user?.identifier || '';
 
-  const row = (section: Section, className: string) => (
+  const row = (section: ResolvedTab, className: string) => (
     <button
       key={section.name}
       type="button"

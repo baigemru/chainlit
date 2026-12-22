@@ -4,7 +4,6 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { IJsonSchema } from '@chainlit/react-client';
 
 import SchemaForm, {
-  LEADING,
   SchemaMatches,
   SchemaSubmit,
   resolveForm,
@@ -36,7 +35,7 @@ beforeAll(() => {
 });
 
 /**
- * Two sections and a leading scalar, with the query words spread over titles,
+ * Three sections, with the query words spread over titles,
  * descriptions and a group's children — the three places the search has to
  * look and the one place it has to look *through*.
  */
@@ -47,15 +46,27 @@ const SCHEMA: IJsonSchema = {
       title: 'Account',
       type: 'object',
       properties: {
+        general: {
+          title: 'Общие',
+          'x-group': 'Аккаунт',
+          $ref: '#/$defs/General'
+        },
+        calc: { title: 'Расчёт', 'x-group': 'Аккаунт', $ref: '#/$defs/Calc' },
+        watch: { title: 'Слежение', 'x-group': 'Моё', $ref: '#/$defs/Watch' }
+      },
+      required: []
+    },
+    General: {
+      title: 'General',
+      type: 'object',
+      properties: {
         notify: { title: 'Уведомления', type: 'boolean', default: true },
         email: {
           title: 'Почта',
           description: 'Куда слать уведомления',
           type: 'string',
           default: ''
-        },
-        calc: { title: 'Расчёт', $ref: '#/$defs/Calc' },
-        watch: { title: 'Слежение', $ref: '#/$defs/Watch' }
+        }
       },
       required: []
     },
@@ -95,8 +106,7 @@ const SCHEMA: IJsonSchema = {
 };
 
 const VALUES = () => ({
-  notify: true,
-  email: 'a@example.test',
+  general: { notify: true, email: 'a@example.test' },
   calc: { margin: 20, currency: 'USD', limits: { retries: 3, ceiling: 5 } },
   watch: { period: 7 }
 });
@@ -132,10 +142,10 @@ describe('searchFields', () => {
   });
 
   it('matches a title across every section, in declaration order', () => {
-    // `Уведомления` is a leading title, `Потолок уведомлений` a title two
-    // levels into another section: the search is over the whole page.
+    // `Уведомления` is a title in one section, `Потолок уведомлений` a title
+    // two levels into another: the search is over the whole page.
     expect(names('уведомл')).toEqual([
-      [LEADING, ['notify', 'email']],
+      ['general', ['notify', 'email']],
       ['calc', ['limits']]
     ]);
   });
@@ -162,10 +172,7 @@ describe('searchFields', () => {
     ]);
   });
 
-  it('gives the leading section no title of its own', () => {
-    const [group] = searchFields(FORM, 'почта');
-
-    expect(group.section).toEqual({ name: LEADING, title: '' });
+  it('names each group by its section', () => {
     expect(searchFields(FORM, 'период')[0].section).toEqual({
       name: 'watch',
       title: 'Слежение'
@@ -181,9 +188,7 @@ describe('SchemaMatches', () => {
   it('groups the matches under the section they came from', () => {
     mount('уведомл');
 
-    // The leading group is labelled by the translation, not by schema text:
-    // msgspec never named that section.
-    expect(screen.getByText('account.general')).toBeInTheDocument();
+    expect(screen.getByText('Общие')).toBeInTheDocument();
     expect(screen.getByText('Расчёт')).toBeInTheDocument();
     expect(screen.getByLabelText('Уведомления')).toBeInTheDocument();
     expect(screen.getByLabelText('Потолок уведомлений')).toBeInTheDocument();
@@ -196,7 +201,7 @@ describe('SchemaMatches', () => {
     mount('zzz');
 
     expect(screen.getByText('account.search.empty')).toBeInTheDocument();
-    expect(screen.queryByText('account.general')).not.toBeInTheDocument();
+    expect(screen.queryByText('Общие')).not.toBeInTheDocument();
   });
 
   it('binds a match to the same form, so editing it and saving works', async () => {

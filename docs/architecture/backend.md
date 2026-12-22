@@ -104,10 +104,11 @@ There is deliberately **no** `create_app` factory and no `mount_chainlit`.
 **The account page.** An application declares **one** `msgspec.Struct` with `@cl.account`, and
 the engine derives everything else from it: `msgspec.json.schema` is the form the client
 renders, `msgspec.convert` is the validator a save runs through, `msgspec.to_builtins` is what
-goes into `users.account`, and the same type documents the route. Nothing is mirrored by hand,
-which is what the retired widget layer (`input_widget.py`, `InputWidgetSpec`, `ChatSettings`)
-was — it is deleted, not shimmed. `chainlit/account.py` holds the rules: the argument must be a
-Struct and **every** field must have a default, recursively, or the page cannot be drawn for a
+goes into `users.account`, and the same type documents the route. Nothing is mirrored by hand.
+`chainlit/account.py` holds the rules: the argument must be a Struct, every top-level field is a
+section (a nested Struct) with a non-empty `x-group` or is `x-widget: "hidden"` — anything else
+is refused at registration by name, since the page has no place for a scalar at the top or a
+section under no caption — and **every** field must have a default, recursively, or the page cannot be drawn for a
 user who has never saved and a stale stored value has no baseline to be dropped back to. The
 walk is over `msgspec.inspect.type_info`, so `Annotated`, `X | None` and `list[X]` are not
 places to hide a required field.
@@ -219,7 +220,7 @@ value as a status chip in the card's header, worded by `x-enum-labels` and colou
 the element keys `label`, `left`, `total`, `text`, `note`, `badge` (the element Struct is the
 application's; `left`/`total` are `int | None`, the rest strings) — the load hook fills it on
 every page, `strip_readonly` stores `[]`, and no `x-key` is needed. `x-group: "<caption>"` on a
-section field puts that caption over the section in the menu. `x-pinned: true` on a section field
+section field puts that caption over the section in the menu (required, see above). `x-pinned: true` on a section field
 marks it for the pinned block in the left panel, and `x-key: true` on a field of a list's
 element names that element, which is what lets a save be merged into a list a background write
 has since reordered. `[UI.account]` in `config.toml`
@@ -313,9 +314,6 @@ a key the Struct retired must not take the badge down on every handshake. All th
 hand over the values as the **store** holds them, so the hook sees one shape whichever asked;
 a derived (`readOnly`) number is the hook's to compute from them, because nothing stores one.
 `account` is `None` only when the application declared no `@cl.account`.
-
-`[[UI.user_menu_links]]` is gone with it — the user menu is the name, the account row and
-logout, and a link under the icon was the stand-in for the page that now exists.
 
 **The welcome screen is described, not drawn.** `Starter`, `StarterCategory` and `ChatProfile`
 (`types.py`) are plain dataclasses that `/project/settings` serialises with `asdict`; every

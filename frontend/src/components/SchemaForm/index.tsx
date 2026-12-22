@@ -16,7 +16,6 @@ import { Button } from '@/components/ui/button';
 import type { ActionHandler } from './Cards';
 import Field from './Field';
 import {
-  LEADING,
   ResolvedField,
   ResolvedForm,
   hasEditable,
@@ -26,7 +25,6 @@ import {
 } from './resolve';
 
 export {
-  LEADING,
   hasEditable,
   isCardControl,
   resolveForm,
@@ -257,8 +255,7 @@ const SchemaForm = ({
 };
 
 /**
- * One section's fields: `LEADING` for the top-level scalars, otherwise the
- * nested Struct of that name.
+ * One section's fields: the nested Struct of that name.
  *
  * Only the fields. The title, the description and the section's `x-actions`
  * row are the layout's, drawn from `useSchemaForm().form` where that layout
@@ -310,11 +307,7 @@ export const SchemaMatches = ({ query }: { query: string }) => {
       {groups.map((group) => (
         <div key={group.section.name} className="flex flex-col gap-4">
           <h3 className="text-sm font-medium text-muted-foreground">
-            {group.section.name === LEADING ? (
-              <Translator path="account.general" />
-            ) : (
-              group.section.title
-            )}
+            {group.section.title}
           </h3>
           {group.fields.map(renderField)}
         </div>

@@ -261,7 +261,6 @@
     "badge": {
       "aria": "unread"
     },
-    "general": "General",
     "search": {
       "placeholder": "Search settings",
       "empty": "Nothing matches."

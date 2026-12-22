@@ -10,6 +10,8 @@ import SchemaForm, {
   resolveForm
 } from '@/components/SchemaForm';
 
+import { oneSection } from './accountSchemaFixture';
+
 vi.mock('@/components/i18n', () => ({
   Translator: ({ path }: { path: string }) => <span>{path}</span>
 }));
@@ -44,10 +46,9 @@ vi.mock('@/components/i18n/Translator', () => ({
  *             extra_json_schema={"x-group": "Аккаунт", "x-icon": "gauge"})]
  *         reports: Annotated[Reports, Meta(title="Отчёты",
  *             extra_json_schema={"x-group": "Моё"})]
- *         loose: Annotated[Reports, Meta(title="Без группы")]
  *
- * `reports` and `loose` share one `$def`: the group is a key of the
- * property, layered over the def, not of the Struct.
+ * The group is a key of the property, layered over the `$ref`, not of the
+ * Struct's def.
  */
 const ACCOUNT: IJsonSchema = {
   $ref: '#/$defs/Account',
@@ -66,8 +67,7 @@ const ACCOUNT: IJsonSchema = {
           title: 'Отчёты',
           'x-group': 'Моё',
           $ref: '#/$defs/Reports'
-        },
-        loose: { title: 'Без группы', $ref: '#/$defs/Reports' }
+        }
       },
       required: []
     },
@@ -140,8 +140,7 @@ const QUOTAS = [
 
 const VALUES = () => ({
   plan: { quotas: QUOTAS },
-  reports: { note: '' },
-  loose: { note: '' }
+  reports: { note: '' }
 });
 
 const mount = () => {
@@ -170,9 +169,7 @@ describe('x-group', () => {
 
     expect(form.tabs.map((tab) => [tab.name, tab.group, tab.icon])).toEqual([
       ['plan', 'Аккаунт', 'gauge'],
-      ['reports', 'Моё', undefined],
-      // Same def as `reports`, no group of its own.
-      ['loose', undefined, undefined]
+      ['reports', 'Моё', undefined]
     ]);
   });
 });
@@ -188,19 +185,16 @@ describe('x-widget: quota', () => {
   });
 
   it('leaves a list of strings that asks for quota to its own kind', () => {
-    const schema: IJsonSchema = {
-      type: 'object',
-      properties: {
-        words: {
-          type: 'array',
-          'x-widget': 'quota',
-          items: { type: 'string' },
-          default: []
-        }
+    const schema = oneSection({
+      words: {
+        type: 'array',
+        'x-widget': 'quota',
+        items: { type: 'string' },
+        default: []
       }
-    };
+    });
 
-    expect(resolveForm(schema).sections[0].kind).toBe('tags');
+    expect(resolveForm(schema).tabs[0].fields[0].kind).toBe('tags');
   });
 
   it('draws what is left of the total as a bar, the count beside it', () => {

@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import SchemaForm, { SchemaSection } from '@/components/SchemaForm';
 
+import { oneSection } from './accountSchemaFixture';
+
 /**
  * What a save carries besides the values: the page they were filled from.
  *
@@ -21,16 +23,7 @@ vi.mock('@/components/i18n/Translator', () => ({
   useTranslation: () => ({ t: (path: string) => path })
 }));
 
-const schema = {
-  $ref: '#/$defs/Account',
-  $defs: {
-    Account: {
-      type: 'object',
-      title: 'Account',
-      properties: { rate: { type: 'string', title: 'Rate' } }
-    }
-  }
-};
+const schema = oneSection({ rate: { type: 'string', title: 'Rate' } });
 
 type Page = Record<string, unknown>;
 
@@ -46,14 +39,14 @@ const Harness = ({
   next?: Record<string, unknown>;
 }) => {
   const [values, setValues] = useState<Record<string, unknown>>({
-    rate: '11.0'
+    general: { rate: '11.0' }
   });
   useEffect(() => {
     if (next) setValues(next);
   }, [next]);
   return (
     <SchemaForm schema={schema} values={values} onSubmit={onSubmit}>
-      <SchemaSection name="$leading" />
+      <SchemaSection name="general" />
       <button type="submit">save</button>
     </SchemaForm>
   );
@@ -73,8 +66,8 @@ describe('a save from the account form', () => {
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalled());
     const [values, base] = onSubmit.mock.calls[0];
-    expect(values).toMatchObject({ rate: '12.0' });
-    expect(base).toMatchObject({ rate: '11.0' });
+    expect(values).toMatchObject({ general: { rate: '12.0' } });
+    expect(base).toMatchObject({ general: { rate: '11.0' } });
   });
 
   it('reports the page it adopted, not the one it was handed first', async () => {
@@ -82,12 +75,16 @@ describe('a save from the account form', () => {
       Promise.resolve(values)
     );
     const { rerender } = render(<Harness onSubmit={onSubmit} />);
-    rerender(<Harness onSubmit={onSubmit} next={{ rate: '13.0' }} />);
+    rerender(
+      <Harness onSubmit={onSubmit} next={{ general: { rate: '13.0' } }} />
+    );
 
     await waitFor(() => screen.getByDisplayValue('13.0'));
     fireEvent.click(screen.getByText('save'));
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalled());
-    expect(onSubmit.mock.calls[0][1]).toMatchObject({ rate: '13.0' });
+    expect(onSubmit.mock.calls[0][1]).toMatchObject({
+      general: { rate: '13.0' }
+    });
   });
 });

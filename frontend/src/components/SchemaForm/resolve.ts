@@ -99,35 +99,24 @@ export interface ResolvedTab {
   pinned?: boolean;
   /**
    * `x-group`: the caption the menu draws over this section and the ones
-   * after it that name the same group. Only a heading -- the sections stay in
-   * declaration order, and a schema without the key draws the menu it always
-   * drew.
+   * after it that name the same group. The engine refuses a section without
+   * one at registration (`chainlit.account.register`), so every section has
+   * it; the sections stay in declaration order.
    */
   group?: string;
 }
 
 export interface ResolvedForm {
   /**
-   * The top-level fields that are not objects, in declaration order. They form
-   * the leading section, the one msgspec gives us no name for — which is why
-   * it is addressed by `LEADING` rather than by a title the application never
-   * wrote, and why the label over it is a translation and not schema text.
+   * Every section, in declaration order. A top-level field that is not a
+   * section is a hidden leaf -- the engine refuses any other -- and is not
+   * drawn: its value rides in the form's values like any hidden leaf's.
    */
-  sections: ResolvedField[];
   tabs: ResolvedTab[];
 }
 
-/**
- * The name of the section holding the top-level scalars.
- *
- * A `$` prefix because a section name is otherwise a Struct field name, and
- * `$` is not one msgspec can emit.
- */
-export const LEADING = '$leading';
-
 /** One section's matches, as `searchFields` groups them. */
 export interface SearchGroup {
-  /** `title` is empty for `LEADING`: its label is the caller's translation. */
   section: { name: string; title: string };
   fields: ResolvedField[];
 }
@@ -492,7 +481,6 @@ export const resolveForm = (schema: IJsonSchema): ResolvedForm => {
   const root = resolveSchema(schema, defs).schema;
   const properties = isSchema(root.properties) ? root.properties : {};
 
-  const sections: ResolvedField[] = [];
   const tabs: ResolvedTab[] = [];
 
   // Declaration order is the application's layout: msgspec keeps Struct field
@@ -501,7 +489,7 @@ export const resolveForm = (schema: IJsonSchema): ResolvedForm => {
     if (!isSchema(node)) continue;
     const resolution = resolveSchema(node, defs);
     // A hidden Struct is not a section: a menu row that opens onto nothing
-    // is worse than no row. It stays a field, so its value is carried.
+    // is worse than no row. Its value rides in the form's values regardless.
     if (
       isObjectSchema(resolution) &&
       widgetOf(resolution.schema) !== 'hidden'
@@ -524,12 +512,10 @@ export const resolveForm = (schema: IJsonSchema): ResolvedForm => {
         pinned: pinnedOf(resolution.schema),
         group: textOf(resolution.schema, 'x-group')
       });
-      continue;
     }
-    sections.push(buildField(name, node, [], defs, false));
   }
 
-  return { sections, tabs };
+  return { tabs };
 };
 
 /**
@@ -570,7 +556,6 @@ export const searchFields = (
     if (found.length > 0) groups.push({ section, fields: found });
   };
 
-  take({ name: LEADING, title: '' }, form.sections);
   for (const tab of form.tabs) {
     take({ name: tab.name, title: tab.title }, tab.fields);
   }
@@ -587,17 +572,11 @@ export const isCardControl = (child: ResolvedField): boolean =>
   (child.kind === 'boolean' ||
     (child.kind === 'string' && child.widget === 'input'));
 
-/**
- * The fields of the section `name`: `LEADING` for the top-level scalars,
- * otherwise the tab of that name. An unknown name has no fields.
- */
+/** The fields of the section `name`. An unknown name has no fields. */
 export const sectionFields = (
   form: ResolvedForm,
   name: string | null | undefined
-): ResolvedField[] =>
-  (name === LEADING
-    ? form.sections
-    : form.tabs.find((tab) => tab.name === name)?.fields) ?? [];
+): ResolvedField[] => form.tabs.find((tab) => tab.name === name)?.fields ?? [];
 
 /**
  * The section on screen for an address that asked for `wanted`: that one if
@@ -615,10 +594,7 @@ export const visibleSection = (
   form: ResolvedForm,
   wanted: string | null | undefined
 ): string | undefined => {
-  const names = [
-    ...(form.sections.length > 0 ? [LEADING] : []),
-    ...form.tabs.map((tab) => tab.name)
-  ];
+  const names = form.tabs.map((tab) => tab.name);
   return names.find((name) => name === wanted) ?? names[0];
 };
 

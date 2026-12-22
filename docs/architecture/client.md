@@ -679,10 +679,10 @@ its own any more: it owns the resolved schema, react-hook-form, submit, reset an
 action wiring, and publishes them through RHF's `FormProvider` plus `useSchemaForm()`.
 `components/AccountDialog/Layout.tsx` composes the rest inside that `<form>` — a left
 column (search box, the signed-in user, one row per section with the lucide icon its
-`x-icon` names, or `settings-2`, the top-level scalars listed first as
-`account.general`; a section field's `x-group` puts a caption over it wherever the group
-differs from the row above — declaration order is kept, a section without the key gets no
-caption, and the phone's chip strip ignores groups), and a right column (the section's title and description, its
+`x-icon` names, or `settings-2`; a section field's `x-group` — which the engine requires —
+puts a caption over it wherever the group differs from the row above, declaration order is
+kept, and the phone's chip strip ignores groups; a top-level hidden leaf is in no section and
+rides in the values), and a right column (the section's title and description, its
 `x-actions` buttons, the fields under them, Save/Reset at the foot — replaced by the
 `account.readonly` notice where the engine will not store). A non-empty query swaps the
 section body for `SchemaMatches`, the matches across every section, bound to the same
@@ -732,8 +732,7 @@ all. The navigation it ends in leaves `/account`, so the dialog closes with no c
 its own.
 
 **The section is the address.** The layout reads `?tab=` (`useSearchParams`) and writes
-it on every pick, so a section is linkable and survives a reload; `$leading` is the name
-the scalars go under. Nothing writes one into a clean URL: without the parameter the
+it on every pick, so a section is linkable and survives a reload. Nothing writes one into a clean URL: without the parameter the
 first section opens, and a name that matches none does the same. A change is a
 `replace`, so Back leaves the account rather than walking backwards through the sections
 the user looked at.
@@ -744,8 +743,7 @@ application has since dropped, the dialog shows the first section, and that is t
 sent. One rule, `visibleSection(form, wanted)` in `SchemaForm/resolve.ts`, serves the
 layout and the request, resolved from the schema `/project/settings` already carries so
 even the first request names it (only a config not yet loaded leaves the raw address to
-speak). Nothing goes for `$leading`, which is the dialog's own name; so `None` means the
-general section, not "the first one, whichever that is". The hook
+speak). The hook
 `on_account_load(user, account, tab)` hears it — the application can then mark its feed
 seen when the feed is opened, not when the page is. A new section is a new SWR key, so
 picking one asks again; `keepPreviousData` keeps the form on screen while it is in flight
@@ -835,8 +833,7 @@ wherever the application pinned no sections, and this is the only place that kno
 whether there are any. `frontend/tests/pinnedAccount.spec.tsx` pins all of it against a
 real router.
 
-**No account row at the foot of the panel.** `AccountFooter` was removed on 22.12.2026:
-it duplicated the user menu's row. The pinned sections above the history stay — they are
+**No account row at the foot of the panel**: the user menu has it. The pinned sections above the history stay — they are
 destinations inside the account, not a second door to it.
 
 The avatar itself is `components/UserAvatar.tsx` — image, initial fallback, and the

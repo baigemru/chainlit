@@ -33,7 +33,7 @@ const mockEditable = vi.fn();
 /** What `SchemaForm` was rendered with, read off the last render. */
 let formProps: Record<string, any> | null = null;
 /** What `useSchemaForm` hands the layout back. */
-let resolved: any = { sections: [], tabs: [] };
+let resolved: any = { tabs: [] };
 let location: { pathname: string; key: string } = {
   pathname: '/account',
   key: 'k1'
@@ -186,18 +186,19 @@ beforeEach(() => {
   mobile = false;
   dirty = false;
   resolved = {
-    sections: [{ name: 'notify', title: 'Notify' }],
     tabs: [
       {
         name: 'calculation',
         title: 'Расчёт',
         description: 'Параметры расчёта',
         icon: 'calculator',
+        group: 'Настройки модулей',
         fields: []
       },
       {
         name: 'watch',
         title: 'Мои товары',
+        group: 'Моё',
         fields: [],
         actions: [{ name: 'compare', label: 'Где дешевле', icon: 'search' }]
       }
@@ -259,16 +260,6 @@ describe('the account dialog', () => {
     expect(mockUseApi).toHaveBeenCalledWith('/project/account?tab=feed');
   });
 
-  it('asks for the general section as no section at all', async () => {
-    // `$leading` is the dialog's name for the top-level scalars, not a
-    // field the application declared.
-    search = 'tab=$leading';
-
-    await mount();
-
-    expect(mockUseApi).toHaveBeenCalledWith('/project/account');
-  });
-
   describe('names the section on screen, not the raw address', () => {
     // `/project/settings` carries the schema, so the section the layout will
     // draw is known before the first page is: an application that heard
@@ -291,19 +282,6 @@ describe('the account dialog', () => {
         Feed: {
           type: 'object',
           properties: { cursor: { type: 'string' } }
-        }
-      }
-    };
-    const withScalars = {
-      ...TABS_FIRST,
-      $defs: {
-        ...TABS_FIRST.$defs,
-        Account: {
-          type: 'object',
-          properties: {
-            notify: { type: 'boolean' },
-            ...TABS_FIRST.$defs.Account.properties
-          }
         }
       }
     };
@@ -332,15 +310,6 @@ describe('the account dialog', () => {
         '/project/account?tab=calculation'
       );
       expect(mockUseApi).not.toHaveBeenCalledWith('/project/account?tab=gone');
-    });
-
-    it('asks for no section when the first one is the general one', async () => {
-      configured(withScalars);
-      search = 'tab=gone';
-
-      await mount();
-
-      expect(mockUseApi).toHaveBeenCalledWith('/project/account');
     });
 
     it('saves and acts from that section too', async () => {
@@ -497,11 +466,10 @@ describe('the account dialog', () => {
     expect(screen.queryByText('account.title')).not.toBeInTheDocument();
   });
 
-  it('lists General first, then the sections with their icons', async () => {
+  it('lists the sections with their icons', async () => {
     await mount();
 
     expect(menu().map((row) => row.textContent)).toEqual([
-      'account.general',
       'Расчёт',
       'Мои товары'
     ]);
@@ -512,23 +480,11 @@ describe('the account dialog', () => {
       // The section's own `x-icon`, and `settings-2` for a section that
       // declared none -- a row with no icon at all would leave the list
       // ragged.
-    ).toEqual(['settings-2', 'calculator', 'settings-2']);
-  });
-
-  it('draws no group caption when no section names a group', async () => {
-    await mount();
-
-    // Everything in the menu column is a row: a schema written before
-    // `x-group` existed gets the menu it always got.
-    const column = document.querySelector('.w-60 .overflow-y-auto');
-    expect(
-      Array.from(column?.children ?? []).map((node) => node.tagName)
-    ).toEqual(['BUTTON', 'BUTTON', 'BUTTON']);
+    ).toEqual(['calculator', 'settings-2']);
   });
 
   it('captions each run of sections that names the same group', async () => {
     resolved = {
-      sections: [],
       tabs: [
         { name: 'plan', title: 'Тариф и квоты', group: 'Аккаунт', fields: [] },
         { name: 'home', title: 'Главная', group: 'Аккаунт', fields: [] },
@@ -575,11 +531,11 @@ describe('the account dialog', () => {
 
     await mount();
 
-    // The leading scalars: `?tab=` outlives a rename, and the dialog opens
-    // on something rather than on nothing.
-    expect(screen.getByTestId('section')).toHaveTextContent('$leading');
+    // `?tab=` outlives a rename, and the dialog opens on something rather
+    // than on nothing.
+    expect(screen.getByTestId('section')).toHaveTextContent('calculation');
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(
-      'account.general'
+      'Расчёт'
     );
   });
 
@@ -608,7 +564,7 @@ describe('the account dialog', () => {
     expect(screen.getByTestId('matches').textContent).toBe('маржа');
     expect(screen.queryByTestId('section')).not.toBeInTheDocument();
     // The menu stays: the matches are a view over all of it.
-    expect(menu()).toHaveLength(3);
+    expect(menu()).toHaveLength(2);
   });
 
   it('clears the query when a section is chosen', async () => {
@@ -779,7 +735,6 @@ describe('the account dialog', () => {
     // The same rows, no column: a phone has no room for a window over a
     // window, so the dialog takes the screen and the menu goes on top.
     expect(menu().map((row) => row.textContent)).toEqual([
-      'account.general',
       'Расчёт',
       'Мои товары'
     ]);

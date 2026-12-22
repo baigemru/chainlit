@@ -4,11 +4,12 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { IJsonSchema } from '@chainlit/react-client';
 
 import SchemaForm, {
-  LEADING,
   SchemaSection,
   SchemaSubmit,
   useSchemaForm
 } from '@/components/SchemaForm';
+
+import { oneSection } from './accountSchemaFixture';
 
 vi.mock('@/components/i18n', () => ({
   Translator: ({ path }: { path: string }) => <span>{path}</span>
@@ -50,8 +51,24 @@ const SCHEMA: IJsonSchema = {
       title: 'Account',
       type: 'object',
       properties: {
-        calc: { title: 'Расчёт', $ref: '#/$defs/Calc' },
-        limits: { title: 'Лимиты', $ref: '#/$defs/Limits' },
+        general: {
+          title: 'Общие',
+          'x-group': 'Аккаунт',
+          $ref: '#/$defs/General'
+        },
+        calc: { title: 'Расчёт', 'x-group': 'Аккаунт', $ref: '#/$defs/Calc' },
+        limits: {
+          title: 'Лимиты',
+          'x-group': 'Аккаунт',
+          $ref: '#/$defs/Limits'
+        }
+      },
+      required: []
+    },
+    General: {
+      title: 'General',
+      type: 'object',
+      properties: {
         notify: { title: 'Уведомления', type: 'boolean', default: true },
         at: {
           title: 'Момент',
@@ -152,17 +169,19 @@ const SCHEMA: IJsonSchema = {
 };
 
 const VALUES = () => ({
+  general: {
+    notify: true,
+    at: '2026-09-19T12:00:00',
+    tags: ['alpha'],
+    since: '2026-09-19',
+    plan: 'free',
+    kinds: [],
+    blurb: '# Тариф',
+    portal: '/billing/portal',
+    weird: { keep: 1 }
+  },
   calc: { margin: 20, currency: 'USD', note: 'привет' },
-  limits: { retries: 3, cap: 10 },
-  notify: true,
-  at: '2026-09-19T12:00:00',
-  tags: ['alpha'],
-  since: '2026-09-19',
-  plan: 'free',
-  kinds: [],
-  blurb: '# Тариф',
-  portal: '/billing/portal',
-  weird: { keep: 1 }
+  limits: { retries: 3, cap: 10 }
 });
 
 /**
@@ -185,7 +204,7 @@ const mount = (
       onSubmit={onSubmit}
       {...overrides}
     >
-      <SchemaSection name={LEADING} />
+      <SchemaSection name="general" />
       <SchemaSection name="calc" />
       <SchemaSection name="limits" />
       <SchemaSubmit />
@@ -241,7 +260,7 @@ describe('SchemaForm', () => {
     );
 
     // The section menu is drawn from this and nothing else.
-    expect(seen[0]).toBe('calc,limits|false|false');
+    expect(seen[0]).toBe('general,calc,limits|false|false');
   });
 
   it('puts className on the form element', () => {
@@ -347,28 +366,18 @@ describe('SchemaForm', () => {
   it('draws an image widget outside a card as the plain string field it is', () => {
     render(
       <SchemaForm
-        schema={{
-          $ref: '#/$defs/Root',
-          $defs: {
-            Root: {
-              title: 'Root',
-              type: 'object',
-              properties: {
-                cover: {
-                  title: 'Обложка',
-                  'x-widget': 'image',
-                  type: 'string',
-                  default: ''
-                }
-              },
-              required: []
-            }
+        schema={oneSection({
+          cover: {
+            title: 'Обложка',
+            'x-widget': 'image',
+            type: 'string',
+            default: ''
           }
-        }}
-        values={{ cover: 'https://example.test/a.jpg' }}
+        })}
+        values={{ general: { cover: 'https://example.test/a.jpg' } }}
         onSubmit={vi.fn()}
       >
-        <SchemaSection name={LEADING} />
+        <SchemaSection name="general" />
       </SchemaForm>
     );
     const cover = screen.getByLabelText('Обложка') as HTMLInputElement;
@@ -426,18 +435,20 @@ describe('SchemaForm', () => {
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     expect(onSubmit.mock.calls[0][0]).toEqual({
+      general: {
+        notify: false,
+        // msgspec decodes `datetime` as RFC 3339, which wants the seconds.
+        at: '2026-09-20T15:30:00',
+        tags: ['alpha', 'beta'],
+        since: '2026-09-19',
+        plan: 'free',
+        kinds: ['b'],
+        blurb: '# Тариф',
+        portal: '/billing/portal',
+        weird: { keep: 1 }
+      },
       calc: { margin: 35, currency: 'USD', note: null },
-      limits: { retries: 3, cap: null },
-      notify: false,
-      // msgspec decodes `datetime` as RFC 3339, which wants the seconds.
-      at: '2026-09-20T15:30:00',
-      tags: ['alpha', 'beta'],
-      since: '2026-09-19',
-      plan: 'free',
-      kinds: ['b'],
-      blurb: '# Тариф',
-      portal: '/billing/portal',
-      weird: { keep: 1 }
+      limits: { retries: 3, cap: null }
     });
   });
 
@@ -497,55 +508,45 @@ describe('SchemaForm', () => {
  * three controls drawing one all take it from there and none re-sorts.
  */
 describe('option order on screen', () => {
-  const PROVINCES: IJsonSchema = {
-    $ref: '#/$defs/Root',
-    $defs: {
-      Root: {
-        title: 'Root',
-        type: 'object',
-        properties: {
-          // As msgspec emits an Enum: sorted, which is how «не выбрана»
-          // ends up between two province names.
-          province: {
-            title: 'Провинция',
-            enum: ['guangdong', 'none', 'shandong', 'zhejiang'],
-            'x-enum-labels': {
-              none: 'не выбрана',
-              shandong: 'Шаньдун',
-              zhejiang: 'Чжэцзян'
-            },
-            default: 'none'
-          },
-          mode: {
-            title: 'Режим',
-            'x-widget': 'radio',
-            enum: ['a', 'b', 'c'],
-            'x-enum-labels': { c: 'Третий', a: 'Первый' },
-            default: 'a'
-          },
-          kinds: {
-            title: 'Виды',
-            type: 'array',
-            items: {
-              enum: ['x', 'y', 'z'],
-              'x-enum-labels': { z: 'Зет', x: 'Икс' }
-            },
-            default: []
-          }
-        },
-        required: []
-      }
+  const PROVINCES: IJsonSchema = oneSection({
+    // As msgspec emits an Enum: sorted, which is how «не выбрана»
+    // ends up between two province names.
+    province: {
+      title: 'Провинция',
+      enum: ['guangdong', 'none', 'shandong', 'zhejiang'],
+      'x-enum-labels': {
+        none: 'не выбрана',
+        shandong: 'Шаньдун',
+        zhejiang: 'Чжэцзян'
+      },
+      default: 'none'
+    },
+    mode: {
+      title: 'Режим',
+      'x-widget': 'radio',
+      enum: ['a', 'b', 'c'],
+      'x-enum-labels': { c: 'Третий', a: 'Первый' },
+      default: 'a'
+    },
+    kinds: {
+      title: 'Виды',
+      type: 'array',
+      items: {
+        enum: ['x', 'y', 'z'],
+        'x-enum-labels': { z: 'Зет', x: 'Икс' }
+      },
+      default: []
     }
-  };
+  });
 
   const mountProvinces = () =>
     render(
       <SchemaForm
         schema={PROVINCES}
-        values={{ province: 'none', mode: 'a', kinds: [] }}
+        values={{ general: { province: 'none', mode: 'a', kinds: [] } }}
         onSubmit={vi.fn()}
       >
-        <SchemaSection name={LEADING} />
+        <SchemaSection name="general" />
       </SchemaForm>
     );
 
@@ -580,9 +581,9 @@ describe('option order on screen', () => {
     const boxes = screen.getAllByRole('checkbox');
 
     expect(boxes.map((box) => box.getAttribute('id'))).toEqual([
-      'kinds.z',
-      'kinds.x',
-      'kinds.y'
+      'general.kinds.z',
+      'general.kinds.x',
+      'general.kinds.y'
     ]);
   });
 });

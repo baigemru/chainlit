@@ -458,7 +458,8 @@ def on_account_load(
     ``tab`` is the section the page is being drawn for -- the Struct field
     name of the section the dialog actually shows, resolved from the schema
     (an unknown ``?tab=`` falls back to the first section before it is sent)
-    -- or ``None`` for the general section. It is here because "the page was
+    -- or ``None`` when the client named none (a request before the config
+    arrived). It is here because "the page was
     opened" and "this section was looked at" are different events: a hook
     that marks a feed seen on every load clears the count for a user who
     came for their balance. The client asks again each time the user picks a

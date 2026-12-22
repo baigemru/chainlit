@@ -42,11 +42,12 @@ vi.mock('@/components/Icon', () => ({
 
 const section = (title: string, extra: Record<string, unknown> = {}) => ({
   title,
+  'x-group': 'Моё',
   ...extra,
   $ref: '#/$defs/Leaf'
 });
 
-/** Two pinned sections around one that never asked, plus a scalar field. */
+/** Two pinned sections around one that never asked. */
 const SCHEMA = {
   $ref: '#/$defs/Account',
   $defs: {
@@ -56,8 +57,7 @@ const SCHEMA = {
       properties: {
         items: section('Мои товары', { 'x-pinned': true, 'x-icon': 'package' }),
         reports: section('Отчёты'),
-        feed: section('Лента', { 'x-pinned': true }),
-        notify: { title: 'Уведомления', type: 'boolean', default: true }
+        feed: section('Лента', { 'x-pinned': true })
       },
       required: []
     },
@@ -105,8 +105,7 @@ describe('the pinned account sections', () => {
   it('draws one row per pinned section, in the schema order', () => {
     const { container } = mount();
 
-    // `reports` declared no `x-pinned`, `notify` is a scalar and not a
-    // section at all.
+    // `reports` declared no `x-pinned`.
     expect(rows().map((row) => row.textContent)).toEqual([
       'Мои товары',
       'Лента'

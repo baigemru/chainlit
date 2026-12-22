@@ -66,8 +66,7 @@ vi.mock('sonner', () => ({
 // this spec's seam -- the children are left unrendered, which is what keeps
 // the round trip below the subject.
 vi.mock('@/components/SchemaForm', () => ({
-  LEADING: '$leading',
-  useSchemaForm: () => ({ form: { sections: [], tabs: [] }, readonly: false }),
+  useSchemaForm: () => ({ form: { tabs: [] }, readonly: false }),
   SchemaSection: () => null,
   SchemaMatches: () => null,
   SchemaSubmit: () => null,

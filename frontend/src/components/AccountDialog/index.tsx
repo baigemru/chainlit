@@ -15,7 +15,6 @@ import {
 
 import Alert from '@/components/Alert';
 import SchemaForm, {
-  LEADING,
   resolveForm,
   visibleSection
 } from '@/components/SchemaForm';
@@ -76,9 +75,7 @@ function AccountBody({ onClose }: { onClose: () => void }) {
   // new request. Asked again rather than loaded once: "the feed was opened"
   // is news to the application only if it hears it when it happens, and a
   // page loaded for the section the dialog opened on would never tell it
-  // that the user went on to the feed. The general section is the dialog's
-  // own name for the Struct's top-level scalars, not a field the
-  // application declared, so it goes out as no section at all.
+  // that the user went on to the feed.
   //
   // The section the layout will draw, not the raw `?tab=`: without the
   // parameter, or with a name the application has since dropped, the dialog
@@ -94,7 +91,7 @@ function AccountBody({ onClose }: { onClose: () => void }) {
   );
   const wanted = searchParams.get('tab');
   const tab = accountForm ? visibleSection(accountForm, wanted) : wanted;
-  const query = tab && tab !== LEADING ? `?tab=${encodeURIComponent(tab)}` : '';
+  const query = tab ? `?tab=${encodeURIComponent(tab)}` : '';
 
   // `keepPreviousData`: while the next section's page is in flight the form
   // stays on the one it has, rather than falling back to the placeholders

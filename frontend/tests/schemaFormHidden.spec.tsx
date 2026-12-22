@@ -10,7 +10,6 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { IJsonSchema } from '@chainlit/react-client';
 
 import SchemaForm, {
-  LEADING,
   SchemaSection,
   SchemaSubmit,
   draftLeaves,
@@ -164,9 +163,13 @@ describe('x-widget: hidden, resolved', () => {
   const form = resolveForm(SCHEMA);
 
   it('marks a hidden leaf, whatever its type', () => {
-    expect(form.sections.map((field) => [field.name, field.kind])).toEqual([
-      ['internal', 'hidden'],
-      ['pair_id', 'hidden']
+    expect(
+      form.tabs
+        .find((tab) => tab.name === 'feed')!
+        .fields.map((field) => [field.name, field.kind])
+    ).toEqual([
+      ['entries', 'cards'],
+      ['cursor', 'hidden']
     ]);
     const entry = form.tabs
       .find((tab) => tab.name === 'feed')!
@@ -180,7 +183,7 @@ describe('x-widget: hidden, resolved', () => {
   });
 
   it('does not make a hidden Struct a section', () => {
-    // A menu row onto nothing: `internal` stays a field so its value rides.
+    // A menu row onto nothing; its value rides in the form's values.
     expect(form.tabs.map((tab) => tab.name)).toEqual(['calc', 'feed']);
   });
 
@@ -200,10 +203,6 @@ describe('hasEditable', () => {
 
   it('finds nothing in a feed of read-outs and hidden leaves', () => {
     expect(hasEditable(tab('feed'))).toBe(false);
-  });
-
-  it('finds nothing in a leading section made of hidden leaves', () => {
-    expect(hasEditable(form.sections)).toBe(false);
   });
 
   it('counts a card list for the switch its cards carry', () => {
@@ -282,8 +281,8 @@ describe('x-widget: hidden, drawn', () => {
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   });
 
-  it('draws nothing for the hidden leaves of a section', () => {
-    const { container } = mount(LEADING);
+  it('draws the hidden top-level leaves in no section', () => {
+    const { container } = mount('calc');
 
     expect(container.querySelector('form')!.textContent).not.toMatch(
       /ID пары|859086919394|Служебное/

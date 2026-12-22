@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import type { IJsonSchema } from '@chainlit/react-client';
 
 import {
-  LEADING,
   type ResolvedField,
   type ResolvedForm,
   isCardControl,
@@ -12,11 +11,15 @@ import {
   visibleSection
 } from '@/components/SchemaForm/resolve';
 
+import { oneSection } from './accountSchemaFixture';
+
 /**
  * The fixture is `msgspec.json.schema` output as generated on 19.09.2026 by
- * msgspec 0.21.1 — kept verbatim, not simplified. Every assertion below is a
- * claim about what that generator emits; a tidied-up fixture would only pin
- * what we wish it emitted.
+ * msgspec 0.21.1. On 22.12.2026 its top-level scalars were moved into a
+ * `General` section by hand, in the generator's own layout (a `$def` plus a
+ * `$ref` property carrying `title` and `x-group`), since the engine no longer
+ * accepts a scalar at the top. Nothing else was tidied: every assertion below
+ * is a claim about what that generator emits.
  */
 const ACCOUNT: IJsonSchema = {
   $ref: '#/$defs/Account',
@@ -25,7 +28,19 @@ const ACCOUNT: IJsonSchema = {
       title: 'Account',
       type: 'object',
       properties: {
-        calc: { title: 'Расчёт', $ref: '#/$defs/Calc' },
+        calc: { title: 'Расчёт', 'x-group': 'Настройки', $ref: '#/$defs/Calc' },
+        general: {
+          title: 'Общие',
+          'x-group': 'Аккаунт',
+          $ref: '#/$defs/General'
+        }
+      },
+      required: []
+    },
+    General: {
+      title: 'General',
+      type: 'object',
+      properties: {
         notify: { title: 'Уведомления', type: 'boolean', default: true },
         tags: {
           title: 'Метки',
@@ -156,26 +171,24 @@ const WATCH: IJsonSchema = {
   }
 };
 
-/** One flat Struct, for the cases the fixture above does not carry. */
-const wrap = (properties: Record<string, IJsonSchema>): IJsonSchema => ({
-  $ref: '#/$defs/Root',
-  $defs: {
-    Root: { title: 'Root', type: 'object', properties, required: [] }
-  }
-});
+/** One section of fields, for the cases the fixture above does not carry. */
+const wrap = oneSection;
 
 describe('resolveForm', () => {
-  it('splits the object fields into tabs and keeps the rest leading', () => {
-    const { sections, tabs } = resolveForm(ACCOUNT);
+  it('makes every object field a section, in declaration order', () => {
+    const { tabs } = resolveForm(ACCOUNT);
 
-    expect(sections.map((field) => field.name)).toEqual([
+    expect(tabs.map((tab) => [tab.name, tab.group])).toEqual([
+      ['calc', 'Настройки'],
+      ['general', 'Аккаунт']
+    ]);
+    expect(tabs[1].fields.map((field) => field.name)).toEqual([
       'notify',
       'tags',
       'since',
       'plan',
       'kinds'
     ]);
-    expect(tabs.map((tab) => tab.name)).toEqual(['calc']);
   });
 
   it('takes the tab title from the property and the description from the def', () => {
@@ -196,9 +209,9 @@ describe('resolveForm', () => {
   });
 
   it('gives each property its kind', () => {
-    const { sections, tabs } = resolveForm(ACCOUNT);
+    const { tabs } = resolveForm(ACCOUNT);
     const byName = Object.fromEntries(
-      [...sections, ...tabs[0].fields].map((field) => [field.name, field])
+      tabs.flatMap((tab) => tab.fields).map((field) => [field.name, field])
     );
 
     expect(byName.notify.kind).toBe('boolean');
@@ -232,15 +245,16 @@ describe('resolveForm', () => {
           default: 20
         }
       })
-    ).sections[0];
+    ).tabs[0].fields[0];
 
     expect(unbounded.kind).toBe('number');
     expect(unbounded.widget).toBeUndefined();
   });
 
   it('unwraps `X | None` and keeps the keys that stayed outside the anyOf', () => {
-    const { sections, tabs } = resolveForm(ACCOUNT);
-    const since = sections.find((field) => field.name === 'since')!;
+    const { tabs } = resolveForm(ACCOUNT);
+    const general = tabs[1].fields;
+    const since = general.find((field) => field.name === 'since')!;
     const note = tabs[0].fields.find((field) => field.name === 'note')!;
 
     expect(since.nullable).toBe(true);
@@ -251,26 +265,20 @@ describe('resolveForm', () => {
     expect(note.title).toBe('Заметка');
     expect(note.widget).toBe('textarea');
 
-    expect(sections.find((field) => field.name === 'plan')!.nullable).toBe(
+    expect(general.find((field) => field.name === 'plan')!.nullable).toBe(
       false
     );
   });
 
   it('merges an Enum declared as its own $def', () => {
-    const colour = resolveForm({
-      $ref: '#/$defs/Root',
-      $defs: {
-        Root: {
-          title: 'Root',
-          type: 'object',
-          properties: {
-            c: { title: 'Цвет', $ref: '#/$defs/Color', default: 'blue' }
-          },
-          required: []
+    const colour = resolveForm(
+      wrap(
+        {
+          c: { title: 'Цвет', $ref: '#/$defs/Color', default: 'blue' }
         },
-        Color: { title: 'Color', enum: ['blue', 'green', 'red'] }
-      }
-    }).sections[0];
+        { Color: { title: 'Color', enum: ['blue', 'green', 'red'] } }
+      )
+    ).tabs[0].fields[0];
 
     // The property's title wins over the def's — the def is named after the
     // Python class, which is never what the page should read.
@@ -280,7 +288,7 @@ describe('resolveForm', () => {
   });
 
   it('passes x-enum-labels through for both enum and multiselect', () => {
-    const { sections } = resolveForm(
+    const fields = resolveForm(
       wrap({
         currency: {
           title: 'Валюта',
@@ -295,17 +303,17 @@ describe('resolveForm', () => {
           default: []
         }
       })
-    );
+    ).tabs[0].fields;
 
-    expect(sections[0].enumLabels).toEqual({ CNY: 'Юань', USD: 'Доллар' });
-    expect(sections[1].enumLabels).toEqual({ a: 'Первый' });
+    expect(fields[0].enumLabels).toEqual({ CNY: 'Юань', USD: 'Доллар' });
+    expect(fields[1].enumLabels).toEqual({ a: 'Первый' });
   });
 
   it('offers an enum in the order x-enum-labels declares', () => {
     // msgspec sorts an Enum's members, which is how «не выбрана» ends up
     // between two province names. The labels object is where the author
     // wrote the order down, and it is an object: its keys keep it.
-    const { sections } = resolveForm(
+    const fields = resolveForm(
       wrap({
         province: {
           title: 'Провинция',
@@ -319,9 +327,9 @@ describe('resolveForm', () => {
           default: 'none'
         }
       })
-    );
+    ).tabs[0].fields;
 
-    expect(sections[0].enumValues).toEqual([
+    expect(fields[0].enumValues).toEqual([
       'none',
       'guangdong',
       'zhejiang',
@@ -332,7 +340,7 @@ describe('resolveForm', () => {
   it('keeps the schema order for values the labels do not name, after them', () => {
     // An unlabelled option is still an option: it must not be dropped, and
     // it must not jump ahead of the ones the author placed.
-    const { sections } = resolveForm(
+    const fields = resolveForm(
       wrap({
         province: {
           title: 'Провинция',
@@ -341,9 +349,9 @@ describe('resolveForm', () => {
           default: 'none'
         }
       })
-    );
+    ).tabs[0].fields;
 
-    expect(sections[0].enumValues).toEqual([
+    expect(fields[0].enumValues).toEqual([
       'none',
       'shandong',
       'anhui',
@@ -352,7 +360,7 @@ describe('resolveForm', () => {
   });
 
   it('leaves the schema order alone without x-enum-labels', () => {
-    const { sections } = resolveForm(
+    const fields = resolveForm(
       wrap({
         colour: {
           title: 'Цвет',
@@ -360,15 +368,15 @@ describe('resolveForm', () => {
           default: 'blue'
         }
       })
-    );
+    ).tabs[0].fields;
 
-    expect(sections[0].enumValues).toEqual(['blue', 'green', 'red']);
+    expect(fields[0].enumValues).toEqual(['blue', 'green', 'red']);
   });
 
   it('names a label for an absent value without inventing the option', () => {
     // A label left behind by a value the application removed is a stale
     // line in a config file, not an option the form may offer.
-    const { sections } = resolveForm(
+    const fields = resolveForm(
       wrap({
         currency: {
           title: 'Валюта',
@@ -377,13 +385,13 @@ describe('resolveForm', () => {
           default: 'USD'
         }
       })
-    );
+    ).tabs[0].fields;
 
-    expect(sections[0].enumValues).toEqual(['USD', 'CNY']);
+    expect(fields[0].enumValues).toEqual(['USD', 'CNY']);
   });
 
   it('orders a multiselect the same way', () => {
-    const { sections } = resolveForm(
+    const fields = resolveForm(
       wrap({
         kinds: {
           title: 'Виды',
@@ -395,41 +403,35 @@ describe('resolveForm', () => {
           default: []
         }
       })
-    );
+    ).tabs[0].fields;
 
-    expect(sections[0].kind).toBe('multiselect');
-    expect(sections[0].enumValues).toEqual(['c', 'a', 'b']);
+    expect(fields[0].kind).toBe('multiselect');
+    expect(fields[0].enumValues).toEqual(['c', 'a', 'b']);
   });
 
   it('orders an enum reached through a $ref by the labels beside it', () => {
     // The Enum class carries the members, the property carries the labels;
     // the re-layering in `resolveSchema` is what brings the two together,
     // and the ordering has to survive it.
-    const colour = resolveForm({
-      $ref: '#/$defs/Root',
-      $defs: {
-        Root: {
-          title: 'Root',
-          type: 'object',
-          properties: {
-            c: {
-              title: 'Цвет',
-              $ref: '#/$defs/Color',
-              'x-enum-labels': { red: 'Красный', blue: 'Синий' },
-              default: 'blue'
-            }
-          },
-          required: []
+    const colour = resolveForm(
+      wrap(
+        {
+          c: {
+            title: 'Цвет',
+            $ref: '#/$defs/Color',
+            'x-enum-labels': { red: 'Красный', blue: 'Синий' },
+            default: 'blue'
+          }
         },
-        Color: { title: 'Color', enum: ['blue', 'green', 'red'] }
-      }
-    }).sections[0];
+        { Color: { title: 'Color', enum: ['blue', 'green', 'red'] } }
+      )
+    ).tabs[0].fields[0];
 
     expect(colour.enumValues).toEqual(['red', 'blue', 'green']);
   });
 
   it('reads x-widget radio and x-widget markdown', () => {
-    const { sections } = resolveForm(
+    const fields = resolveForm(
       wrap({
         currency: {
           title: 'Валюта',
@@ -445,10 +447,10 @@ describe('resolveForm', () => {
           default: '# hi'
         }
       })
-    );
+    ).tabs[0].fields;
 
-    expect(sections[0].widget).toBe('radio');
-    expect(sections[1].kind).toBe('markdown');
+    expect(fields[0].widget).toBe('radio');
+    expect(fields[1].kind).toBe('markdown');
   });
 
   it('resolves x-widget link before the generic string rule', () => {
@@ -462,7 +464,7 @@ describe('resolveForm', () => {
           default: '/billing/portal'
         }
       })
-    ).sections[0];
+    ).tabs[0].fields[0];
 
     expect(portal.kind).toBe('link');
     expect(portal.title).toBe('Платёжный кабинет');
@@ -652,7 +654,7 @@ describe('resolveForm', () => {
       default: []
     } as unknown as IJsonSchema;
 
-    const field = resolveForm(wrap({ items: messy })).sections[0];
+    const field = resolveForm(wrap({ items: messy })).tabs[0].fields[0];
 
     expect(field.actions).toEqual([{ name: 'compare', label: 'Где дешевле' }]);
   });
@@ -671,14 +673,14 @@ describe('resolveForm', () => {
           default: []
         }
       })
-    ).sections[0];
+    ).tabs[0].fields[0];
 
     expect(bare.kind).toBe('unsupported');
     expect(bare.itemFields).toBeUndefined();
   });
 
   it('answers a schema it does not understand with `unsupported`, not a throw', () => {
-    const { sections } = resolveForm(
+    const fields = resolveForm(
       wrap({
         weird: {
           title: 'Странное',
@@ -698,9 +700,9 @@ describe('resolveForm', () => {
           default: {}
         }
       })
-    );
+    ).tabs[0].fields;
 
-    expect(sections.map((field) => field.kind)).toEqual([
+    expect(fields.map((field) => field.kind)).toEqual([
       'unsupported',
       'unsupported',
       'unsupported',
@@ -708,13 +710,12 @@ describe('resolveForm', () => {
     ]);
     // The title survives even when nothing else does: the page still has to
     // say which field it is refusing to draw.
-    expect(sections[0].title).toBe('Странное');
+    expect(fields[0].title).toBe('Странное');
   });
 });
 
 describe('which section is on screen', () => {
   const tabsOnly: ResolvedForm = {
-    sections: [],
     tabs: [
       { name: 'calculation', title: 'Расчёт', fields: [] },
       { name: 'feed', title: 'Лента', fields: [] }
@@ -726,27 +727,20 @@ describe('which section is on screen', () => {
     expect(visibleSection(tabsOnly, 'feed')).toBe('feed');
   });
 
-  it('is the general section first, for no name or a dropped one', () => {
-    expect(visibleSection(resolveForm(ACCOUNT), null)).toBe(LEADING);
-    expect(visibleSection(resolveForm(ACCOUNT), 'gone')).toBe(LEADING);
-  });
-
-  it('is the first tab when there are no top-level scalars', () => {
-    expect(visibleSection(tabsOnly, null)).toBe('calculation');
-    // No scalars, so no general section to name either.
-    expect(visibleSection(tabsOnly, LEADING)).toBe('calculation');
+  it('is the first section, for no name or a dropped one', () => {
+    expect(visibleSection(resolveForm(ACCOUNT), null)).toBe('calc');
+    expect(visibleSection(tabsOnly, 'gone')).toBe('calculation');
   });
 
   it('is nothing in a form with no sections', () => {
-    expect(visibleSection({ sections: [], tabs: [] }, 'calc')).toBeUndefined();
+    expect(visibleSection({ tabs: [] }, 'calc')).toBeUndefined();
   });
 });
 
 describe('sectionFields', () => {
-  it('reads the scalars under the general name and a tab under its own', () => {
+  it('reads a section under its own name', () => {
     const form = resolveForm(ACCOUNT);
 
-    expect(sectionFields(form, LEADING)).toBe(form.sections);
     expect(sectionFields(form, 'calc')).toBe(
       form.tabs.find((tab) => tab.name === 'calc')!.fields
     );

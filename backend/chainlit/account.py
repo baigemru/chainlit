@@ -5,8 +5,7 @@ rest from it: ``msgspec.json.schema`` is the form the client renders,
 ``msgspec.convert`` is the validator a save runs through, ``msgspec.to_builtins``
 is what goes into the database, and the same type documents the route. Nothing
 is mirrored by hand, because a second description of a shape is a second thing
-to keep in step with the first -- which is what the retired widget layer
-(``input_widget.py``, ``InputWidgetSpec``) was, and why it is gone.
+to keep in step with the first.
 
 The buttons an application puts on the page (``x-actions`` in the schema,
 ``@cl.account_action`` in the code) follow the same rule: the *schema* says
@@ -558,7 +557,44 @@ def register(cls: Type[S]) -> Type[S]:
     _assert_every_field_has_a_default(
         msgspec_inspect.type_info(cls), cls.__name__, set()
     )
+    _assert_every_field_is_a_grouped_section(cls)
     return cls
+
+
+def _assert_every_field_is_a_grouped_section(cls: Type[msgspec.Struct]) -> None:
+    """Every top-level field is a section with an ``x-group``, or hidden.
+
+    The page has one layout: a menu of sections under group captions. A
+    top-level scalar would need a section the application never named, and
+    a section without a group a menu row under no caption -- the two shapes
+    the old page drew and this one does not. Refused here, by the field's
+    name, rather than drawn some other way: an application that forgot the
+    key hears it at import, not from a user looking at a crooked menu.
+
+    Read off the schema the client renders, so the rule is about exactly
+    what the client will see: a ``$ref`` to a Struct is a section, and
+    ``x-group`` / ``x-widget`` are the keys the client reads beside it.
+    """
+    schema = msgspec.json.schema(cls)
+    defs = schema.get("$defs", {})
+    root = defs.get(schema.get("$ref", "").removeprefix("#/$defs/"), schema)
+    for name, prop in root.get("properties", {}).items():
+        if prop.get("x-widget") == "hidden":
+            continue
+        ref = prop.get("$ref", "").removeprefix("#/$defs/")
+        if defs.get(ref, {}).get("type") != "object":
+            raise TypeError(
+                f"{cls.__name__}.{name} is not a section. Every visible field "
+                "of the account Struct is a nested Struct (a section of the "
+                'menu); put it inside one, or mark it x-widget: "hidden".'
+            )
+        group = prop.get("x-group")
+        if not (isinstance(group, str) and group):
+            raise TypeError(
+                f"{cls.__name__}.{name} has no x-group. Every section names the "
+                "group it is listed under: "
+                'Meta(extra_json_schema={"x-group": "Account"}).'
+            )
 
 
 def schema_of(cls: Type[msgspec.Struct]) -> Dict[str, Any]:

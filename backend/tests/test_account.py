@@ -54,9 +54,66 @@ class Account(msgspec.Struct):
     ] = "/billing/portal"
 
 
+def _group(title: str, group: str = "Account") -> Meta:
+    return Meta(title=title, extra_json_schema={"x-group": group})
+
+
+class Sectioned(msgspec.Struct):
+    """The only top level the engine accepts: grouped sections, hidden leaves."""
+
+    calculation: Annotated[Calculation, _group("Расчёт", "Modules")] = msgspec.field(
+        default_factory=Calculation
+    )
+    pair_id: Annotated[str, Meta(extra_json_schema={"x-widget": "hidden"})] = ""
+
+
 class TestRegister:
     def test_a_struct_is_returned_unchanged(self):
-        assert register(Account) is Account
+        assert register(Sectioned) is Sectioned
+
+    def test_a_visible_top_level_scalar_is_refused_by_its_name(self):
+        """No "general" section any more: a scalar at the top would need a
+        menu row the application never named."""
+
+        class WithScalar(msgspec.Struct):
+            calculation: Annotated[Calculation, _group("Расчёт")] = msgspec.field(
+                default_factory=Calculation
+            )
+            notify: bool = True
+
+        with pytest.raises(TypeError, match=r"WithScalar\.notify is not a section"):
+            register(WithScalar)
+
+    def test_a_section_without_a_group_is_refused_by_its_name(self):
+        class Ungrouped(msgspec.Struct):
+            calculation: Annotated[Calculation, Meta(title="Расчёт")] = msgspec.field(
+                default_factory=Calculation
+            )
+
+        with pytest.raises(TypeError, match=r"Ungrouped\.calculation has no x-group"):
+            register(Ungrouped)
+
+    def test_an_empty_group_is_no_group(self):
+        class Blank(msgspec.Struct):
+            calculation: Annotated[Calculation, _group("Расчёт", "")] = msgspec.field(
+                default_factory=Calculation
+            )
+
+        with pytest.raises(TypeError, match=r"Blank\.calculation has no x-group"):
+            register(Blank)
+
+    def test_a_hidden_section_needs_no_group(self):
+        """It is not listed, so there is nothing to caption."""
+
+        class WithInternal(msgspec.Struct):
+            calculation: Annotated[Calculation, _group("Расчёт")] = msgspec.field(
+                default_factory=Calculation
+            )
+            internal: Annotated[
+                Calculation, Meta(extra_json_schema={"x-widget": "hidden"})
+            ] = msgspec.field(default_factory=Calculation)
+
+        assert register(WithInternal) is WithInternal
 
     def test_anything_that_is_not_a_struct_is_refused(self):
         class Plain:

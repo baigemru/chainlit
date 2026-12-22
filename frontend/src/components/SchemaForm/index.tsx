@@ -146,6 +146,7 @@ const WIDE: ReadonlySet<string> = new Set([
   'boolean',
   'cards',
   'quota',
+  'element',
   'group',
   'markdown',
   'unsupported'

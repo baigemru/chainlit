@@ -29,6 +29,7 @@ export type FieldKind =
   | 'link'
   | 'cards'
   | 'quota'
+  | 'element'
   | 'group'
   | 'hidden'
   | 'unsupported';
@@ -381,6 +382,17 @@ const buildField = (
     return { ...base, kind: 'markdown' };
   }
 
+  // A runtime element of the application (`public/elements/<x-element>.jsx`)
+  // in place of the field: a control the schema has no word for -- a top-up
+  // with its own arithmetic and route -- drawn by the app, which fetches and
+  // posts on its own. The field's value goes in as `props.value`; nothing
+  // here is edited by the form.
+  if (widget === 'element') {
+    return typeof schema['x-element'] === 'string' && schema['x-element']
+      ? { ...base, kind: 'element' }
+      : unsupported();
+  }
+
   // Before the generic string rule: a link is a string whose value is an
   // address, and a disabled text box showing "/billing/portal" is not a way
   // into the billing portal.
@@ -672,6 +684,7 @@ export const hasEditable = (fields: ResolvedField[]): boolean =>
       case 'markdown':
       case 'link':
       case 'quota':
+      case 'element':
       case 'hidden':
       case 'unsupported':
         return false;

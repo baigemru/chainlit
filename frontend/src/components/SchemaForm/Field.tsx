@@ -1,5 +1,6 @@
 import { Controller, FieldValues, useFormContext } from 'react-hook-form';
 
+import AppElement from '@/components/AppElement';
 import { Markdown } from '@/components/Markdown';
 import { Translator } from '@/components/i18n';
 import { Button } from '@/components/ui/button';
@@ -151,6 +152,15 @@ const Field = ({ field }: Props) => {
 
           case 'quota':
             return <Quota title={field.title} value={rhf.value} />;
+
+          case 'element':
+            return (
+              <AppElement
+                id={`account-${name}`}
+                name={String(field.schema['x-element'])}
+                props={{ value: rhf.value ?? null }}
+              />
+            );
 
           case 'boolean':
             return (

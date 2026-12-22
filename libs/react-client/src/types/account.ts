@@ -63,6 +63,13 @@ export interface IJsonSchema {
   'x-layout'?: 'stack' | 'list' | 'pages';
   /** On a section: announced, not served -- a "soon" chip, nothing opens. */
   'x-soon'?: boolean;
+  /**
+   * On a hidden top-level field: it holds how the user laid out the pinned
+   * sections (`IPanelLayout`), read and written at `/project/account/panel`.
+   */
+  'x-panel'?: boolean;
+  /** On a pinned section: its row shows the account badge's count. */
+  'x-badge'?: boolean;
   /** A lucide name, on a nested Struct: the icon of its row in the section menu. */
   'x-icon'?: string;
   'x-enum-labels'?: Record<string, string>;
@@ -141,4 +148,14 @@ export interface IAccountActionCall {
   path: string;
   /** The card exactly as the form holds it, unsaved edits included; `null` for a tab action. */
   item: unknown | null;
+}
+
+/**
+ * The user's layout of the pinned sections: the ones kept in the panel, in
+ * this order, and the ones moved under "more". A pinned section in neither
+ * list (new since the layout was saved) is shown in the panel, at the end.
+ */
+export interface IPanelLayout {
+  order: string[];
+  more: string[];
 }

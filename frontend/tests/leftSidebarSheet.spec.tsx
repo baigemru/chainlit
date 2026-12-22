@@ -30,7 +30,13 @@ vi.mock('@/components/LeftSidebar/ThreadHistory', () => ({
 vi.mock('@/components/LeftSidebar/PinnedAccount', () => ({
   default: () => null
 }));
-vi.mock('@/components/LeftSidebar/Search', () => ({ default: () => null }));
+vi.mock('@/components/LeftSidebar/SidebarCustomize', () => ({
+  default: () => null
+}));
+vi.mock('@/components/LeftSidebar/Search', () => ({
+  default: () => null,
+  HISTORY_HASH: '#history'
+}));
 vi.mock('@/components/header/NewChat', () => ({ default: () => null }));
 vi.mock('@/components/header/SidebarTrigger', () => ({ default: () => null }));
 vi.mock('@/components/Wordmark', () => ({ default: () => null }));
@@ -78,6 +84,14 @@ describe('LeftSidebar, on a phone', () => {
     act(() => probe.navigate('/thread/b'));
 
     expect(probe.openMobile).toBe(false);
+  });
+
+  it('opens it for #history, where the list of every chat lives', () => {
+    mount('/thread/a');
+
+    act(() => probe.navigate('/#history'));
+
+    expect(probe.openMobile).toBe(true);
   });
 
   it('closes it for a tap that lands on the address already shown', () => {

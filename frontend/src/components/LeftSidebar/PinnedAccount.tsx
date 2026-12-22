@@ -1,20 +1,69 @@
 import { cn } from '@/lib/utils';
-import { useMemo } from 'react';
+import { ChevronDown, MoreHorizontal, SlidersHorizontal } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useMatch } from 'react-router-dom';
+import { useRecoilValue } from 'recoil';
 
-import { useAuth, useConfig } from '@chainlit/react-client';
+import { accountBadgeState } from '@chainlit/react-client';
 
 import { sectionHref } from '@/components/AccountPage/pages';
 import Icon from '@/components/Icon';
-import { resolveForm } from '@/components/SchemaForm/resolve';
+import type { ResolvedTab } from '@/components/SchemaForm/resolve';
 import SoonChip from '@/components/SoonChip';
+import { Translator } from '@/components/i18n';
 import {
   SidebarGroup,
   SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuButton,
-  SidebarMenuItem
+  SidebarMenuItem,
+  SidebarMenuSub
 } from '@/components/ui/sidebar';
+
+import { usePinnedSections } from './usePinnedSections';
+
+function Row({ tab, active }: { tab: ResolvedTab; active?: string }) {
+  const unseen = useRecoilValue(accountBadgeState) ?? 0;
+  const body = (
+    <>
+      <Icon
+        name={tab.icon || 'settings-2'}
+        className="!size-[17px] text-muted-foreground"
+      />
+      <span className="truncate">{tab.title}</span>
+      {tab.soon ? <SoonChip className="ml-auto" /> : null}
+      {tab.badge && unseen > 0 ? (
+        <span
+          data-panel-badge=""
+          className="ml-auto min-w-5 shrink-0 rounded-full bg-primary px-1.5 text-center text-[11px] font-semibold leading-5 text-primary-foreground"
+        >
+          {unseen}
+        </span>
+      ) : null}
+    </>
+  );
+  return (
+    <SidebarMenuItem>
+      {tab.soon ? (
+        <SidebarMenuButton
+          aria-disabled
+          data-soon=""
+          className="h-9 cursor-default hover:bg-transparent"
+        >
+          {body}
+        </SidebarMenuButton>
+      ) : (
+        <SidebarMenuButton
+          asChild
+          className="h-9"
+          isActive={tab.name === active}
+        >
+          <Link to={sectionHref(tab.name)}>{body}</Link>
+        </SidebarMenuButton>
+      )}
+    </SidebarMenuItem>
+  );
+}
 
 /**
  * The account sections the application pinned (`x-pinned: true`): the
@@ -25,65 +74,75 @@ import {
  * off `GET /project/account`: that route is the occasion on which the
  * application marks things seen, and the panel draws on every page.
  *
+ * When the application keeps a layout (`x-panel`), the sections the user
+ * moved out sit under a folding «Ещё», and «Настроить разделы» opens the
+ * editor in the panel's place (`onCustomize`).
+ *
  * A section marked `x-soon` keeps its row with a "soon" chip and opens
  * nothing.
  */
-export default function PinnedAccount() {
-  const { config } = useConfig();
-  const { user } = useAuth();
+export default function PinnedAccount({
+  onCustomize
+}: {
+  onCustomize?: () => void;
+}) {
+  const { enabled, customizable, group, shown, more } = usePinnedSections();
   const match = useMatch('/account/:section');
-
-  const account = config?.ui?.account;
-  const schema = account?.schema;
-  const tabs = useMemo(
-    () => (schema ? resolveForm(schema).tabs.filter((tab) => tab.pinned) : []),
-    [schema]
-  );
-
-  if (!account?.enabled || !schema || !user || tabs.length === 0) return null;
   const active = match?.params.section;
+  const [open, setOpen] = useState(false);
+  const expanded = open || more.some((tab) => tab.name === active);
+
+  if (!enabled) return null;
 
   return (
     <SidebarGroup className="py-0">
-      {tabs[0].group ? (
+      {group ? (
         <SidebarGroupLabel className="h-8 text-xs font-semibold">
-          {tabs[0].group}
+          {group}
         </SidebarGroupLabel>
       ) : null}
       <SidebarMenu>
-        {tabs.map((tab) => {
-          const body = (
-            <>
-              <Icon
-                name={tab.icon || 'settings-2'}
-                className="!size-[17px] text-muted-foreground"
+        {shown.map((tab) => (
+          <Row key={tab.name} tab={tab} active={active} />
+        ))}
+        {more.length > 0 ? (
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              className="h-9"
+              aria-expanded={expanded}
+              data-panel-more=""
+              onClick={() => setOpen(!expanded)}
+            >
+              <MoreHorizontal className="!size-[17px] text-muted-foreground" />
+              <Translator path="account.panel.more" />
+              <ChevronDown
+                className={cn(
+                  'ml-auto !size-4 text-muted-foreground transition-transform',
+                  !expanded && '-rotate-90'
+                )}
               />
-              <span className="truncate">{tab.title}</span>
-              {tab.soon ? <SoonChip className="ml-auto" /> : null}
-            </>
-          );
-          return (
-            <SidebarMenuItem key={tab.name}>
-              {tab.soon ? (
-                <SidebarMenuButton
-                  aria-disabled
-                  data-soon=""
-                  className={cn('h-9 cursor-default hover:bg-transparent')}
-                >
-                  {body}
-                </SidebarMenuButton>
-              ) : (
-                <SidebarMenuButton
-                  asChild
-                  className="h-9"
-                  isActive={tab.name === active}
-                >
-                  <Link to={sectionHref(tab.name)}>{body}</Link>
-                </SidebarMenuButton>
-              )}
-            </SidebarMenuItem>
-          );
-        })}
+            </SidebarMenuButton>
+            {expanded ? (
+              <SidebarMenuSub className="mr-0 border-l-0 pr-0">
+                {more.map((tab) => (
+                  <Row key={tab.name} tab={tab} active={active} />
+                ))}
+              </SidebarMenuSub>
+            ) : null}
+          </SidebarMenuItem>
+        ) : null}
+        {customizable && onCustomize ? (
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              className="h-9 text-muted-foreground"
+              data-panel-customize=""
+              onClick={onCustomize}
+            >
+              <SlidersHorizontal className="!size-[17px]" />
+              <Translator path="account.panel.customize" />
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        ) : null}
       </SidebarMenu>
     </SidebarGroup>
   );

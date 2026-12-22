@@ -98,6 +98,11 @@ export interface ResolvedTab {
    */
   pinned?: boolean;
   /**
+   * `x-badge`: the account badge (`@cl.on_account_badge`) counts this
+   * section's unseen entries, so its pinned row carries the number too.
+   */
+  badge?: boolean;
+  /**
    * `x-group`: the caption the menu draws over this section and the ones
    * after it that name the same group. The engine refuses a section without
    * one at registration (`chainlit.account.register`), so every section has
@@ -129,6 +134,11 @@ export interface ResolvedForm {
    * drawn: its value rides in the form's values like any hidden leaf's.
    */
   tabs: ResolvedTab[];
+  /**
+   * The top-level field marked `x-panel`, if any: the user's layout of the
+   * pinned sections lives there (`/project/account/panel`).
+   */
+  panel?: string;
 }
 
 /** One section's matches, as `searchFields` groups them. */
@@ -515,11 +525,13 @@ export const resolveForm = (schema: IJsonSchema): ResolvedForm => {
   const properties = isSchema(root.properties) ? root.properties : {};
 
   const tabs: ResolvedTab[] = [];
+  let panel: string | undefined;
 
   // Declaration order is the application's layout: msgspec keeps Struct field
   // order in `properties`, and nothing here may reorder it.
   for (const [name, node] of Object.entries(properties)) {
     if (!isSchema(node)) continue;
+    if (node['x-panel'] === true) panel = name;
     const resolution = resolveSchema(node, defs);
     // A hidden Struct is not a section: a menu row that opens onto nothing
     // is worse than no row. Its value rides in the form's values regardless.
@@ -543,6 +555,7 @@ export const resolveForm = (schema: IJsonSchema): ResolvedForm => {
         actions: actionsOf(resolution.schema),
         icon: textOf(resolution.schema, 'x-icon'),
         pinned: pinnedOf(resolution.schema),
+        badge: resolution.schema['x-badge'] === true ? true : undefined,
         group: textOf(resolution.schema, 'x-group'),
         layout: layoutOf(resolution.schema),
         soon: resolution.schema['x-soon'] === true ? true : undefined,
@@ -551,7 +564,7 @@ export const resolveForm = (schema: IJsonSchema): ResolvedForm => {
     }
   }
 
-  return { tabs };
+  return { tabs, panel };
 };
 
 /**

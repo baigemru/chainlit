@@ -296,6 +296,16 @@
     "soon": "soon",
     "page": {
       "open": "Open: «{{title}}»."
+    },
+    "panel": {
+      "more": "More",
+      "customize": "Customize sections",
+      "hint": "Drag to reorder. Sections switched off go under “More”.",
+      "inPanel": "In the panel",
+      "inMore": "Under “More”",
+      "done": "Done",
+      "reset": "Default",
+      "close": "Close"
     }
   },
   "alerts": {

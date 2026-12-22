@@ -956,3 +956,54 @@ def test_quota_bars_are_drawn_from_the_load_hook_and_never_stored(caplog):
     # The answer is drawn by the load hook again, bars and all.
     assert response.json()["values"]["plan"]["quotas"][0]["left"] == 23
     assert "x-key" not in caplog.text
+
+
+class Panel(msgspec.Struct):
+    """How the user laid out the pinned sections."""
+
+    order: List[str] = []
+    more: List[str] = msgspec.field(default_factory=lambda: ["feed"])
+
+
+class WithPanel(Account):
+    panel: Annotated[
+        Panel, Meta(extra_json_schema={"x-widget": "hidden", "x-panel": True})
+    ] = msgspec.field(default_factory=Panel)
+
+
+def test_the_panel_route_reads_the_x_panel_field_without_the_load_hook():
+    """The panel draws on every page; the load hook marks things seen."""
+    config.code.account = WithPanel
+    loads: List[Any] = []
+    config.code.on_account_load = lambda user, account: loads.append(1) or account
+    users = FakeUsers({"panel": {"order": ["profile"], "more": []}})
+    with _client(users) as client:
+        _sign_in(client)
+        response = client.get("/project/account/panel")
+    assert response.status_code == 200
+    assert response.json() == {"order": ["profile"], "more": []}
+    assert loads == []
+
+
+def test_a_panel_write_changes_that_field_only():
+    config.code.account = WithPanel
+    users = FakeUsers({"profile": {"notify": False}})
+    with _client(users) as client:
+        _sign_in(client)
+        put = client.put("/project/account/panel", json={"order": ["feed"], "more": []})
+        assert put.status_code == 200
+        assert users.stored["panel"] == {"order": ["feed"], "more": []}
+        assert users.stored["profile"]["notify"] is False
+
+        bad = client.put("/project/account/panel", json={"order": "feed"})
+        assert bad.status_code == 400
+
+        reset = client.delete("/project/account/panel")
+    assert reset.json() == {"order": [], "more": ["feed"]}
+    assert users.stored["panel"] == {"order": [], "more": ["feed"]}
+
+
+def test_without_an_x_panel_field_the_route_is_a_404(registered):
+    with _client(FakeUsers()) as client:
+        _sign_in(client)
+        assert client.get("/project/account/panel").status_code == 404

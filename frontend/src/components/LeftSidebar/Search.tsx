@@ -1,7 +1,7 @@
 import _ from 'lodash';
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import { ChainlitContext, IThread } from '@chainlit/react-client';
@@ -19,10 +19,27 @@ import {
 import { DialogTitle } from '@/components/ui/dialog';
 import { Translator } from 'components/i18n';
 
+/**
+ * The address that opens the list of every chat: `#history`. A link an
+ * element can give (`navigate('/#history')` -- «Вся история» on a welcome
+ * screen) without the engine growing a page that would be the same list a
+ * second time.
+ */
+export const HISTORY_HASH = '#history';
+
 export default function SearchChats() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
+  const { hash } = useLocation();
+  const [opened, setOpened] = useState(false);
+  const open = opened || hash === HISTORY_HASH;
+  const setOpen = (value: boolean) => {
+    setOpened(value);
+    // Closing drops the hash, so Back does not reopen what was just closed
+    // and a later `#history` link is a change the router sees.
+    if (!value && hash === HISTORY_HASH)
+      navigate({ hash: '' }, { replace: true });
+  };
   const [searchQuery, setSearchQuery] = useState('');
   const [threads, setThreads] = useState<IThread[]>([]);
   const [loading, setLoading] = useState(false);
@@ -63,7 +80,7 @@ export default function SearchChats() {
     const down = (e: KeyboardEvent) => {
       if (e.key === 'k' && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
-        setOpen((open) => !open);
+        setOpened((was) => !was);
       }
     };
 

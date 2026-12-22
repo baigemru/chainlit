@@ -20,7 +20,7 @@ from typing import Any, Optional, Type
 from urllib.parse import urlsplit
 
 import msgspec
-from litestar import Controller, get, post, put
+from litestar import Controller, delete, get, post, put
 from litestar.connection import ASGIConnection
 from litestar.di import NamedDependency
 from litestar.exceptions import (
@@ -53,6 +53,7 @@ from chainlit.account import (
     decode_stored,
     element_type_at,
     merge_account,
+    panel_field,
     strip_readonly,
 )
 from chainlit.account_badge import push_account_badge
@@ -206,6 +207,59 @@ class AccountController(Controller):
             message=message,
         )
 
+    @get("/panel")
+    async def read_panel(
+        self,
+        request: AuthedRequest,
+        user_service: SkipValidation[NamedDependency[Optional[UserService]]] = None,
+    ) -> Any:
+        """How the user laid out the pinned sections: the ``x-panel`` field.
+
+        Its own route, not ``GET /project/account``: the panel draws on every
+        page, and that route runs ``on_account_load`` -- the occasion on which
+        the application marks things seen. This one reads the row and nothing
+        else.
+        """
+        cls = _registered()
+        field = _panel(cls)
+        stored = await _stored(cls, caller(request), user_service)
+        return msgspec.to_builtins(getattr(stored, field.name))
+
+    @put("/panel")
+    async def write_panel(
+        self,
+        request: AuthedRequest,
+        data: Any,
+        user_service: SkipValidation[NamedDependency[Optional[UserService]]] = None,
+    ) -> Any:
+        """Store a new layout of the pinned sections, and answer with it.
+
+        Only the one field changes, under the row's lock, so a save of the
+        page or an application's write that lands at the same moment keeps
+        everything else.
+        """
+        cls = _registered()
+        field = _panel(cls)
+        try:
+            value = msgspec.convert(data, field.type)
+        except msgspec.ValidationError as error:
+            raise ValidationException(detail=str(error)) from error
+        await _store_panel(cls, field, value, caller(request), user_service)
+        return msgspec.to_builtins(value)
+
+    @delete("/panel", status_code=200)
+    async def reset_panel(
+        self,
+        request: AuthedRequest,
+        user_service: SkipValidation[NamedDependency[Optional[UserService]]] = None,
+    ) -> Any:
+        """Back to the application's default layout ("По умолчанию")."""
+        cls = _registered()
+        field = _panel(cls)
+        value = getattr(cls(), field.name)
+        await _store_panel(cls, field, value, caller(request), user_service)
+        return msgspec.to_builtins(value)
+
     @post("/actions/{name:str}")
     async def act(
         self,
@@ -329,6 +383,28 @@ def _registered() -> Type[msgspec.Struct]:
     if cls is None:
         raise NotFoundException("This application has not declared an account page.")
     return cls
+
+
+def _panel(cls: Type[msgspec.Struct]) -> Any:
+    field = panel_field(cls)
+    if field is None:
+        raise NotFoundException("The account Struct has no x-panel field.")
+    return field
+
+
+async def _store_panel(
+    cls: Type[msgspec.Struct],
+    field: Any,
+    value: Any,
+    identity: Optional[Identity],
+    user_service: Optional[UserService],
+) -> None:
+    """Replace the one field in the stored row; nowhere to store -- nothing."""
+    if user_service is None or identity is None:
+        return
+    current = decode_stored(await user_service.locked_account(identity.identifier), cls)
+    updated = msgspec.structs.replace(current, **{field.name: value})
+    await user_service.set_account(identity.identifier, msgspec.to_builtins(updated))
 
 
 def _readonly(user_service: Optional[UserService]) -> bool:

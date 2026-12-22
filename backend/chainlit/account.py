@@ -597,6 +597,29 @@ def _assert_every_field_is_a_grouped_section(cls: Type[msgspec.Struct]) -> None:
             )
 
 
+def panel_field(cls: Type[msgspec.Struct]) -> Optional[structs.FieldInfo]:
+    """The top-level field marked ``x-panel: true``, if the application has one.
+
+    It holds how the user laid out the pinned block of the left panel: which
+    sections stay in it and in what order, and which went under "more". A
+    field of the account Struct rather than a column of its own, so every
+    writer of the row already carries it: a save of the page, an action, the
+    application's own background write. Mark it ``x-widget: "hidden"`` as
+    well -- it is not a section, and the page never draws it.
+
+    Read off the schema, like ``x-pinned``: the mark sits in the field's
+    ``Meta`` next to the other keys the client reads.
+    """
+    schema = msgspec.json.schema(cls)
+    defs = schema.get("$defs", {})
+    root = defs.get(schema.get("$ref", "").removeprefix("#/$defs/"), schema)
+    by_encode_name = {field.encode_name: field for field in structs.fields(cls)}
+    for name, prop in root.get("properties", {}).items():
+        if prop.get("x-panel") is True:
+            return by_encode_name.get(name)
+    return None
+
+
 def schema_of(cls: Type[msgspec.Struct]) -> Dict[str, Any]:
     """The JSON Schema the client builds the form from."""
     return msgspec.json.schema(cls)

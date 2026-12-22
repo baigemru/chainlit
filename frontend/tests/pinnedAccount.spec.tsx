@@ -1,8 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { RecoilRoot } from 'recoil';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { IJsonSchema } from '@chainlit/react-client';
+import { type IJsonSchema, accountBadgeState } from '@chainlit/react-client';
 
 import PinnedAccount from '@/components/LeftSidebar/PinnedAccount';
 import { SidebarProvider } from '@/components/ui/sidebar';
@@ -20,11 +21,24 @@ import { SidebarProvider } from '@/components/ui/sidebar';
 
 const mockUseConfig = vi.fn();
 const mockUseAuth = vi.fn();
+const mockUseApi = vi.fn();
 
-vi.mock('@chainlit/react-client', () => ({
-  useConfig: () => mockUseConfig(),
-  useAuth: () => mockUseAuth()
-}));
+const badge = vi.hoisted(() => ({ count: undefined as number | undefined }));
+
+vi.mock('@chainlit/react-client', async () => {
+  const { createContext } = await import('react');
+  const { atom } = await import('recoil');
+  return {
+    ChainlitContext: createContext({}),
+    accountBadgeState: atom<number | undefined>({
+      key: 'test-account-badge',
+      default: undefined
+    }),
+    useConfig: () => mockUseConfig(),
+    useAuth: () => mockUseAuth(),
+    useApi: (path: string | null) => mockUseApi(path)
+  };
+});
 
 vi.mock('@/components/i18n', () => ({
   Translator: ({ path }: { path: string }) => <span>{path}</span>
@@ -79,13 +93,19 @@ const someone = { id: 'u-1', identifier: 'someone@example.com' };
 const configure = (account?: Record<string, unknown>) =>
   mockUseConfig.mockReturnValue({ config: { ui: { account }, features: {} } });
 
-const mount = (at = '/') =>
+const mount = (at = '/', onCustomize?: () => void) =>
   render(
-    <MemoryRouter initialEntries={[at]}>
-      <SidebarProvider>
-        <PinnedAccount />
-      </SidebarProvider>
-    </MemoryRouter>
+    <RecoilRoot
+      initializeState={({ set }) =>
+        set(accountBadgeState as never, badge.count as never)
+      }
+    >
+      <MemoryRouter initialEntries={[at]}>
+        <SidebarProvider>
+          <PinnedAccount onCustomize={onCustomize} />
+        </SidebarProvider>
+      </MemoryRouter>
+    </RecoilRoot>
   );
 
 const rows = () => screen.queryAllByRole('link');
@@ -102,6 +122,8 @@ const nothing = (container: HTMLElement) =>
 beforeEach(() => {
   vi.clearAllMocks();
   mockUseAuth.mockReturnValue({ user: someone });
+  mockUseApi.mockReturnValue({ data: undefined, mutate: vi.fn() });
+  badge.count = undefined;
   configure({ enabled: true, title: '', schema: SCHEMA });
 });
 
@@ -249,5 +271,130 @@ describe('the pinned account sections', () => {
     // Not an empty group with its padding: the header sits on the history
     // exactly as it did before this block existed.
     nothing(container);
+  });
+});
+
+/** The same schema with an `x-panel` field, so the user's layout applies. */
+const WITH_PANEL = {
+  ...SCHEMA,
+  $defs: {
+    ...SCHEMA.$defs,
+    Account: {
+      ...SCHEMA.$defs!.Account,
+      properties: {
+        ...(SCHEMA.$defs!.Account as IJsonSchema).properties,
+        panel: {
+          'x-widget': 'hidden',
+          'x-panel': true,
+          $ref: '#/$defs/Leaf'
+        }
+      }
+    }
+  }
+} as IJsonSchema;
+
+describe('the user layout of the pinned sections', () => {
+  beforeEach(() => {
+    configure({ enabled: true, title: '', schema: WITH_PANEL });
+  });
+
+  it('asks for the layout only when the schema has an x-panel field', () => {
+    mount();
+    expect(mockUseApi).toHaveBeenCalledWith('/project/account/panel');
+
+    mockUseApi.mockClear();
+    configure({ enabled: true, title: '', schema: SCHEMA });
+    mount();
+    expect(mockUseApi).not.toHaveBeenCalledWith('/project/account/panel');
+  });
+
+  it('orders the panel as saved and folds the rest under «Ещё»', async () => {
+    mockUseApi.mockReturnValue({
+      data: { order: ['feed'], more: ['items'] },
+      mutate: vi.fn()
+    });
+    mount();
+
+    expect(rows().map((row) => row.textContent)).toEqual(['Лента']);
+    const more = screen.getByText('account.panel.more').closest('button')!;
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    more.click();
+    expect(await screen.findByText('Мои товары')).toBeInTheDocument();
+  });
+
+  it('keeps «Ещё» open when its section is the open page', () => {
+    mockUseApi.mockReturnValue({
+      data: { order: ['feed'], more: ['items'] },
+      mutate: vi.fn()
+    });
+    mount('/account/items');
+
+    expect(rows().map((row) => row.textContent)).toEqual([
+      'Лента',
+      'Мои товары'
+    ]);
+  });
+
+  it('puts a pinned section the layout does not name at the end of the panel', () => {
+    mockUseApi.mockReturnValue({
+      data: { order: ['feed'], more: [] },
+      mutate: vi.fn()
+    });
+    mount();
+
+    expect(rows().map((row) => row.textContent)).toEqual([
+      'Лента',
+      'Мои товары'
+    ]);
+  });
+
+  it('offers «Настроить разделы» and hands the click up', () => {
+    const onCustomize = vi.fn();
+    mount('/', onCustomize);
+
+    screen.getByText('account.panel.customize').closest('button')!.click();
+    expect(onCustomize).toHaveBeenCalledOnce();
+  });
+
+  it('offers no editor without an x-panel field', () => {
+    configure({ enabled: true, title: '', schema: SCHEMA });
+    mount('/', vi.fn());
+
+    expect(screen.queryByText('account.panel.customize')).toBeNull();
+  });
+});
+
+describe('the badge on a pinned row', () => {
+  const withBadge = {
+    ...SCHEMA,
+    $defs: {
+      ...SCHEMA.$defs,
+      Account: {
+        ...SCHEMA.$defs!.Account,
+        properties: {
+          ...(SCHEMA.$defs!.Account as IJsonSchema).properties,
+          feed: section('Лента', { 'x-pinned': true, 'x-badge': true })
+        }
+      }
+    }
+  } as IJsonSchema;
+
+  it('shows the unseen count on the x-badge section only', () => {
+    configure({ enabled: true, title: '', schema: withBadge });
+    badge.count = 3;
+    const { container } = mount();
+
+    const pills = container.querySelectorAll('[data-panel-badge]');
+    expect(pills).toHaveLength(1);
+    expect(pills[0].textContent).toBe('3');
+    expect(pills[0].closest('a')).toHaveAttribute('href', '/account/feed');
+  });
+
+  it('draws nothing when there is nothing unseen', () => {
+    configure({ enabled: true, title: '', schema: withBadge });
+    badge.count = 0;
+    const { container } = mount();
+
+    expect(container.querySelector('[data-panel-badge]')).toBeNull();
   });
 });

@@ -281,6 +281,26 @@ class TestLoadSettings:
         with pytest.raises(msgspec.ValidationError, match=r"\$\.cot"):
             chainlit_config.decode_settings(toml)
 
+    def test_the_wallet_table_decodes_with_defaults(self):
+        """``[UI.wallet]`` needs only the endpoint; the rest has defaults."""
+        toml = {
+            "UI": {"name": "x", "wallet": {"label_url": "/billing/balance"}},
+            "meta": {"generated_by": "9.9.9"},
+        }
+        wallet = chainlit_config.decode_settings(toml)["ui"].wallet
+        assert wallet.label_url == "/billing/balance"
+        assert wallet.refresh_interval == 60
+        assert wallet.topup_url is None
+        assert wallet.topup_target == "_blank"
+
+    def test_a_wallet_without_its_endpoint_is_refused(self):
+        toml = {
+            "UI": {"name": "x", "wallet": {"topup_url": "/buy"}},
+            "meta": {"generated_by": "9.9.9"},
+        }
+        with pytest.raises(msgspec.ValidationError, match="label_url"):
+            chainlit_config.decode_settings(toml)
+
 
 def test_app_root_comes_from_the_environment(tmp_path: Path):
     """``CHAINLIT_APP_ROOT`` decides where ``.chainlit/`` and ``.files/`` live.

@@ -20,7 +20,9 @@ import {
 
 import Alert from '@/components/Alert';
 import { Loader } from '@/components/Loader';
-import ThreadArtifactTree from '@/components/artifacts/ThreadArtifactTree';
+import ThreadArtifactTree, {
+  ThreadTreeToggle
+} from '@/components/artifacts/ThreadArtifactTree';
 import ShareDialog from '@/components/share/ShareDialog';
 import {
   AlertDialog,
@@ -94,6 +96,9 @@ export function ThreadList({
   // Share thread state
   const [threadIdToShare, setThreadIdToShare] = useState<string | undefined>();
   const [isShareDialogOpen, setIsShareDialogOpen] = useState(false);
+  // Chat rows the user folded or opened by the chevron; a row nobody touched
+  // is open only while it is the session's thread.
+  const [unfolded, setUnfolded] = useState<Record<string, boolean>>({});
   // Share dialog state is centralized in ShareDialog; we only track which thread to share
 
   const handleShareThread = (threadId: string) => {
@@ -410,6 +415,8 @@ export function ThreadList({
                       !threadHistory!.currentThreadId;
                     const isSelected =
                       isResumed || threadHistory!.currentThreadId === thread.id;
+                    const isCurrent = thread.id === currentThreadId;
+                    const expanded = unfolded[thread.id] ?? isCurrent;
                     return (
                       <SidebarMenuItem
                         key={thread.id}
@@ -423,6 +430,17 @@ export function ThreadList({
                                 className="relative h-9 group/thread"
                               >
                                 <span className="flex min-w-0 items-center gap-2">
+                                  <ThreadTreeToggle
+                                    thread={thread}
+                                    current={isCurrent}
+                                    expanded={expanded}
+                                    onToggle={() =>
+                                      setUnfolded((prev) => ({
+                                        ...prev,
+                                        [thread.id]: !expanded
+                                      }))
+                                    }
+                                  />
                                   {thread.metadata?.is_shared ? (
                                     <Share2
                                       className="h-4 w-4 shrink-0 text-muted-foreground"
@@ -470,7 +488,8 @@ export function ThreadList({
                             chooses it, and must not also navigate. */}
                         <ThreadArtifactTree
                           thread={thread}
-                          current={thread.id === currentThreadId}
+                          current={isCurrent}
+                          expanded={expanded}
                         />
                       </SidebarMenuItem>
                     );

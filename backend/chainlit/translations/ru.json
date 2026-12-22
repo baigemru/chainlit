@@ -246,7 +246,16 @@
         "settingsKey": "S",
         "apiKeys": "Ключи API",
         "logout": "Выйти",
-        "account": "Личный кабинет"
+        "account": "Личный кабинет",
+        "open": "Меню пользователя",
+        "balance": "Баланс",
+        "topup": "Пополнить",
+        "theme": "Тема",
+        "themeOption": {
+          "light": "Светлая",
+          "dark": "Тёмная",
+          "system": "Системная"
+        }
       }
     }
   },
@@ -351,10 +360,9 @@
       "newChat": "Новый чат"
     },
     "tree": {
-      "topics_one": "{{count}} тема",
-      "topics_few": "{{count}} темы",
-      "topics_many": "{{count}} тем",
-      "topics_other": "{{count}} темы"
+      "from": "из {{parent}}",
+      "expand": "Развернуть",
+      "collapse": "Свернуть"
     }
   }
 }

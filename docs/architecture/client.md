@@ -378,6 +378,16 @@ is a tap in another thread's tree waiting for that thread's session (below).
   `undefined`, keeping `pulse`, so the successor's first frame is a baseline and the next
   flash gets a fresh key. It does **not** touch the focus request.
 
+**The tree under a history row** (`components/artifacts/ThreadArtifactTree.tsx`) is three
+levels and no more: chat → topic → artifacts. A topic's artifacts are one flat list in
+tree order; a node made from another (the shortlist `A1.1` from the search `A1`) stands on
+the same level with a grey `artifacts.tree.from` («из A1»), the parent taken from the walk.
+There is no «N тем» fold: the chevron (`ThreadTreeToggle`, `data-tree-toggle`) sits on the
+chat row in `ThreadList`, which owns the expanded set — the session's thread starts open,
+the others folded, and a chat without topics has no chevron. The searches counter is one
+line at the bottom of the session's tree. A phone shows the same three levels: flat is what
+lets «A1.2 Проверка продавца» read whole at 380 px.
+
 **Opening another thread on a node** (`useArtifactFocusRequest`). A tap on a topic or an
 artifact in the tree under a non-current history row (`ThreadArtifactTree`) sets
 `{threadId, topic, aid?}`, navigates to `/thread/<id>` and, on a phone, closes the
@@ -758,8 +768,32 @@ An outbound link belongs on that page as a field, not as a menu row: «Плат�
 the value. The row that opens the page lives in `components/header/UserNav.tsx` and
 appears only when the config carries `ui.account.enabled`; its text is
 `ui.account.title` when the application set one, else the `navigation.user.menu.account`
-translation. That is the whole user menu now — name, account, logout — in both the
-avatar dropdown and the phone overflow rendering, which are the same `items` fragment.
+translation.
+
+**The user menu and the wallet** (22.12.2026). `UserNav` is the one handle for the
+person: name and address, the balance block with «Пополнить», a plan row, «Личный
+кабинет», the theme as three segments (`navigation.user.menu.themeOption.*`), a
+separator, «Выйти». A computer gets a Radix dropdown (`w-80`), a phone a bottom
+`Sheet` with the same rows — at 380 px a dropdown hangs off the edge and the segments
+want the full width; the overflow rendering (`collapsed`) draws the rows straight into
+the header's own menu. The theme segments are `DropdownMenuItem`s whose `onSelect`
+calls `preventDefault()`, so they are reachable from the keyboard and the menu stays
+open while the theme changes under it. The header no longer carries a theme switch of
+its own once there is a user (`theme` is drawn by `Header` only for `!user`, and
+`mobile_header: ["theme"]` is meaningful only there).
+
+The balance is `ui.wallet` (`[UI.wallet]`, `WalletSection` in `config.py`): `label_url`
+answers `IWalletLabel` — `label` («257 кредитов», the menu), `short` («257 кр.», the
+header chip; `label` when absent), `tone` (`debt` paints both red), `note` (a line under
+the figure), `plan` + `plan_url` (the plan row, drawn only when sent). The engine knows
+nothing about money: the words are the application's, as with `HeaderLink.label_url`,
+which this replaces for a balance because a header link cannot say "this is the balance,
+that is its top-up" nor carry a short form or a tone. `useWallet()` keys `useApi` on
+`label_url` **and** a user — no request from the login page; `refresh_interval`
+seconds re-read it, and opening the menu (from the avatar or the chip) re-reads it too.
+`topup_url`/`topup_target`/`topup_label` are the button; without `topup_url` there is no
+button. The chip `#wallet-chip` beside the avatar opens the same menu.
+`frontend/tests/userNavAccount.spec.tsx` pins all of it.
 
 **Pinned sections in the left sidebar.** A settings page belongs behind the avatar; the
 two or three sections that are where the user's work actually lives do not.
@@ -792,28 +826,13 @@ wherever the application pinned no sections, and this is the only place that kno
 whether there are any. `frontend/tests/pinnedAccount.spec.tsx` pins all of it against a
 real router.
 
-**The way in, at the foot of the panel.** `components/LeftSidebar/AccountFooter.tsx` is a
-`SidebarFooter` holding one `SidebarMenuButton asChild` over a `Link` to `/account` — the
-user's face and the same words the menu row uses (`ui.account.title`, else
-`navigation.user.menu.account`). A page people are meant to live in should not be two
-clicks behind a dropdown that mostly holds the door out. Gated on `ui.account.enabled` and
-a signed-in user and on nothing else: unlike `PinnedAccount` it leads to the page rather
-than to a section of it, so it needs to know nothing about the schema — and for the same
-reason it is `isActive` on `pathname === '/account'` whatever `?tab=` says. It sits under
-`<ThreadHistory/>`, outside that component's scrolling `SidebarContent`: the account is
-where the panel is left, not where it is entered, and a row over a list that scrolls for a
-year would be the first thing read every time. Beside the face it writes the count out —
-a destructive `Badge` with `accountBadgeState`, pinned right with `ml-auto`, nothing for `0`
-or `undefined` — because this row is the one always on screen, and the dot says only that
-something is new while the number says whether it is worth the click.
+**No account row at the foot of the panel.** `AccountFooter` was removed on 22.12.2026:
+it duplicated the user menu's row. The pinned sections above the history stay — they are
+destinations inside the account, not a second door to it.
 
-The avatar itself is `components/UserAvatar.tsx`, shared with `UserNav` — image, initial
-fallback, and the `accountBadgeState` dot positioned against a wrapper of its own rather
-than against a `relative` ancestor it would otherwise demand of every caller. Two places
-draw the same news, and a dot that appeared on one and not the other would teach the user
-that one of them is lying. `frontend/tests/accountFooter.spec.tsx` pins the row against a
-real router — where it leads, when it lights, and the two conditions under which it does
-not exist at all.
+The avatar itself is `components/UserAvatar.tsx` — image, initial fallback, and the
+`accountBadgeState` dot positioned against a wrapper of its own rather than against a
+`relative` ancestor it would otherwise demand of every caller.
 
 `ThreadAddressSync.tsx` (mounted in `pages/Page.tsx`, so on every route) owns **both**
 directions of "the URL asks and `session.ready` answers". They used to be two

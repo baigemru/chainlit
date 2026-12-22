@@ -14,7 +14,9 @@ import {
   threadHistoryState
 } from '@chainlit/react-client';
 
-import ThreadArtifactTree from '@/components/artifacts/ThreadArtifactTree';
+import ThreadArtifactTree, {
+  ThreadTreeToggle
+} from '@/components/artifacts/ThreadArtifactTree';
 import { SidebarProvider, useSidebar } from '@/components/ui/sidebar';
 
 import { purchase } from './artifactsFixture';
@@ -134,6 +136,22 @@ describe('the tree under a thread in the history', () => {
     expect(tree('t-1')!.hasAttribute('data-current')).toBe(true);
     expect(ids('[data-tree-topic]')).toEqual(['T1', 'T2']);
     expect(ids('[data-tree-artifact]')).toEqual(['A1', 'A1.1', 'A1.2', 'A2']);
+    // Three levels: the shortlist stands beside its search, not under it,
+    // and says where it came from.
+    const indents = new Set(
+      ['A1', 'A1.1', 'A1.2'].map(
+        (id) =>
+          document.querySelector(`[data-tree-artifact="${id}"]`)!.className
+      )
+    );
+    expect(indents.size).toBe(1);
+    expect(
+      document.querySelector('[data-tree-artifact="A1.1"] [data-tree-from]')!
+        .textContent
+    ).toBe('from A1');
+    expect(
+      document.querySelector('[data-tree-artifact="A1"] [data-tree-from]')
+    ).toBeNull();
     expect(tree('t-1')!.textContent).toContain('Смартфон Xiaomi');
     expect(tree('t-1')!.textContent).not.toContain('Ночник');
     expect(
@@ -147,25 +165,33 @@ describe('the tree under a thread in the history', () => {
     ).toBe('Searches 2 of 6');
   });
 
-  it('draws another thread from its metadata, folded to a topic count', () => {
-    render(
+  it('draws another thread from its metadata, folded until its row opens', () => {
+    const { rerender } = render(
       <ThreadArtifactTree
         thread={{ id: 't-2', metadata: record(lamp()) }}
         current={false}
       />
     );
 
+    // Folded by default, and no «2 topics» fold in between once open.
+    expect(tree('t-2')).toBeNull();
+
+    rerender(
+      <RecoilRoot>
+        <MemoryRouter initialEntries={['/thread/t-1']}>
+          <SidebarProvider>
+            <ThreadArtifactTree
+              thread={{ id: 't-2', metadata: record(lamp()) }}
+              current={false}
+              expanded
+            />
+          </SidebarProvider>
+        </MemoryRouter>
+      </RecoilRoot>
+    );
+
     expect(tree('t-2')!.hasAttribute('data-current')).toBe(false);
-    expect(
-      document
-        .querySelector('[data-tree-toggle]')!
-        .getAttribute('aria-expanded')
-    ).toBe('false');
-    expect(tree('t-2')!.textContent).toContain('2 topics');
-    expect(document.querySelector('[data-tree-topic]')).toBeNull();
-
-    fireEvent.click(document.querySelector('[data-tree-toggle]')!);
-
+    expect(document.querySelector('[data-tree-toggle]')).toBeNull();
     expect(ids('[data-tree-topic]')).toEqual(['T1', 'T2']);
     expect(ids('[data-tree-artifact]')).toEqual(['A1']);
     // Another thread's address is not this chat's chip, and has no counter.
@@ -173,19 +199,15 @@ describe('the tree under a thread in the history', () => {
     expect(tree('t-2')!.querySelector('[data-artifact-counters]')).toBeNull();
   });
 
-  it('goes no deeper than topics on a phone, with a count on each', () => {
+  it('shows a phone the same three levels as a computer', () => {
     mockMobile.mockReturnValue(true);
 
     render(<ThreadArtifactTree thread={{ id: 't-1' }} current />);
 
     expect(ids('[data-tree-topic]')).toEqual(['T1', 'T2']);
-    expect(document.querySelector('[data-tree-artifact]')).toBeNull();
+    expect(ids('[data-tree-artifact]')).toEqual(['A1', 'A1.1', 'A1.2', 'A2']);
     expect(
-      document.querySelector('[data-tree-topic="T1"]')!.textContent
-    ).toContain('· 3');
-    // The topic is as deep as it goes, so it carries the active mark.
-    expect(
-      document.querySelector('[data-tree-topic="T2"]')!.className
+      document.querySelector('[data-tree-artifact="A2"]')!.className
     ).toContain('ring-primary/40');
   });
 
@@ -212,9 +234,9 @@ describe('the tree under a thread in the history', () => {
       <ThreadArtifactTree
         thread={{ id: 't-2', metadata: record(state) }}
         current={false}
+        expanded
       />
     );
-    fireEvent.click(document.querySelector('[data-tree-toggle]')!);
 
     expect(
       document.querySelector('[data-tree-artifact="A1"]')!.textContent
@@ -226,9 +248,9 @@ describe('the tree under a thread in the history', () => {
       <ThreadArtifactTree
         thread={{ id: 't-2', metadata: record(lamp()) }}
         current={false}
+        expanded
       />
     );
-    fireEvent.click(document.querySelector('[data-tree-toggle]')!);
 
     fireEvent.click(document.querySelector('[data-tree-topic="T2"]')!);
 
@@ -243,9 +265,9 @@ describe('the tree under a thread in the history', () => {
       <ThreadArtifactTree
         thread={{ id: 't-2', metadata: record(lamp()) }}
         current={false}
+        expanded
       />
     );
-    fireEvent.click(document.querySelector('[data-tree-toggle]')!);
 
     fireEvent.click(document.querySelector('[data-tree-artifact="A1"]')!);
 
@@ -275,6 +297,7 @@ describe('the tree under a thread in the history', () => {
                   <ThreadArtifactTree
                     thread={{ id: 't-2', metadata: record(lamp()) }}
                     current={false}
+                    expanded
                   />
                 }
               />
@@ -285,7 +308,6 @@ describe('the tree under a thread in the history', () => {
       </RecoilRoot>
     );
     act(() => sheet!.setOpenMobile(true));
-    fireEvent.click(document.querySelector('[data-tree-toggle]')!);
 
     fireEvent.click(document.querySelector('[data-tree-topic="T2"]')!);
 
@@ -329,7 +351,11 @@ describe('the tree under a thread in the history', () => {
     const Row = ({ current }: { current: boolean }) => {
       const [history] = useRecoilState(threadHistoryState);
       return (
-        <ThreadArtifactTree thread={history!.threads![0]} current={current} />
+        <ThreadArtifactTree
+          thread={history!.threads![0]}
+          current={current}
+          expanded
+        />
       );
     };
     const app = (current: boolean) => (
@@ -355,8 +381,35 @@ describe('the tree under a thread in the history', () => {
     rerender(app(false));
 
     expect(tree('t-1')!.hasAttribute('data-current')).toBe(false);
-    fireEvent.click(document.querySelector('[data-tree-toggle]')!);
     expect(ids('[data-tree-topic]')).toEqual(['T1', 'T2']);
     expect(ids('[data-tree-artifact]')).toEqual(['A1', 'A1.1', 'A1.2', 'A2']);
+  });
+});
+
+describe('the chevron on a chat row', () => {
+  it('is drawn only for a thread with a tree, and folds it', () => {
+    const onToggle = vi.fn();
+    render(
+      <>
+        <ThreadTreeToggle
+          thread={{ id: 't-2', metadata: record(lamp()) }}
+          current={false}
+          expanded={false}
+          onToggle={onToggle}
+        />
+        <ThreadTreeToggle
+          thread={{ id: 't-3' }}
+          current={false}
+          expanded={false}
+          onToggle={onToggle}
+        />
+      </>
+    );
+
+    const toggles = document.querySelectorAll('[data-tree-toggle]');
+    expect(toggles).toHaveLength(1);
+    expect(toggles[0].getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(toggles[0]);
+    expect(onToggle).toHaveBeenCalledTimes(1);
   });
 });

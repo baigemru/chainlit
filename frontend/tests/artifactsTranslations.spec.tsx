@@ -137,36 +137,22 @@ describe('the artifacts words in Russian', () => {
     ).toEqual(['ищу…', 'готово', 'частично', 'ошибка']);
   });
 
-  it.each([
-    [1, '1 тема'],
-    [2, '2 темы'],
-    [5, '5 тем'],
-    [21, '21 тема']
-  ])('%i topics: «%s»', (count, words) => {
-    const state = {
-      ...purchase(),
-      topics: Array.from({ length: count }, (_, i) => ({
-        id: `T${i + 1}`,
-        title: `тема ${i + 1}`,
-        related: []
-      })),
-      artifacts: []
-    };
-
+  it('names the node a tree row was made from: «из A1»', () => {
+    const state = purchase();
     const { container } = render(
       <ThreadArtifactTreeView
         threadId="t-1"
         state={state}
         tree={buildArtifactTree(state)}
         current={false}
-        topicsOnly={false}
+        expanded
         onTopic={() => {}}
         onArtifact={() => {}}
       />
     );
 
-    expect(container.querySelector('[data-tree-toggle]')!.textContent).toBe(
-      words
+    expect(container.querySelector('[data-tree-from="A1"]')!.textContent).toBe(
+      'из A1'
     );
   });
 

@@ -222,6 +222,13 @@ has since reordered. `[UI.account]` in `config.toml`
 decides only whether the user menu shows the row and what it is called; what the page
 _contains_ is the Struct.
 
+`[UI.wallet]` (`WalletSection`) is the user's balance beside the avatar and in the user
+menu: `label_url` (required) answers `{"label", "short"?, "tone"?: "ok"|"low"|"debt",
+"note"?, "plan"?, "plan_url"?}` in the application's words; `refresh_interval` (60 s,
+`0` = off), `topup_url`/`topup_target`/`topup_label` make the «Пополнить» button. Absent
+table, no chip and no block. The engine passes the table through `/project/settings`
+untouched and never calls the endpoint itself.
+
 The panel needs those sections **before** anybody opens the dialog, and `GET /project/account`
 is behind `require_identity` and runs `on_account_load`. So `/project/settings` carries the
 form as well: when a Struct is registered and `[UI.account]` is enabled, the controller puts

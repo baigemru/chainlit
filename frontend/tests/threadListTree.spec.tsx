@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { MemoryRouter } from 'react-router-dom';
@@ -117,9 +117,25 @@ describe('the history list', () => {
     );
     expect(live.textContent).not.toContain('Ночник');
 
+    // Another thread starts folded; its row carries the chevron, and
+    // opening it shows the topics at once.
+    expect(document.querySelector('[data-thread-tree="t-old"]')).toBeNull();
+    const chevron = document.querySelector('#thread-t-old [data-tree-toggle]')!;
+    expect(chevron.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(chevron);
     const old = document.querySelector('[data-thread-tree="t-old"]')!;
     expect(old.hasAttribute('data-current')).toBe(false);
-    expect(old.textContent).toContain('1 topic');
+    expect(old.querySelector('[data-tree-topic="T1"]')).not.toBeNull();
+    // The click folded the row; it did not navigate the link it sits in.
+    expect(
+      document
+        .querySelector('#thread-t-live [data-tree-toggle]')!
+        .getAttribute('aria-expanded')
+    ).toBe('true');
+    // A chat without topics has nothing to fold.
+    expect(
+      document.querySelector('#thread-t-plain [data-tree-toggle]')
+    ).toBeNull();
 
     // Beside the link, not inside it: a tap on a topic must not navigate.
     expect(live.closest('a')).toBeNull();

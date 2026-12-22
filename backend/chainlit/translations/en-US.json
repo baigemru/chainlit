@@ -244,7 +244,16 @@
         "settingsKey": "S",
         "apiKeys": "API Keys",
         "logout": "Logout",
-        "account": "Account"
+        "account": "Account",
+        "open": "User menu",
+        "balance": "Balance",
+        "topup": "Top up",
+        "theme": "Theme",
+        "themeOption": {
+          "light": "Light",
+          "dark": "Dark",
+          "system": "System"
+        }
       }
     }
   },
@@ -349,8 +358,9 @@
       "newChat": "New chat"
     },
     "tree": {
-      "topics_one": "{{count}} topic",
-      "topics_other": "{{count}} topics"
+      "from": "from {{parent}}",
+      "expand": "Expand",
+      "collapse": "Collapse"
     }
   }
 }

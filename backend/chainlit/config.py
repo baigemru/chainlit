@@ -287,6 +287,17 @@ default_avatar_file_url = ""
 #     enabled = true
 #     title = "Account"    # Optional. Menu row and page heading; empty uses the UI translation.
 
+# The user's balance: a compact chip in the header beside the avatar and a block
+# in the avatar's menu with a top-up button. `label_url` answers
+# {{"label": "257 credits", "short": "257 cr.", "tone": "ok"|"low"|"debt", "note": "...",
+#   "plan": "...", "plan_url": "/account?tab=..."}} -- only `label` is required.
+# [UI.wallet]
+#     label_url = "/billing/balance"
+#     refresh_interval = 60          # Optional. Seconds; 0 disables periodic refresh.
+#     topup_url = "/billing/buy"     # Optional. Without it the menu has no top-up button.
+#     topup_target = "_blank"        # Optional: "_self", "_parent", "_top".
+#     topup_label = ""               # Optional. Empty uses the UI translation.
+
 # The LangGraph Agent Server behind `cl.AgentGraph` (pip extra `agent-server`).
 # Secrets are named by the environment variable holding them, never written here.
 # [agent_server]
@@ -434,6 +445,27 @@ class AccountSection(Settings):
     title: str = ""
 
 
+class WalletSection(Settings):
+    """The user's balance: a chip in the header and a block in the user menu.
+
+    The engine knows nothing about money: what the balance is and how it is
+    worded is the application's, answered by ``label_url`` -- the same
+    "endpoint returns the words" contract as ``HeaderLink.label_url``, with
+    room for a short form for the header, a tone for debt, and an optional
+    plan line. Absent means neither the chip nor the block is drawn.
+    """
+
+    label_url: str
+    # Re-fetch every N seconds; 0 turns periodic refresh off. Opening the
+    # menu always re-fetches, so the number in the block is never stale.
+    refresh_interval: int = 60
+    # Where "top up" goes; None means the block has no button at all.
+    topup_url: Optional[str] = None
+    topup_target: Literal["_blank", "_self", "_parent", "_top"] = "_blank"
+    # Empty falls back to the client's translation.
+    topup_label: str = ""
+
+
 class MobileNotice(Settings):
     """What a phone is told when the full application lives on a desktop.
 
@@ -534,7 +566,8 @@ class UISettings(Settings):
     # move into the overflow menu. Known names: "new_chat", "chat_profiles",
     # "share", "readme", "api_keys", "theme", "user_nav", and "wordmark" --
     # the one entry with nothing behind the overflow button, so a phone draws
-    # the wordmark only when this list names it.
+    # the wordmark only when this list names it. "theme" is drawn only for a
+    # deployment without users: with one the theme is a row of the user menu.
     mobile_header: List[str] = msgspec.field(
         default_factory=lambda: list(DEFAULT_MOBILE_HEADER)
     )
@@ -544,6 +577,9 @@ class UISettings(Settings):
     # The account page; None means the section is absent and the user menu
     # has no row for it.
     account: Optional[AccountSection] = None
+    # The balance chip beside the avatar and its block in the user menu; None
+    # means the application has no wallet to show.
+    wallet: Optional[WalletSection] = None
 
 
 @dataclass

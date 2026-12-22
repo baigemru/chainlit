@@ -14,6 +14,9 @@ import UserNav from '@/components/header/UserNav';
 
 const mockBadge = vi.fn();
 const mockNavigate = vi.fn();
+const mockSetTheme = vi.fn();
+const mockPrevent = vi.fn();
+const mockMobile = vi.fn(() => false);
 
 vi.mock('@chainlit/react-client', () => ({
   useAuth: () => ({
@@ -25,6 +28,7 @@ vi.mock('@chainlit/react-client', () => ({
   }),
   // Handed straight to `useRecoilValue`, which is answered below; a real
   // atom would buy nothing but a RecoilRoot to hold it.
+  useApi: () => ({ data: undefined, mutate: vi.fn() }),
   accountBadgeState: { key: 'AccountBadge' }
 }));
 
@@ -36,17 +40,49 @@ vi.mock('react-router-dom', () => ({
   useNavigate: () => mockNavigate
 }));
 
+// Radix opens its content through a portal on `pointerdown` and its popper
+// wants a `ResizeObserver` jsdom has not got. Passthroughs, so what is under
+// test is UserNav's own rows rather than a menu library's mounting rules.
+// An item's `onSelect` is what a click or Enter fires in Radix.
 vi.mock('@/components/ui/dropdown-menu', () => ({
   DropdownMenu: ({ children }: any) => <div>{children}</div>,
   DropdownMenuTrigger: ({ children }: any) => <div>{children}</div>,
   DropdownMenuContent: ({ children }: any) => <div>{children}</div>,
-  DropdownMenuLabel: ({ children }: any) => <div>{children}</div>,
   DropdownMenuSeparator: () => <hr />,
-  DropdownMenuItem: ({ children, onClick }: any) => (
-    <div role="menuitem" onClick={onClick}>
-      {children}
-    </div>
-  )
+  DropdownMenuItem: ({
+    children,
+    onSelect,
+    asChild,
+    className,
+    ...rest
+  }: any) =>
+    asChild ? (
+      children
+    ) : (
+      <div
+        role="menuitem"
+        {...rest}
+        onClick={() => onSelect?.({ preventDefault: mockPrevent })}
+      >
+        {children}
+      </div>
+    )
+}));
+
+vi.mock('@/components/ui/sheet', () => ({
+  Sheet: ({ children, open }: any) =>
+    open ? <div data-testid="sheet">{children}</div> : null,
+  SheetContent: ({ children }: any) => <div>{children}</div>,
+  SheetTitle: () => null,
+  SheetDescription: () => null
+}));
+
+vi.mock('@/components/ThemeProvider', () => ({
+  useTheme: () => ({ theme: 'system', setTheme: mockSetTheme })
+}));
+
+vi.mock('@/hooks/use-mobile', () => ({
+  useIsMobile: () => mockMobile()
 }));
 
 vi.mock('@/components/i18n/Translator', () => ({

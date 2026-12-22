@@ -193,19 +193,27 @@ describe('Header', () => {
       'share',
       'readme',
       'api_keys',
-      'theme',
       'user_nav'
     ]) {
       expect(screen.getByText(name)).toBeInTheDocument();
     }
+    // With a user, the theme is a row of the user menu, not a header button.
+    expect(screen.queryByText('theme')).not.toBeInTheDocument();
     expect(document.querySelector('#header-overflow-button')).toBeNull();
+  });
+
+  it('keeps the theme switch in the header when nobody is signed in', () => {
+    mockUseConfig.mockReturnValue({ config: { ui: {}, chatProfiles: [] } });
+    render(<Header />);
+
+    expect(screen.getByText('theme')).toBeInTheDocument();
   });
 
   it('follows the config when it names a different set', () => {
     setWidth(375);
-    renderHeader({ mobile_header: ['theme'] });
+    renderHeader({ mobile_header: ['readme'] });
 
-    expect(screen.getByText('theme')).toBeInTheDocument();
+    expect(screen.getByText('readme')).toBeInTheDocument();
     expect(screen.queryByText('new_chat')).not.toBeInTheDocument();
     expect(screen.queryByText('user_nav')).not.toBeInTheDocument();
   });

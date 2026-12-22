@@ -205,6 +205,17 @@ export interface IChainlitConfig {
        */
       schema?: IJsonSchema;
     };
+    /**
+     * The user's balance: a chip beside the avatar and a block in the user
+     * menu. `label_url` answers `IWalletLabel`. Absent means no wallet.
+     */
+    wallet?: {
+      label_url: string;
+      refresh_interval: number;
+      topup_url?: string;
+      topup_target: '_blank' | '_self' | '_parent' | '_top';
+      topup_label: string;
+    };
   };
   features: {
     spontaneous_file_upload?: {
@@ -231,4 +242,20 @@ export interface IChainlitConfig {
   starterCategories?: IStarterCategory[];
 
   translation: object;
+}
+
+/** What `ui.wallet.label_url` answers. Only `label` is required. */
+export interface IWalletLabel {
+  /** The balance in full, for the menu: «257 кредитов». */
+  label: string;
+  /** The header chip's form: «257 кр.»; `label` when absent. */
+  short?: string;
+  /** `debt` paints the figure as a debt; `low` as running out. */
+  tone?: 'ok' | 'low' | 'debt';
+  /** A line under the figure: «сначала закроется перерасход 12 кр.». */
+  note?: string;
+  /** The plan row of the menu; drawn only when the application sends it. */
+  plan?: string;
+  /** Where the plan row leads; the account page when absent. */
+  plan_url?: string;
 }

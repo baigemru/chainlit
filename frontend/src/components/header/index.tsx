@@ -90,7 +90,9 @@ const Header = memo(() => {
     share: Boolean(config?.dataPersistence && (config as any)?.threadSharing),
     readme: !!config?.markdown,
     api_keys: !!config?.userEnv?.length,
-    theme: true,
+    // The theme is a row of the user menu once there is a user; the header
+    // draws its own switch only for a deployment nobody logs in to.
+    theme: !user,
     user_nav: !!user
   };
   const hasOverflow =
@@ -154,7 +156,7 @@ const Header = memo(() => {
         {stays('readme') ? <ReadmeButton /> : null}
         {stays('api_keys') ? <ApiKeys /> : null}
         {pinnedLinks.map((link, index) => renderLink(link, index, 'header'))}
-        {stays('theme') ? <ThemeToggle /> : null}
+        {!user && stays('theme') ? <ThemeToggle /> : null}
         {stays('user_nav') ? <UserNav /> : null}
         {hasOverflow ? (
           <DropdownMenu>
@@ -193,7 +195,7 @@ const Header = memo(() => {
                   {renderLink(link, index, 'overflow')}
                 </div>
               ))}
-              {!stays('theme') ? <ThemeToggle collapsed /> : null}
+              {!user && !stays('theme') ? <ThemeToggle collapsed /> : null}
               {!stays('user_nav') ? <UserNav collapsed /> : null}
             </DropdownMenuContent>
           </DropdownMenu>

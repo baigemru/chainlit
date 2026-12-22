@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils';
 import { ChevronDown, ChevronRight, Link2 } from 'lucide-react';
-import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactElement, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { useSetRecoilState } from 'recoil';
@@ -35,11 +35,18 @@ import LimitCounters from './LimitCounters';
  * goes through, so a node looks the same in both. No request of its own: the
  * other threads' trees change only in their own sessions.
  *
- * Depth by device. A computer shows topics and artifacts; a phone shows
- * topics only -- 380 px will not hold «A1.2 Проверка продавца» indented
- * twice, and the registry sheet behind the chip is where a phone goes for
- * artifacts. The thread you are in opens expanded, with the searches
- * counter at the bottom; the others fold to «· 2 темы» behind a chevron.
+ * Three levels and no more: chat → topic → artifacts. A topic's artifacts
+ * are one flat list in creation-tree order; a node made from another (the
+ * shortlist A1.1 from the search A1) stands on the same level as its source
+ * with a grey «из A1» -- the lineage is read, not indented. Flat is also
+ * what lets a phone show the same tree as a computer: nothing walks right
+ * with every step, so «A1.2 Проверка продавца» reads whole at 380 px.
+ *
+ * Folding belongs to the chat row, not to the tree: the row in `ThreadList`
+ * carries the chevron (`ThreadTreeToggle`), and opening it shows the topics
+ * at once -- there is no «2 темы» fold between the chat and its topics. The
+ * thread you are in opens expanded, with the searches counter on one line
+ * at the bottom; the others start folded.
  *
  * A tap in the current thread chooses (a topic) or opens (an artifact), the
  * same as in the registry, and on a phone closes the history sheet so the
@@ -58,39 +65,42 @@ export interface ThreadArtifactTreeViewProps {
   threadId: string;
   state: IArtifactsState;
   tree: IArtifactTreeTopic[];
-  /** The thread the session is in: expanded, counters, choices in place. */
+  /** The thread the session is in: counters, choices in place. */
   current: boolean;
-  /** Topics only: a phone. */
-  topicsOnly: boolean;
+  /** Folded by the chevron on the chat row. */
+  expanded: boolean;
   onTopic: (topic: string) => void;
   onArtifact: (aid: string) => void;
 }
 
-// Indentation by depth under the topic, spelled out for Tailwind.
-const INDENT = ['ml-2.5', 'ml-5', 'ml-7', 'ml-9'];
-
-const countNodes = (items: IArtifactTreeNode[]): number =>
-  items.reduce((sum, item) => sum + 1 + countNodes(item.children), 0);
+/** A topic's artifacts flattened, each with the node it was made from. */
+const flatten = (
+  items: IArtifactTreeNode[],
+  from?: string
+): { item: IArtifactTreeNode; from?: string }[] =>
+  items.flatMap((item) => [
+    { item, from },
+    ...flatten(item.children, item.node.id)
+  ]);
 
 export function ThreadArtifactTreeView({
   threadId,
   state,
   tree,
   current,
-  topicsOnly,
+  expanded,
   onTopic,
   onArtifact
 }: ThreadArtifactTreeViewProps) {
   const { t } = useTranslation();
-  const [expanded, setExpanded] = useState(current);
 
-  if (!tree.length) return null;
+  if (!tree.length || !expanded) return null;
 
   const active = current ? state.active : null;
 
-  const node = (item: IArtifactTreeNode, depth: number): ReactElement[] => {
+  const node = (item: IArtifactTreeNode, from?: string): ReactElement => {
     const on = !!active && active.aid === item.node.id;
-    return [
+    return (
       <button
         key={item.node.id}
         type="button"
@@ -99,12 +109,11 @@ export function ThreadArtifactTreeView({
         onClick={() => onArtifact(item.node.id)}
         title={item.node.summary || undefined}
         className={cn(
-          'flex min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-left text-[11px] text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
-          INDENT[Math.min(depth, INDENT.length - 1)],
+          'ml-2.5 flex min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-left text-[11px] text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
           on && 'bg-primary/10 text-primary ring-1 ring-inset ring-primary/40'
         )}
       >
-        <span className="min-w-0 truncate">
+        <span className="min-w-0 flex-1 truncate">
           <span
             className={cn(
               'mr-1 font-mono text-[10px] font-bold',
@@ -116,9 +125,19 @@ export function ThreadArtifactTreeView({
           {nodeLabel(item.node)}
           {item.node.badge ? ` · ${item.node.badge}` : ''}
         </span>
-      </button>,
-      ...item.children.flatMap((child) => node(child, depth + 1))
-    ];
+        {from ? (
+          <span
+            data-tree-from={from}
+            className="shrink-0 text-[10px] text-muted-foreground/80"
+          >
+            {t('artifacts.tree.from', {
+              parent: from,
+              defaultValue: 'from {{parent}}'
+            })}
+          </span>
+        ) : null}
+      </button>
+    );
   };
 
   return (
@@ -127,78 +146,49 @@ export function ThreadArtifactTreeView({
       data-current={current || undefined}
       className="ml-3 flex min-w-0 flex-col gap-0.5 border-l border-sidebar-border pl-1.5"
     >
-      <button
-        type="button"
-        data-tree-toggle
-        aria-expanded={expanded}
-        onClick={() => setExpanded((value) => !value)}
-        className="flex min-w-0 items-center gap-1 rounded-md px-1 py-0.5 text-left text-[11px] text-muted-foreground hover:bg-sidebar-accent"
-      >
-        {expanded ? (
-          <ChevronDown className="size-3 shrink-0" />
-        ) : (
-          <ChevronRight className="size-3 shrink-0" />
-        )}
-        <span className="truncate">
-          {t('artifacts.tree.topics', {
-            count: tree.length,
-            defaultValue: '{{count}} topics'
-          })}
-        </span>
-      </button>
-      {expanded
-        ? tree.map(({ topic, roots }) => {
-            const on = !!active && active.topic === topic.id && !active.aid;
-            const within = !!active && active.topic === topic.id;
-            return (
-              <div
-                key={topic.id}
-                data-tree-topic-group={topic.id}
-                className="flex min-w-0 flex-col gap-0.5"
-              >
-                <button
-                  type="button"
-                  data-tree-topic={topic.id}
-                  data-active={on || undefined}
-                  onClick={() => onTopic(topic.id)}
-                  className={cn(
-                    'flex min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-left text-[11px] font-semibold text-sidebar-foreground hover:bg-sidebar-accent',
-                    // On a phone the topic is as deep as the tree goes, so
-                    // it carries the mark of the active one.
-                    (on || (topicsOnly && within)) &&
-                      'bg-primary/10 text-primary ring-1 ring-inset ring-primary/40'
-                  )}
+      {tree.map(({ topic, roots }) => {
+        const on = !!active && active.topic === topic.id && !active.aid;
+        return (
+          <div
+            key={topic.id}
+            data-tree-topic-group={topic.id}
+            className="flex min-w-0 flex-col gap-0.5"
+          >
+            <button
+              type="button"
+              data-tree-topic={topic.id}
+              data-active={on || undefined}
+              onClick={() => onTopic(topic.id)}
+              className={cn(
+                'flex min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-left text-[11px] font-semibold text-sidebar-foreground hover:bg-sidebar-accent',
+                on &&
+                  'bg-primary/10 text-primary ring-1 ring-inset ring-primary/40'
+              )}
+            >
+              <span className="min-w-0 flex-1 truncate">
+                <span className="mr-1 font-mono text-[10px] font-bold">
+                  {topic.id}
+                </span>
+                · {topic.title}
+              </span>
+              {topic.related.length ? (
+                <span
+                  className="flex shrink-0 items-center gap-0.5 font-mono text-[9px] font-normal text-muted-foreground"
+                  title={t('artifacts.registry.related', {
+                    topics: topic.related.join(', '),
+                    defaultValue: 'related to {{topics}}'
+                  })}
                 >
-                  <span className="min-w-0 flex-1 truncate">
-                    <span className="mr-1 font-mono text-[10px] font-bold">
-                      {topic.id}
-                    </span>
-                    · {topic.title}
-                  </span>
-                  {topic.related.length ? (
-                    <span
-                      className="flex shrink-0 items-center gap-0.5 font-mono text-[9px] font-normal text-muted-foreground"
-                      title={t('artifacts.registry.related', {
-                        topics: topic.related.join(', '),
-                        defaultValue: 'related to {{topics}}'
-                      })}
-                    >
-                      <Link2 className="size-2.5" />
-                      {topic.related.join(',')}
-                    </span>
-                  ) : null}
-                  {topicsOnly ? (
-                    <span className="shrink-0 font-mono text-[10px] font-normal text-muted-foreground">
-                      · {countNodes(roots)}
-                    </span>
-                  ) : null}
-                </button>
-                {topicsOnly ? null : roots.flatMap((root) => node(root, 0))}
-              </div>
-            );
-          })
-        : null}
-      {current && expanded && state.limits ? (
+                  <Link2 className="size-2.5" />
+                  {topic.related.join(',')}
+                </span>
+              ) : null}
+            </button>
+            {flatten(roots).map(({ item, from }) => node(item, from))}
+          </div>
+        );
+      })}
+      {current && state.limits ? (
         <LimitCounters
           limits={state.limits}
           topics={false}
@@ -240,8 +230,13 @@ const useDone = () => {
  * session and opens the next, and the next one's first frame must find the
  * request already waiting.
  */
-function StoredThreadArtifactTree({ thread }: { thread: HistoryThread }) {
-  const isMobile = useIsMobile();
+function StoredThreadArtifactTree({
+  thread,
+  expanded
+}: {
+  thread: HistoryThread;
+  expanded: boolean;
+}) {
   const navigate = useNavigate();
   const focus = useArtifactFocusRequest();
   const done = useDone();
@@ -259,7 +254,7 @@ function StoredThreadArtifactTree({ thread }: { thread: HistoryThread }) {
       state={state}
       tree={tree}
       current={false}
-      topicsOnly={isMobile}
+      expanded={expanded}
       onTopic={(topic) => go(topic)}
       onArtifact={(aid) => {
         // Drawn from this record, so the node is in it; the topic travels
@@ -281,9 +276,14 @@ function StoredThreadArtifactTree({ thread }: { thread: HistoryThread }) {
  * existed, and is not fetched again on a switch -- without this the row
  * just left would show no tree at all.
  */
-function LiveThreadArtifactTree({ thread }: { thread: HistoryThread }) {
+function LiveThreadArtifactTree({
+  thread,
+  expanded
+}: {
+  thread: HistoryThread;
+  expanded: boolean;
+}) {
   const live = useArtifacts();
-  const isMobile = useIsMobile();
   const done = useDone();
   const stored = useStoredTree(thread);
   const setThreadHistory = useSetRecoilState(threadHistoryState);
@@ -330,7 +330,7 @@ function LiveThreadArtifactTree({ thread }: { thread: HistoryThread }) {
       state={useLive ? live.state : stored.state}
       tree={useLive ? live.tree : stored.tree}
       current
-      topicsOnly={isMobile}
+      expanded={expanded}
       onTopic={(topic) => {
         live.select(topic);
         done();
@@ -347,19 +347,95 @@ function LiveThreadArtifactTree({ thread }: { thread: HistoryThread }) {
  * The tree under one row of the history list. `current` is "the session is
  * in this thread" -- `useChatMessages().threadId` -- because that is whose
  * tree the atom holds. Two components rather than one with a branch, so only
- * the current row subscribes to the live tree; switching between them is
- * also what opens a thread that becomes the current one expanded.
+ * the current row subscribes to the live tree. `expanded` is the chat row's
+ * chevron, which `ThreadList` owns.
  */
 export default function ThreadArtifactTree({
   thread,
-  current
+  current,
+  expanded = current
 }: {
   thread: HistoryThread;
   current: boolean;
+  expanded?: boolean;
 }) {
   return current ? (
-    <LiveThreadArtifactTree thread={thread} />
+    <LiveThreadArtifactTree thread={thread} expanded={expanded} />
   ) : (
-    <StoredThreadArtifactTree thread={thread} />
+    <StoredThreadArtifactTree thread={thread} expanded={expanded} />
+  );
+}
+
+interface ToggleProps {
+  expanded: boolean;
+  onToggle: () => void;
+}
+
+/** The chevron itself; drawn only for a thread that has a tree to fold. */
+function Chevron({ expanded, onToggle }: ToggleProps) {
+  const { t } = useTranslation();
+  return (
+    <span
+      role="button"
+      tabIndex={0}
+      data-tree-toggle=""
+      aria-expanded={expanded}
+      aria-label={t(
+        expanded ? 'artifacts.tree.collapse' : 'artifacts.tree.expand',
+        { defaultValue: expanded ? 'Collapse' : 'Expand' }
+      )}
+      // Inside the row's link: the chevron folds, it must not also navigate.
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onToggle();
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        e.stopPropagation();
+        onToggle();
+      }}
+      className="-ml-1 flex size-4 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground"
+    >
+      {expanded ? (
+        <ChevronDown className="size-3.5" />
+      ) : (
+        <ChevronRight className="size-3.5" />
+      )}
+    </span>
+  );
+}
+
+function StoredToggle({
+  thread,
+  ...props
+}: ToggleProps & { thread: HistoryThread }) {
+  const { tree } = useStoredTree(thread);
+  return tree.length ? <Chevron {...props} /> : null;
+}
+
+function LiveToggle({
+  thread,
+  ...props
+}: ToggleProps & { thread: HistoryThread }) {
+  const live = useArtifacts();
+  const stored = useStoredTree(thread);
+  return live.tree.length || stored.tree.length ? <Chevron {...props} /> : null;
+}
+
+/**
+ * The chevron on a chat row of the history: folds the row's tree. Split the
+ * same way as the tree, so only the current row subscribes to the live atom.
+ */
+export function ThreadTreeToggle({
+  thread,
+  current,
+  ...props
+}: ToggleProps & { thread: HistoryThread; current: boolean }) {
+  return current ? (
+    <LiveToggle thread={thread} {...props} />
+  ) : (
+    <StoredToggle thread={thread} {...props} />
   );
 }

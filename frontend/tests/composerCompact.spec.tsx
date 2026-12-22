@@ -140,8 +140,8 @@ describe('MessageComposer, one pill on every width', () => {
 
     renderComposer();
 
-    expect(submit().className).toContain('h-10');
-    expect(submit().className).toContain('w-10');
+    expect(submit().className).toContain('h-11');
+    expect(submit().className).toContain('w-11');
     expect(submit().className).not.toContain('h-8');
   });
 
@@ -205,7 +205,7 @@ describe('MessageComposer on a wide screen', () => {
 
     expect(composer().className).not.toContain('min-h-24');
     expect(submit().parentElement!.contains(input())).toBe(true);
-    expect(submit().className).toContain('h-10');
+    expect(submit().className).toContain('h-11');
     expect(
       submit().parentElement!.contains(
         document.querySelector('#composer-left-slot')

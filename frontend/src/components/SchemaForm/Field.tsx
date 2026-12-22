@@ -1,4 +1,3 @@
-import { cn } from '@/lib/utils';
 import { Controller, FieldValues, useFormContext } from 'react-hook-form';
 
 import { Markdown } from '@/components/Markdown';
@@ -10,12 +9,12 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 
-import Cards, { ActionButtons } from './Cards';
+import Cards from './Cards';
 import EnumSelect, { optionLabel } from './EnumSelect';
 import Quota from './Quota';
 import TagsInput from './TagsInput';
 import { FieldGrid, useSchemaForm } from './index';
-import { type ResolvedField, actionsOf, columnsOf } from './resolve';
+import { type ResolvedField, columnsOf } from './resolve';
 
 interface Props {
   field: ResolvedField;
@@ -50,7 +49,7 @@ const Description = ({ text }: { text?: string }) =>
  */
 const Field = ({ field }: Props) => {
   const { control } = useFormContext<FieldValues>();
-  const { readonly, onAction } = useSchemaForm();
+  const { readonly } = useSchemaForm();
   const name = field.path.join('.');
   const off = readonly || field.readOnly;
 
@@ -67,18 +66,9 @@ const Field = ({ field }: Props) => {
   }
 
   if (field.kind === 'group') {
-    // A card of its own; `x-appearance: plate` is the tinted plate a section
-    // leads with (a plan, a status), with its `x-actions` inside it.
-    const plate = field.schema['x-appearance'] === 'plate';
-    const actions = actionsOf(field.schema);
+    // A nested Struct is a card of its own inside the section.
     return (
-      <fieldset
-        data-appearance={plate ? 'plate' : undefined}
-        className={cn(
-          'flex min-w-0 flex-col gap-3 rounded-[14px] border p-5',
-          plate ? 'border-primary/40 bg-primary/10' : 'bg-card'
-        )}
-      >
+      <fieldset className="flex min-w-0 flex-col gap-3 rounded-[14px] border bg-card p-5">
         {field.title ? (
           <legend className="float-left w-full font-heading text-[17px] font-medium leading-snug">
             {field.title}
@@ -89,14 +79,6 @@ const Field = ({ field }: Props) => {
           fields={field.fields ?? []}
           columns={columnsOf(field.schema)}
         />
-        {actions ? (
-          <ActionButtons
-            actions={actions}
-            path={field.path.join('.')}
-            item={null}
-            onAction={onAction}
-          />
-        ) : null}
       </fieldset>
     );
   }

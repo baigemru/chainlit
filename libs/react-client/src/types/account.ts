@@ -53,9 +53,8 @@ export interface IJsonSchema {
    * On an `x-widget: "markdown"` field: how loud it reads. `lead` for the one
    * line a card is about (a price), `muted` for a status line under it, `boxed`
    * for a block of fine print set apart from the rest; absent, body text.
-   * On a nested Struct, `plate`: the tinted plate a section leads with.
    */
-  'x-appearance'?: 'lead' | 'muted' | 'boxed' | 'plate';
+  'x-appearance'?: 'lead' | 'muted' | 'boxed';
   /** On a field: the card title its run of neighbouring fields is drawn under. */
   'x-fieldset'?: string;
   /** On a section or a nested Struct: its fields in this many columns. */

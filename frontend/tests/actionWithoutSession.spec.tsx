@@ -8,6 +8,8 @@ import type { IAction } from '@chainlit/react-client';
 
 import { ActionButton } from '@/components/chat/Messages/Message/Buttons/Actions/ActionButton';
 
+import { useSessionHandle } from '@/hooks/useSessionHandle';
+
 /**
  * A click with no session to address (stand 759d4bdf, 23.12): the handle
  * `session.ready` brings was not there yet, and the button returned without
@@ -98,5 +100,48 @@ describe('a click before the session is there', () => {
 
     expect(calls).toEqual([]);
     expect(toasts).toEqual(['common.status.error.serverConnection']);
+  });
+});
+
+describe('the hook under the custom element', () => {
+  const Probe = ({ onReady }: { onReady: (run: any) => void }) => {
+    onReady(useSessionHandle());
+    return null;
+  };
+
+  const mount = () => {
+    let run: any;
+    const view = render(
+      <RecoilRoot>
+        <Handle />
+        <Probe onReady={(r) => (run = r)} />
+      </RecoilRoot>
+    );
+    return { view, run: (...args: any[]) => run(...args) };
+  };
+
+  it('sends one request for a press repeated while waiting', async () => {
+    const { run } = mount();
+    const sent: string[] = [];
+    const press = () => run((id: string) => sent.push(id), 'action:more:{}');
+    press();
+    press();
+    await act(async () => setSession('session-3'));
+    expect(sent).toEqual(['session-3']);
+  });
+
+  it('drops a waiting call without a word when its screen goes away', async () => {
+    const { view, run } = mount();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const sent: string[] = [];
+    run((id: string) => sent.push(id));
+    view.unmount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(sent).toEqual([]);
+    expect(toasts).toEqual([]);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });

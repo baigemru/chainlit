@@ -122,9 +122,15 @@ const CustomElement = memo(function CustomElement({
         apiClient.updateElement({ ...element, props: nextProps }, sessionId)
       ),
     deleteElement: () =>
-      withSession((sessionId) => apiClient.deleteElement(element, sessionId)),
+      withSession(
+        (sessionId) => apiClient.deleteElement(element, sessionId),
+        'delete'
+      ),
     callAction: (action) =>
-      withSession((sessionId) => apiClient.callAction(action, sessionId)),
+      withSession(
+        (sessionId) => apiClient.callAction(action, sessionId),
+        `action:${action.name}:${JSON.stringify(action.payload ?? {})}`
+      ),
     // `files` are the ids `useChatInteract().uploadFile` resolved to. They
     // ride beside the step, not in it: the server turns them into
     // `message.elements` only from `fileReferences`, so an element that put

@@ -117,6 +117,47 @@ SIDEBAR_SCENARIOS = (
         ),
     ),
     Scenario(
+        name="a phone declining the raise it was sent is applied and not answered",
+        why=(
+            "A phone keeps an unforced raise off its screen and says so. The "
+            "client is already showing the hidden panel, so an echo would be "
+            "a second render of a state it is in."
+        ),
+        given=_holding(CARDS),
+        when=(HELLO, Incoming("sidebar.user", {"op": "decline"})),
+        then=lambda result: (
+            assert_that(
+                len(_states(result)) == 1,
+                "a decline was echoed back at the client",
+            )
+            and assert_that(
+                result.state["sidebar_visible"] is False,
+                "the server did not put the declined raise away",
+            )
+        ),
+    ),
+    Scenario(
+        name="a decline of a frame the panel has moved past is dropped",
+        why=(
+            "The decline answers one frame. Behind it may be the application's "
+            "forced raise, already on the phone's screen; applied late, the "
+            "decline would shut what the person was meant to see. The frame "
+            "in flight is the answer, so nothing more is sent."
+        ),
+        given=_holding(CARDS),
+        when=(HELLO, Incoming("sidebar.user", {"op": "decline", "rev": 0})),
+        then=lambda result: (
+            assert_that(
+                len(_states(result)) == 1,
+                "a stale decline was answered",
+            )
+            and assert_that(
+                result.state["sidebar_visible"] is True,
+                "a stale decline put the panel away",
+            )
+        ),
+    ),
+    Scenario(
         name="a scalar made against a screen that has moved on is answered",
         why=(
             "Silence is the right answer only while the client is looking at "

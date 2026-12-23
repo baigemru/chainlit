@@ -440,10 +440,15 @@ class TestUserOps:
 
     async def test_a_decline_puts_away_the_raise_it_answers(self, session, furnished):
         session.sidebar.show()  # the application's raise, unforced
+        before = session.sidebar.rev
         decline = op(session, op="decline")
         assert apply_user_op(session, decline) is False
         assert session.sidebar.visible is False
+        assert session.sidebar.rev == before
         assert since(session, furnished) == []
+        # The person's own show right after, on the same rev, is silent too.
+        assert apply_user_op(session, op(op="show", rev=before)) is False
+        assert session.sidebar.visible is True
 
     async def test_a_stale_decline_leaves_the_forced_raise_behind_it_alone(
         self, ctx, session, furnished
@@ -459,6 +464,7 @@ class TestUserOps:
 
         assert apply_user_op(session, op(op="decline", rev=declined)) is False
         assert session.sidebar.visible is True
+        assert session.sidebar.rev == declined + 1
         assert since(session, frames) == []
 
     async def test_the_answer_to_a_topic_tap_is_forced(self, session):

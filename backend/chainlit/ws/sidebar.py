@@ -579,7 +579,8 @@ def apply_user_op(session: "Session", message: "SidebarUser") -> bool:
     The answer rule is the whole of the protocol here. A **scalar** move --
     ``hide``, ``show``, ``activate`` -- the client has already made locally,
     and echoing it would redraw the middle of a fast hide-then-show; it is
-    applied in silence, at the same ``rev``. A **structural** move (``close``, ``preview``) and
+    applied in silence, at the same ``rev``. ``decline`` -- the phone's, not
+    the person's -- is never answered: stale, it is dropped. A **structural** move (``close``, ``preview``) and
     every refusal answer with the full state, which is idempotent and
     overwrites whatever the client guessed. ``topic`` is structural too: it
     opens a topic's tab (``SidebarState.open_topic``), refused for a topic

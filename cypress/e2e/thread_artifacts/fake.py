@@ -34,7 +34,7 @@ class Product:
     """One kind of goods the demo can "find"."""
 
     key: str
-    #: Topic title, as the chip and the registry show it.
+    #: Topic title, as the registry and the topic tab show it.
     label: str
     #: Word stems a message is recognised by. Stems, because Russian inflects:
     #: "чехлы", "чехол", "чехлов" share none of their endings.

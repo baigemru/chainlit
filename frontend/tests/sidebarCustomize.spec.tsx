@@ -18,10 +18,13 @@ const tab = (name: string, title: string, extra = {}) => ({
   ...extra
 });
 
-vi.mock('@/components/LeftSidebar/usePinnedSections', () => ({
+vi.mock('@/components/LeftSidebar/usePinnedSections', async (original) => ({
+  // The real `toStore`: what «Готово» writes is part of what is tested.
+  ...(await original<object>()),
   usePinnedSections: () => ({
     shown: [tab('feed', 'Лента'), tab('trends', 'Тренды', { soon: true })],
     more: [tab('categories', 'Мои категории')],
+    auto: new Set<string>(),
     save,
     reset
   })

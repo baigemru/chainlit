@@ -19,7 +19,7 @@ import {
 } from '@/components/ui/sidebar';
 import { Switch } from '@/components/ui/switch';
 
-import { usePinnedSections } from './usePinnedSections';
+import { toStore, usePinnedSections } from './usePinnedSections';
 
 /** `list` with `name` moved to where `target` stands. */
 const moveTo = (list: string[], name: string, target: string) => {
@@ -96,7 +96,7 @@ function SectionRow({
  * back to the application's default, the cross leaves without storing.
  */
 export default function SidebarCustomize({ onClose }: { onClose: () => void }) {
-  const { shown, more, save, reset } = usePinnedSections();
+  const { shown, more, auto, save, reset } = usePinnedSections();
   const { t } = useTranslation();
   const [draft, setDraft] = useState<IPanelLayout>(() => ({
     order: shown.map((tab) => tab.name),
@@ -205,7 +205,7 @@ export default function SidebarCustomize({ onClose }: { onClose: () => void }) {
         <Button
           className="h-10 flex-1 rounded-[12px]"
           disabled={busy}
-          onClick={() => run(() => save(draft))}
+          onClick={() => run(() => save(toStore(draft, auto)))}
         >
           <Translator path="account.panel.done" />
         </Button>

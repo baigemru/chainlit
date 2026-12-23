@@ -11,6 +11,8 @@ import Icon from '@/components/Icon';
 import type { ResolvedTab } from '@/components/SchemaForm/resolve';
 import SoonChip from '@/components/SoonChip';
 import { Translator } from '@/components/i18n';
+import { useTranslation } from '@/components/i18n/Translator';
+import { Button } from '@/components/ui/button';
 import {
   SidebarGroup,
   SidebarGroupLabel,
@@ -79,7 +81,8 @@ function Row({ tab, active }: { tab: ResolvedTab; active?: string }) {
  *
  * When the application keeps a layout (`x-panel`), the sections the user
  * moved out sit under a folding «Ещё», and «Настроить разделы» opens the
- * editor in the panel's place (`onCustomize`).
+ * editor in the panel's place (`onCustomize`) -- a small icon on the
+ * caption's line, not a row of its own.
  *
  * Settings pages the application placed in the panel (`x-place: "panel"`,
  * e.g. «Настройки модулей») follow as rows of their own.
@@ -96,6 +99,7 @@ export default function PinnedAccount({
     usePinnedSections();
   // The section the account layer has open over the page, if any.
   const { section: active, link } = useAccountLayer();
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const expanded = open || more.some((tab) => tab.name === active);
 
@@ -103,9 +107,25 @@ export default function PinnedAccount({
 
   return (
     <SidebarGroup className="py-0">
-      {group ? (
-        <SidebarGroupLabel className="h-8 text-xs font-semibold">
-          {group}
+      {group || (customizable && onCustomize) ? (
+        <SidebarGroupLabel className="h-8 justify-between gap-2 pr-1 text-xs font-semibold">
+          <span className="truncate">{group}</span>
+          {customizable && onCustomize ? (
+            // A small icon on the caption's line, always visible (a phone
+            // has no hover): an editor of the list, not a row of it.
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              data-panel-customize=""
+              aria-label={t('account.panel.customize')}
+              title={t('account.panel.customize')}
+              onClick={onCustomize}
+              className="size-7 shrink-0 rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+            >
+              <SlidersHorizontal className="!size-[15px]" />
+            </Button>
+          ) : null}
         </SidebarGroupLabel>
       ) : null}
       <SidebarMenu>
@@ -156,18 +176,6 @@ export default function PinnedAccount({
             </SidebarMenuButton>
           </SidebarMenuItem>
         ))}
-        {customizable && onCustomize ? (
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              className="h-9 text-muted-foreground"
-              data-panel-customize=""
-              onClick={onCustomize}
-            >
-              <SlidersHorizontal className="!size-[17px]" />
-              <Translator path="account.panel.customize" />
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        ) : null}
       </SidebarMenu>
     </SidebarGroup>
   );

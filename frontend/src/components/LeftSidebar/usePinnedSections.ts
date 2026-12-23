@@ -16,28 +16,51 @@ const PANEL = '/project/account/panel';
 /**
  * Split the pinned sections by the user's layout: the panel's rows in the
  * user's order, then the ones under "more". A pinned section the layout does
- * not name -- one the application added since it was saved -- goes to the
- * end of the panel, so a new section is never hidden by an old choice.
+ * not name -- one the application added since it was saved, or the default
+ * layout naming nothing -- goes to the end of the panel, so a new section is
+ * never hidden by an old choice; unless it is `x-soon`: a section that opens
+ * nothing waits under "more" (`auto`) until it is ready, and then comes up by
+ * itself. A soon section the user put in the panel stays where they put it.
  */
 export const arrange = (
   tabs: ResolvedTab[],
   layout: IPanelLayout | undefined
-): { shown: ResolvedTab[]; more: ResolvedTab[] } => {
-  if (!layout) return { shown: tabs, more: [] };
+): { shown: ResolvedTab[]; more: ResolvedTab[]; auto: Set<string> } => {
+  if (!layout) return { shown: tabs, more: [], auto: new Set() };
   const byName = new Map(tabs.map((tab) => [tab.name, tab]));
-  const more = layout.more
-    .map((name) => byName.get(name))
-    .filter((tab): tab is ResolvedTab => !!tab);
   const placed = new Set([...layout.order, ...layout.more]);
+  const unplaced = tabs.filter((tab) => !placed.has(tab.name));
+  const auto = new Set(
+    unplaced.filter((tab) => tab.soon).map((tab) => tab.name)
+  );
+  const more = [
+    ...layout.more
+      .map((name) => byName.get(name))
+      .filter((tab): tab is ResolvedTab => !!tab),
+    ...unplaced.filter((tab) => auto.has(tab.name))
+  ];
   const shown = [
     ...layout.order
       .filter((name) => !layout.more.includes(name))
       .map((name) => byName.get(name))
       .filter((tab): tab is ResolvedTab => !!tab),
-    ...tabs.filter((tab) => !placed.has(tab.name))
+    ...unplaced.filter((tab) => !auto.has(tab.name))
   ];
-  return { shown, more };
+  return { shown, more, auto };
 };
+
+/**
+ * The layout to store from an edited one: a soon section the default put
+ * under "more" and the user left there is not written down, so it still
+ * comes up by itself once it is ready. Moved to the panel, it is the user's.
+ */
+export const toStore = (
+  draft: IPanelLayout,
+  auto: Set<string>
+): IPanelLayout => ({
+  order: draft.order,
+  more: draft.more.filter((name) => !auto.has(name))
+});
 
 /**
  * The pinned sections (`x-pinned`) as the user laid them out.
@@ -83,7 +106,10 @@ export function usePinnedSections() {
     return next;
   }, [apiClient, mutate]);
 
-  const { shown, more } = useMemo(() => arrange(tabs, layout), [tabs, layout]);
+  const { shown, more, auto } = useMemo(
+    () => arrange(tabs, layout),
+    [tabs, layout]
+  );
   const settings = useMemo(() => (form ? panelPages(form) : []), [form]);
 
   return {
@@ -93,6 +119,7 @@ export function usePinnedSections() {
     group: tabs[0]?.group,
     shown,
     more,
+    auto,
     settings,
     save,
     reset

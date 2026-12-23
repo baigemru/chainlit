@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type IJsonSchema, accountBadgeState } from '@chainlit/react-client';
 
 import PinnedAccount from '@/components/LeftSidebar/PinnedAccount';
+import { arrange, toStore } from '@/components/LeftSidebar/usePinnedSections';
+import type { ResolvedTab } from '@/components/SchemaForm/resolve';
 import { SidebarProvider } from '@/components/ui/sidebar';
 
 /**
@@ -46,6 +48,10 @@ vi.mock('@/components/i18n', () => ({
 
 // Desktop width: on a phone `Sidebar` is a Radix sheet, and this block is the
 // same rows either way.
+vi.mock('@/components/i18n/Translator', () => ({
+  useTranslation: () => ({ t: (key: string) => key })
+}));
+
 vi.mock('@/hooks/use-mobile', () => ({
   useIsMobile: () => false
 }));
@@ -348,11 +354,16 @@ describe('the user layout of the pinned sections', () => {
     ]);
   });
 
-  it('offers «Настроить разделы» and hands the click up', () => {
+  it('offers «Настроить разделы» as an icon on the caption line, not a row', () => {
     const onCustomize = vi.fn();
     mount('/', onCustomize);
 
-    screen.getByText('account.panel.customize').closest('button')!.click();
+    const button = screen.getByLabelText('account.panel.customize');
+    expect(button).toHaveAttribute('title', 'account.panel.customize');
+    // On the line of the group's caption, beside its text.
+    expect(button.closest('[data-sidebar="group-label"]')).not.toBeNull();
+    expect(button.closest('li')).toBeNull();
+    button.click();
     expect(onCustomize).toHaveBeenCalledOnce();
   });
 
@@ -360,7 +371,7 @@ describe('the user layout of the pinned sections', () => {
     configure({ enabled: true, title: '', schema: SCHEMA });
     mount('/', vi.fn());
 
-    expect(screen.queryByText('account.panel.customize')).toBeNull();
+    expect(screen.queryByLabelText('account.panel.customize')).toBeNull();
   });
 });
 
@@ -396,5 +407,53 @@ describe('the badge on a pinned row', () => {
     const { container } = mount();
 
     expect(container.querySelector('[data-panel-badge]')).toBeNull();
+  });
+});
+
+describe('arrange: a soon section waits under «Ещё»', () => {
+  const tab = (name: string, soon = false) =>
+    ({ name, title: name, soon }) as unknown as ResolvedTab;
+  const names = (tabs: ResolvedTab[]) => tabs.map((t) => t.name);
+  const TABS = [tab('feed', true), tab('reports'), tab('trends', true)];
+
+  it('folds every soon section the layout does not name, keeps the ready ones up', () => {
+    const { shown, more, auto } = arrange(TABS, { order: [], more: [] });
+
+    expect(names(shown)).toEqual(['reports']);
+    expect(names(more)).toEqual(['feed', 'trends']);
+    expect([...auto]).toEqual(['feed', 'trends']);
+  });
+
+  it('brings a section up by itself once it is ready', () => {
+    const ready = [tab('feed'), tab('reports'), tab('trends', true)];
+    const { shown, more } = arrange(ready, { order: [], more: [] });
+
+    expect(names(shown)).toEqual(['feed', 'reports']);
+    expect(names(more)).toEqual(['trends']);
+  });
+
+  it('respects a soon section the user put in the panel', () => {
+    const { shown, more } = arrange(TABS, {
+      order: ['trends', 'reports'],
+      more: []
+    });
+
+    expect(names(shown)).toEqual(['trends', 'reports']);
+    expect(names(more)).toEqual(['feed']);
+  });
+
+  it('does not store the default folding, so a ready section still comes up', () => {
+    const { auto } = arrange(TABS, { order: [], more: ['categories'] });
+
+    expect(
+      toStore(
+        { order: ['reports'], more: ['categories', 'feed', 'trends'] },
+        auto
+      )
+    ).toEqual({ order: ['reports'], more: ['categories'] });
+  });
+
+  it('changes nothing without a layout to keep', () => {
+    expect(names(arrange(TABS, undefined).shown)).toEqual(names(TABS));
   });
 });

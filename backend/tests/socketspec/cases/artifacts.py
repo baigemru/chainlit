@@ -101,7 +101,7 @@ ARTIFACTS_SCENARIOS = (
     Scenario(
         name="a move against the current revision is applied in silence",
         why=(
-            "The client moved its chip before it said so. An echo would redraw "
+            "The client moved its address before it said so. An echo would redraw "
             "the middle of a select-then-type, and the server's revision is "
             "left where the client's is, so the next tap is current too."
         ),
@@ -109,7 +109,7 @@ ARTIFACTS_SCENARIOS = (
         when=(
             HELLO,
             Incoming("artifacts.user", {"op": "select", "topic": "T1", "aid": "A1"}),
-            Incoming("artifacts.user", {"op": "clear"}),
+            Incoming("artifacts.user", {"op": "open", "topic": "T1", "aid": "A1"}),
             Incoming("artifacts.user", {"op": "select", "topic": "T2"}),
         ),
         then=lambda result: (

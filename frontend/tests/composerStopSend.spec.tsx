@@ -24,7 +24,11 @@ vi.mock('@/hooks/use-mobile', () => ({
   useIsMobile: () => false
 }));
 
-vi.mock('@chainlit/react-client', () => ({
+vi.mock('@chainlit/react-client', async () => ({
+  // The topic tab's helpers and atoms (owner 23.12): the real ones.
+  ...(await vi.importActual<
+    typeof import('../../libs/react-client/src/artifactsState')
+  >('../../libs/react-client/src/artifactsState')),
   useAuth: () => ({ user: undefined, data: undefined }),
   useChatData: () => ({
     askUser: undefined,

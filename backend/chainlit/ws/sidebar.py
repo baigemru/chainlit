@@ -42,6 +42,7 @@ __all__ = [
     "PREVIEW_SLOT",
     "REGISTRY_SLOT",
     "SIDEBAR_META_KEY",
+    "TOPIC_SLOT_PREFIX",
     "SidebarSlot",
     "SidebarState",
     "apply_user_op",
@@ -51,6 +52,7 @@ __all__ = [
     "sidebar_meta",
     "state_frame",
     "state_from_meta",
+    "topic_slot",
 ]
 
 PREVIEW_SLOT = "preview"
@@ -75,6 +77,25 @@ before it rather than after. Only ``unpin_registry`` takes it away; a
 leave it standing. Dunder-spelled like the metadata keys, because it is the
 engine's address and an application slot must not be able to collide with it.
 """
+
+TOPIC_SLOT_PREFIX = "__topic:"
+"""The tab a topic tapped in the history opens: ``__topic:T1``.
+
+What a topic *is* -- its artifacts, what each found, how it stands -- drawn
+by the client from the same tree as the registry, read-only: no slot of its
+own elements, for the registry's reason. One at a time, like ``preview``: a
+tap on another topic replaces it where it stands, and the topic's id is in
+the slot's id so the client knows which topic to draw without a field the
+wire does not have. Never persisted: it is where the user is looking now,
+and a resume a day later is not that. Dunder-spelled, so an application slot
+cannot collide with it.
+"""
+
+
+def topic_slot(topic: str) -> str:
+    """The slot id of a topic's tab."""
+    return f"{TOPIC_SLOT_PREFIX}{topic}"
+
 
 SIDEBAR_META_KEY = "__sidebar"
 """Where the thread row remembers its panel.
@@ -146,6 +167,8 @@ class SidebarState(msgspec.Struct):
       anything is in it, and a button that sometimes does nothing is worse
       than an empty frame.
 
+    A topic's tab (``TOPIC_SLOT_PREFIX``) is the other exception to the
+    second: drawn from the tree like the registry, it holds no elements.
     The pinned registry (``REGISTRY_SLOT``) is the one exception to the
     second and third: it is empty by design -- the client draws it from the
     artifact tree -- and it is not "contents", so a panel left holding only
@@ -226,6 +249,11 @@ class SidebarState(msgspec.Struct):
                 f"{REGISTRY_SLOT!r} is the pinned artifact registry; "
                 f"it holds no elements and is pinned with pin_registry()"
             )
+        if slot_id.startswith(TOPIC_SLOT_PREFIX):
+            raise ValueError(
+                f"{slot_id!r} is a topic's tab; it holds no elements and is "
+                f"opened by the user's tap (open_topic())"
+            )
         if not elements:
             return self.close_slot(slot_id)
 
@@ -280,6 +308,31 @@ class SidebarState(msgspec.Struct):
         self._settle_active()
         self.rev += 1
         return True
+
+    def open_topic(self, topic: str) -> None:
+        """Open a topic's tab, at the front and on screen.
+
+        Replaces the previous topic's tab where it stood, so a row of taps
+        is one tab that follows them. A tab of no elements, like the
+        registry's, and closable like a preview.
+        """
+        slot_id = topic_slot(topic)
+        index = next(
+            (
+                i
+                for i, slot in enumerate(self.slots)
+                if slot.id.startswith(TOPIC_SLOT_PREFIX)
+            ),
+            None,
+        )
+        fresh = SidebarSlot(id=slot_id, closable=True, persisted=False)
+        if index is None:
+            self._insert(fresh)
+        else:
+            self.slots[index] = fresh
+        self.active = slot_id
+        self.visible = True
+        self.rev += 1
 
     def unpin_registry(self) -> bool:
         """Take the registry tab away; say whether it was there.
@@ -526,7 +579,9 @@ def apply_user_op(session: "Session", message: "SidebarUser") -> bool:
     and echoing it would redraw the middle of a fast hide-then-show; it is
     applied in silence. A **structural** move (``close``, ``preview``) and
     every refusal answer with the full state, which is idempotent and
-    overwrites whatever the client guessed.
+    overwrites whatever the client guessed. ``topic`` is structural too: it
+    opens a topic's tab (``SidebarState.open_topic``), refused for a topic
+    the tree does not have.
 
     Silence is conditional on ``rev``, and that is what keeps the two sides
     from parting for good. The client quotes the revision it was last shown;
@@ -564,6 +619,14 @@ def apply_user_op(session: "Session", message: "SidebarUser") -> bool:
         # this one move of theirs is written down -- after the deletes above,
         # which is what the queue's order is for.
         _persist().patch_sidebar(session)
+        return True
+
+    if op == "topic":
+        topic = message.topic or ""
+        if session.artifacts.topic(topic) is not None:
+            # No metadata patch: the tab is not part of what the thread
+            # remembers (``TOPIC_SLOT_PREFIX``).
+            session.sidebar.open_topic(topic)
         return True
 
     element = session.find_element(message.element_id or "")

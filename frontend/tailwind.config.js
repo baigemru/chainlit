@@ -135,22 +135,6 @@ export default {
             boxShadow: '0 0 14px 2px hsl(var(--primary) / 0.45)',
             backgroundColor: 'hsl(var(--primary) / 0.17)'
           }
-        },
-        // The address chip over the composer, when the active topic changes
-        // -- by the user's tap or by the agent. Three runs of 0.6 s
-        // (`animate-chip-flash`), 1.8 s in all: long enough to be seen from
-        // the corner of the eye, short enough not to compete with the
-        // answer. Starts and ends transparent, so what stays is the chip.
-        'chip-flash': {
-          '0%, 100%': {
-            boxShadow: '0 0 0 0 transparent',
-            backgroundColor: 'transparent'
-          },
-          '50%': {
-            boxShadow:
-              '0 0 0 3px hsl(var(--primary) / 0.35), 0 0 14px 2px hsl(var(--primary) / 0.45)',
-            backgroundColor: 'hsl(var(--primary) / 0.35)'
-          }
         }
       },
       animation: {
@@ -160,8 +144,7 @@ export default {
         'command-shift': 'command-shift 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
         'slide-up': 'slide-up 0.2s cubic-bezier(0.34, 1.56, 0.64, 1)',
         'expand-width': 'expand-width 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
-        'handle-flash': 'handle-flash 1.2s ease-in-out 3',
-        'chip-flash': 'chip-flash 0.6s ease-in-out 3'
+        'handle-flash': 'handle-flash 1.2s ease-in-out 3'
       },
       transitionProperty: {
         'width-padding': 'width, padding'

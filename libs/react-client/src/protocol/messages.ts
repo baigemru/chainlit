@@ -71,6 +71,7 @@ export interface ArtifactNode {
   summary?: string;
   slot?: string | null;
   badge?: string | null;
+  created?: string | null;
   card?: null | ArtifactCard;
   cardStep?: string | null;
 }
@@ -98,7 +99,7 @@ export interface ArtifactsState {
 
 export interface ArtifactsUser {
   t: 'artifacts.user';
-  op: 'clear' | 'open' | 'select';
+  op: 'open' | 'select';
   topic?: string | null;
   aid?: string | null;
   rev?: number;
@@ -392,9 +393,10 @@ export interface SidebarState {
 
 export interface SidebarUser {
   t: 'sidebar.user';
-  op: 'activate' | 'close' | 'hide' | 'preview' | 'show';
+  op: 'activate' | 'close' | 'hide' | 'preview' | 'show' | 'topic';
   slot?: string | null;
   elementId?: string | null;
+  topic?: string | null;
   rev?: number;
 }
 

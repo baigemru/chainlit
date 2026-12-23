@@ -1,28 +1,24 @@
 import { submitMessage } from '../../support/testUtils';
 
 /**
- * One thread, many searches: two searches make two topics, the chip follows
- * the agent, the registry counts, and the third search hits the limit.
+ * One thread, many searches: two searches make two topics, a topic opens its
+ * tab and the composer's hint, the registry counts, and the third search
+ * hits the limit. There is no address chip (owner's decision 23.12).
  *
  * The selectors are the fork's components' contract with this spec, kept in
  * one place so a renamed attribute is one edit rather than a hunt. The fork's
  * own copy (counters, "New chat") is translated, so it is found by attribute
  * and never by text: the same spec has to pass in an en-US and a ru browser.
- * What *is* matched by text is the demo's -- topic titles, the chip's
- * "→ T1 · Смартфон · A1", which the client builds from them -- and that is
+ * What *is* matched by text is the demo's -- topic titles, and the topic
+ * tab's "T1 · Смартфон", which the client builds from them -- and that is
  * Russian on every machine.
  */
 const SEL = {
   card: (aid: string) => `[data-artifact-card="${aid}"]`,
   anyCard: '[data-artifact-card]',
-  chip: '#address-chip',
-  chipOpen: '#address-chip [data-chip-open]',
-  // The chip's registry, popover or sheet -- not the pinned panel tab, which
-  // draws the same component and stays mounted while another tab is on.
-  registry:
-    '#artifact-registry-popover [data-artifact-registry], #artifact-registry-sheet [data-artifact-registry]',
-  counters:
-    '#artifact-registry-popover [data-artifact-counters], #artifact-registry-sheet [data-artifact-counters]',
+  counters: '[data-slot-id="__artifacts"] [data-artifact-counters]',
+  topicTab: (tid: string) => `[data-slot-tab="__topic:${tid}"]`,
+  topicTabBody: (tid: string) => `[data-slot-id="__topic:${tid}"]`,
   slotTab: '[data-slot-tab]',
   registryTab: '[data-slot-tab="__artifacts"]',
   registryTabClose: '[data-close-slot="__artifacts"]',
@@ -50,15 +46,6 @@ function sendPhoto(text: string) {
   submitMessage(text);
 }
 
-/** The flash layer exists only while the chip is flashing; `''` when not. */
-function chipFlash() {
-  return cy
-    .get(SEL.chip)
-    .then(
-      ($chip) => $chip.find('[data-chip-flash]').attr('data-chip-flash') ?? ''
-    );
-}
-
 describe('Thread artifacts', () => {
   it('keeps two searches as two topics, one card each, up to the limit', () => {
     login();
@@ -75,7 +62,7 @@ describe('Thread artifacts', () => {
     cy.get(SEL.card('A1')).should('have.attr', 'data-status', 'running');
     cy.get(SEL.card('A1')).should('have.attr', 'data-status', 'ready');
     cy.get(SEL.card('A1')).should('have.length', 1);
-    cy.get(SEL.chip).should('contain', '→ T1 · Смартфон · A1');
+    cy.get('#address-chip').should('not.exist');
     cy.get('#side-view-title').should('contain', 'T1 · A1');
     cy.get(SEL.tab('A1')).find('[data-result-card]').should('have.length', 20);
 
@@ -93,19 +80,11 @@ describe('Thread artifacts', () => {
     cy.get(SEL.card('A1')).should('have.length', 1).and('contain', '40');
 
     // 2. New goods while A1 is chosen: a question with the price on the
-    //    button. The paid one starts T2, related to T1, and the agent's
-    //    switch flashes the chip.
-    chipFlash().then((before) => {
-      submitMessage('а теперь чехлы к нему');
-      cy.contains('button', 'Новый поиск: чехлы').click();
-
-      cy.get(SEL.card('A2')).should('have.attr', 'data-status', 'ready');
-      cy.get(SEL.card('A2')).should('have.length', 1);
-      cy.get(SEL.chip).should('contain', '→ T2 · Чехлы · A2');
-      cy.get(`${SEL.chip} [data-chip-flash]`)
-        .invoke('attr', 'data-chip-flash')
-        .should('not.equal', before);
-    });
+    //    button. The paid one starts T2, related to T1.
+    submitMessage('а теперь чехлы к нему');
+    cy.contains('button', 'Новый поиск: чехлы').click();
+    cy.get(SEL.card('A2')).should('have.attr', 'data-status', 'ready');
+    cy.get(SEL.card('A2')).should('have.length', 1);
 
     // The same registry in the pinned tab, still the last one with two
     // search tabs open beside it.
@@ -120,19 +99,31 @@ describe('Thread artifacts', () => {
     cy.get(SEL.registryTabClose).should('not.exist');
 
     // 3. The registry: two topics, and the search counter at its maximum.
-    cy.get(SEL.chipOpen).click();
-    cy.get(SEL.registry).should('be.visible');
-    cy.get(SEL.registry).find(SEL.topicSelect('T1')).should('exist');
-    cy.get(SEL.registry).find(SEL.topicSelect('T2')).should('exist');
+    cy.get(SEL.pinnedRegistry).find(SEL.topicSelect('T1')).should('exist');
     cy.get(SEL.counters)
       .should('contain', '2')
       .find('[data-full]')
       .should('exist');
 
-    // 4. Choosing T1 in the registry moves the chip back and closes it.
-    cy.get(SEL.registry).find(SEL.topicSelect('T1')).click();
-    cy.get(SEL.registry).should('not.exist');
-    cy.get(SEL.chip).should('contain', '→ T1 · Смартфон');
+    // 4. A topic opens its own tab -- what it holds, read-only -- and the
+    //    composer's placeholder says how to ask about it. Nothing is typed.
+    cy.get(SEL.pinnedRegistry).find(SEL.topicSelect('T1')).click();
+    cy.get(SEL.topicTab('T1')).should('contain', 'T1 · Смартфон');
+    cy.get(SEL.topicTabBody('T1'))
+      .find('[data-artifact-row="A1"]')
+      .should('exist');
+    cy.get(SEL.topicTabBody('T1'))
+      .find('[data-artifact-open]')
+      .should('not.exist');
+    cy.get('#chat-input')
+      .should('have.attr', 'placeholder')
+      .and('contain', 'Смартфон');
+    cy.get('#chat-input').should('have.value', '');
+    // Closed, the hint goes with it.
+    cy.get('[data-close-slot="__topic:T1"]').click();
+    cy.get('#chat-input')
+      .should('have.attr', 'placeholder')
+      .and('not.contain', 'Смартфон');
 
     // 5. A third search: refused before anything is spent, and the fork's
     //    bar offers a new chat.

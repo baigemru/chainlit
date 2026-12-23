@@ -622,7 +622,10 @@ a `KEPT` session keeps its live model, so an F5 is unchanged.
 **Artifacts: topics, the address, the card and the registry tab.** `cl.Artifacts` is the
 engine's projection of what one thread has found — topics, artifacts under them (a tree by
 `parent`), the active address `{topic, aid?}` and the limits — for the three places the client
-draws it: the chip over the composer, the registry «Всё в этом чате», the tree in the history.
+draws it: the registry «Всё в этом чате», a topic's tab, the tree in the history. There is no
+address chip (owner's decision 23.12): the address is a hint to the application's agent of
+what the person is looking at, carried on `message.address`; the user moves it by a tap on a
+topic or by opening an artifact, and `artifacts.user` has no `clear`.
 The data behind an artifact (cards, files) stays the application's; at a disagreement the
 application calls `replace(state)`. The model is `ws/artifacts.ArtifactsState`, by the pair
 `sidebar.py` / `ws/sidebar.py` and for its reason (`ws/session.py` cannot import a module that
@@ -669,6 +672,13 @@ reaches for `chainlit.context`). Every application mutation is one model change,
   `state_from_meta` keeps it although no row names it — it survives a reload and a cold resume
   without `on_chat_resume`. Its title travels as `""`: the client names it from its catalog
   (`artifacts.registry.tab`).
+- **A topic's tab.** A tap on a topic in the history sends `sidebar.user` op `topic`
+  (`topic` field): `SidebarState.open_topic` opens the reserved slot `__topic:<id>`
+  (`ws/sidebar.TOPIC_SLOT_PREFIX`), activates it and shows the panel — structural, answered with
+  the full `sidebar.state`; an unknown topic is a refusal. One at a time: another topic replaces
+  it where it stands. No elements (the client draws the topic's artifacts read-only from the
+  tree, with `ArtifactNode.created` — the application's date, or stamped on the first `upsert`),
+  closable, never persisted. `cl.Sidebar.set_slot` and the model refuse the prefix.
 
 **A message's buttons across a reload and a resume.** The client keeps actions in memory only,
 so a row of buttons under a message survives neither an F5 nor a resume unless the server gives

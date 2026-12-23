@@ -5,11 +5,7 @@ import {
   useRecoilValue,
   useSetRecoilState
 } from 'recoil';
-import {
-  elementSidebarNewsState,
-  elementSidebarState,
-  sessionIdState
-} from 'src/state';
+import { elementSidebarNewsState, elementSidebarState } from 'src/state';
 import { IElementSidebarState } from 'src/types';
 
 import {
@@ -18,11 +14,9 @@ import {
   IArtifactFocusRequest,
   IArtifactNode,
   IArtifactTopic,
-  IArtifactsPulse,
   IArtifactsState,
   artifactFocusRequestState,
   artifactNodeState,
-  artifactsPulseState,
   artifactsState,
   sameAddress
 } from './artifactsState';
@@ -30,8 +24,14 @@ import { useChatTransport } from './context';
 import { EMPTY_SIDEBAR, applySidebarOp } from './useElementSidebar';
 
 /**
- * The three things a person does to the thread's address, and the tree the
- * chip, the registry and the history list draw.
+ * The two things a person does to the thread's address, and the tree the
+ * registry, the topic tab and the history list draw.
+ *
+ * There is no chip and no "clear" (owner's decision 23.12): the address is
+ * the thread's inner state, a hint to the agent of what the person is
+ * looking at. A topic tapped in the history moves it quietly and opens the
+ * topic's tab; an artifact opened from the registry or its card moves it
+ * and brings its tab forward.
  *
  * A thin client, like the panel's: the operation is applied here at once and
  * `artifacts.user` tells the server which `rev` it was done against. The
@@ -50,7 +50,6 @@ import { EMPTY_SIDEBAR, applySidebarOp } from './useElementSidebar';
 
 export type ArtifactsOperation =
   | { op: 'select'; topic: string; aid?: string }
-  | { op: 'clear' }
   | { op: 'open'; aid: string };
 
 /**
@@ -67,11 +66,8 @@ export const applyArtifactsOp = (
   state: IArtifactsState,
   operation: ArtifactsOperation
 ): IArtifactsState => {
-  let active: IArtifactAddress | null;
+  let active: IArtifactAddress;
   switch (operation.op) {
-    case 'clear':
-      active = null;
-      break;
     case 'select': {
       if (!state.topics.some((topic) => topic.id === operation.topic)) {
         return state;
@@ -97,34 +93,6 @@ export const applyArtifactsOp = (
 };
 
 /**
- * Fold one change of the tree into the chip's flash counter.
- *
- * The flash says "what you are writing about just changed", so it follows
- * `active` and nothing else: a card filling in, a new artifact in the same
- * topic, a frame restating the same address after a reconnect -- quiet. Who
- * changed it does not matter: the agent's switch and the person's own tap
- * both flash (owner's decision 20.12, as the brief says "человеком или
- * агентом").
- *
- * The first frame of a session is a baseline: the handshake restates the
- * address the server holds, and flashing for it would flash on every page
- * load. `pulse` survives the session change so the next flash gets a key the
- * chip has not used yet.
- *
- * Returns `pulse` itself when nothing changed.
- */
-export const noteArtifactsPulse = (
-  pulse: IArtifactsPulse,
-  previous: IArtifactsState,
-  next: IArtifactsState,
-  session: string | undefined
-): IArtifactsPulse => {
-  if (pulse.session !== session) return { session, pulse: pulse.pulse };
-  if (sameAddress(previous.active, next.active)) return pulse;
-  return { session, pulse: pulse.pulse + 1 };
-};
-
-/**
  * What the first frames of a session do to a pending focus request.
  *
  * `keep` is false once the request has had its answer, applied or not.
@@ -132,11 +100,8 @@ export const noteArtifactsPulse = (
  * session the tap was made in, still talking until `clear()` detaches it,
  * and must neither apply the request there nor throw it away. A first frame
  * from a thread other than the request's drops it (see
- * `artifactFocusRequestState`). In the right thread the node is looked up
- * in the frame itself: an artifact that is gone, or that moved to another
- * topic, drops the request rather than falling back to the topic -- the
- * person asked for that artifact, and a different place without a word is
- * worse than the thread opening where it was.
+ * `artifactFocusRequestState`); in the right thread the topic, when it is
+ * still there, is chosen -- which opens its tab, as a tap in place would.
  */
 export const resolveArtifactFocus = (
   request: IArtifactFocusRequest,
@@ -146,12 +111,6 @@ export const resolveArtifactFocus = (
 ): { keep: boolean; operation?: ArtifactsOperation } => {
   if (!first) return { keep: true };
   if (sessionThread !== request.threadId) return { keep: false };
-  if (request.aid !== undefined) {
-    const node = state.artifacts.find((n) => n.id === request.aid);
-    return node && node.topic === request.topic
-      ? { keep: false, operation: { op: 'open', aid: node.id } }
-      : { keep: false };
-  }
   return state.topics.some((topic) => topic.id === request.topic)
     ? { keep: false, operation: { op: 'select', topic: request.topic } }
     : { keep: false };
@@ -176,9 +135,6 @@ const sendArtifactsOp = (
   operation: ArtifactsOperation
 ): void => {
   switch (operation.op) {
-    case 'clear':
-      transport.send({ t: 'artifacts.user', op: 'clear', rev: state.rev });
-      return;
     case 'select':
       transport.send({
         t: 'artifacts.user',
@@ -201,13 +157,15 @@ const sendArtifactsOp = (
 };
 
 /**
- * The panel half of a choice: bring the node's tab forward, and for `open`
- * raise the panel. The same two operations `useElementSidebar().dispatch`
+ * The panel half of a choice. A topic alone opens the topic's tab -- the
+ * engine's, drawn from the tree (`topicSlot`), structural, so the server
+ * answers with the panel. An artifact brings its tab forward, and for
+ * `open` raises the panel. The same operations `useElementSidebar().dispatch`
  * would make, written into the same atom and said with the same frames;
  * spelled out here because the focus request is answered from the frame
  * handler, which must not subscribe every caller of `useChatSession` to the
- * panel. A slot the panel does not hold is left alone: the server calls the
- * application's `on_artifact_select`, which refills it.
+ * panel. An artifact slot the panel does not hold is left alone: the server
+ * calls the application's `on_artifact_select`, which refills it.
  */
 const followInPanel = (
   set: SetRecoil,
@@ -216,15 +174,26 @@ const followInPanel = (
   state: IArtifactsState,
   operation: ArtifactsOperation
 ): void => {
-  if (operation.op === 'clear' || operation.aid === undefined) return;
-  const aid = operation.aid;
+  if (operation.op === 'select' && operation.aid === undefined) {
+    transport.send({
+      t: 'sidebar.user',
+      op: 'topic',
+      topic: operation.topic,
+      rev: panel.rev
+    });
+    set(
+      elementSidebarState,
+      applySidebarOp(panel, { op: 'topic', topic: operation.topic })
+    );
+    return;
+  }
+  const aid = operation.aid!;
   const slot = state.artifacts.find((n) => n.id === aid)?.slot;
   if (!slot || !panel.slots.some((s) => s.id === slot)) return;
   transport.send({ t: 'sidebar.user', op: 'activate', slot, rev: panel.rev });
   let next = applySidebarOp(panel, { op: 'activate', slot });
   // `select` switches the tab only: on a phone the panel is a sheet over the
-  // feed, and a choice made in the chip must not bury the conversation it
-  // was for. `open` is a request to see it.
+  // feed. `open` is a request to see it.
   if (operation.op === 'open') {
     transport.send({ t: 'sidebar.user', op: 'show', rev: panel.rev });
     next = applySidebarOp(next, { op: 'show' });
@@ -322,17 +291,9 @@ const useArtifacts = () => {
         const panel =
           snapshot.getLoadable(elementSidebarState).valueMaybe() ??
           EMPTY_SIDEBAR;
-        const session = snapshot.getLoadable(sessionIdState).valueMaybe();
-        const next = performArtifactsOp(
-          set,
-          transport,
-          previous,
-          panel,
-          operation
-        );
-        set(artifactsState, next);
-        set(artifactsPulseState, (pulse) =>
-          noteArtifactsPulse(pulse, previous, next, session)
+        set(
+          artifactsState,
+          performArtifactsOp(set, transport, previous, panel, operation)
         );
       },
     [transport]
@@ -350,21 +311,18 @@ const useArtifacts = () => {
     [apply]
   );
 
-  const clear = useCallback(() => apply({ op: 'clear' }), [apply]);
-
   return {
     state,
-    /** What the chip shows, and what the next message is sent about. */
+    /** The thread's address: what the next message carries as a hint. */
     address: state.active,
     tree,
     select,
-    clear,
     open
   };
 };
 
 /**
- * Ask for another thread to open on one of its nodes.
+ * Ask for another thread to open on one of its topics.
  *
  * Only the request: the caller navigates, and the frame handler of the
  * session that opens there does the rest (`artifactFocusRequestState`).
@@ -374,24 +332,13 @@ const useArtifacts = () => {
 const useArtifactFocusRequest = () => {
   const set = useSetRecoilState(artifactFocusRequestState);
   return useCallback(
-    (threadId: string, topic: string, aid?: string) =>
-      set({ threadId, topic, ...(aid !== undefined ? { aid } : {}) }),
+    (threadId: string, topic: string) => set({ threadId, topic }),
     [set]
   );
 };
-
-/** The chip's flash key. Use it as `key={pulse}` on the flashing layer. */
-const useArtifactsPulse = (): { pulse: number } => ({
-  pulse: useRecoilValue(artifactsPulseState).pulse
-});
 
 /** One artifact's node, for its feed card. `undefined` until a frame names it. */
 const useArtifactNode = (aid: string): IArtifactNode | undefined =>
   useRecoilValue(artifactNodeState(aid));
 
-export {
-  useArtifacts,
-  useArtifactsPulse,
-  useArtifactNode,
-  useArtifactFocusRequest
-};
+export { useArtifacts, useArtifactNode, useArtifactFocusRequest };

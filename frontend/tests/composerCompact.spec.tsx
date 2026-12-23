@@ -6,6 +6,9 @@ import MessageComposer from '@/components/chat/MessageComposer';
 
 import { IAttachment, attachmentsState } from '@/state/chat';
 
+import { artifactsState } from '../../libs/react-client/src/artifactsState';
+import { elementSidebarState } from '../../libs/react-client/src/state';
+
 const mockUseIsMobile = vi.fn();
 const mockSpontaneousUpload = vi.fn();
 const mockSidebarAvailable = vi.fn();
@@ -18,7 +21,11 @@ vi.mock('@/hooks/use-mobile', () => ({
 
 // The composer's own data, all of it inert: what is under test is where the
 // three controls land, not what they do.
-vi.mock('@chainlit/react-client', () => ({
+vi.mock('@chainlit/react-client', async () => ({
+  // The topic tab's helpers and atoms (owner 23.12): the real ones.
+  ...(await vi.importActual<
+    typeof import('../../libs/react-client/src/artifactsState')
+  >('../../libs/react-client/src/artifactsState')),
   // A login and somewhere to persist to is what `useHasLeftSidebar` asks for;
   // one switch drives both, because what the cases care about is whether a
   // thread history exists at all, not which half of the predicate is missing.
@@ -65,8 +72,11 @@ vi.mock('@/hooks/useOpenThread', () => ({
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, options?: { defaultValue?: string }) =>
-      options?.defaultValue ?? key,
+    t: (key: string, options?: Record<string, string>) =>
+      (options?.defaultValue ?? key).replace(
+        /{{(\w+)}}/g,
+        (_, name: string) => options?.[name] ?? ''
+      ),
     ready: true,
     i18n: { exists: () => true }
   })
@@ -74,10 +84,36 @@ vi.mock('react-i18next', () => ({
 
 const noop = () => undefined;
 
-const renderComposer = (attachments: IAttachment[] = []) =>
+const renderComposer = (attachments: IAttachment[] = [], topicTab = false) =>
   render(
     <RecoilRoot
-      initializeState={({ set }) => set(attachmentsState, attachments)}
+      initializeState={({ set }) => {
+        set(attachmentsState, attachments);
+        if (!topicTab) return;
+        // A tap on T1 in the history: its tab in the panel, its title in
+        // the tree.
+        set(artifactsState, {
+          topics: [{ id: 'T1', title: 'роутер', related: [] }],
+          artifacts: [],
+          active: { topic: 'T1' },
+          limits: null,
+          rev: 1
+        });
+        set(elementSidebarState, {
+          slots: [
+            {
+              id: '__topic:T1',
+              title: '',
+              elements: [],
+              closable: true,
+              canvas: false
+            }
+          ],
+          active: '__topic:T1',
+          visible: true,
+          rev: 1
+        });
+      }}
     >
       <MessageComposer
         fileSpec={{ maxSizeMb: 500, maxFiles: 20, accept: {} }}
@@ -232,5 +268,17 @@ describe('the placeholder', () => {
     renderComposer();
 
     expect(input().getAttribute('placeholder')).toBe('Add a correction');
+  });
+
+  it('asks about the topic whose tab a tap in the history opened', () => {
+    // Over the conversation's own words too: the tap is the latest choice.
+    mockUseIsMobile.mockReturnValue(false);
+    mockComposer.mockReturnValue({ placeholder: 'Add a correction' });
+
+    renderComposer([], true);
+
+    expect(input().getAttribute('placeholder')).toBe('Ask about “роутер”…');
+    // Only a placeholder: nothing is written into the field.
+    expect((input() as HTMLTextAreaElement).value ?? '').toBe('');
   });
 });

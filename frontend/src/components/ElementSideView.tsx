@@ -5,10 +5,14 @@ import { useTranslation } from 'react-i18next';
 import { selector, useRecoilValue } from 'recoil';
 
 import {
+  IArtifactNode,
   IElementSidebarSlot,
+  TOPIC_SLOT_PREFIX,
+  artifactTopicState,
   askUserState,
   findMessageById,
   messagesState,
+  topicOfPanel,
   useArtifacts,
   useElementSidebar,
   useFreshSlots
@@ -98,21 +102,32 @@ const askClaimsScreenState = selector<boolean>({
 const REGISTRY_SLOT = '__artifacts';
 
 /**
- * Its title is the client's: the server cannot know the reader's language,
- * so the slot travels with `title: ""` and the catalog names it.
+ * The engine's tabs are titled by the client: the server cannot know the
+ * reader's language, so they travel with `title: ""`. The registry is named
+ * by the catalog, a topic's tab by its topic -- «T1 · Роутер».
  */
 const useSlotTitle = () => {
   const { t } = useTranslation();
-  return (slot: IElementSidebarSlot | undefined): string =>
-    slot?.id === REGISTRY_SLOT
-      ? t('artifacts.registry.tab', { defaultValue: 'Everything in this chat' })
-      : (slot?.title ?? '');
+  const { state } = useElementSidebar();
+  const topicId = topicOfPanel(state);
+  const topic = useRecoilValue(artifactTopicState(topicId ?? ''));
+  return (slot: IElementSidebarSlot | undefined): string => {
+    if (slot?.id === REGISTRY_SLOT) {
+      return t('artifacts.registry.tab', {
+        defaultValue: 'Everything in this chat'
+      });
+    }
+    if (slot?.id.startsWith(TOPIC_SLOT_PREFIX)) {
+      const id = slot.id.slice(TOPIC_SLOT_PREFIX.length);
+      return topic && topic.id === id ? `${topic.id} · ${topic.title}` : id;
+    }
+    return slot?.title ?? '';
+  };
 };
 
 /**
- * The registry in the tab: the same `ArtifactRegistry` the chip's sheet
- * draws, and the same `useArtifacts` actions, so a row chooses and its arrow
- * opens exactly as they do there -- the panel half included, which is
+ * The registry in the tab: a topic's heading opens the topic's tab, an
+ * artifact's row opens its result -- the panel half included, which is
  * `useArtifacts`' own and never a `sidebar.user` from here.
  *
  * Its own component so that only a panel *holding* the registry subscribes
@@ -124,8 +139,44 @@ const RegistryTab = () => {
     <ArtifactRegistry
       state={state}
       tree={tree}
-      onSelect={select}
+      onTopic={select}
       onOpen={open}
+    />
+  );
+};
+
+/**
+ * A topic's tab (owner's decision 23.12): what the topic holds -- each
+ * artifact's kind, what it found, its status and date -- and nothing to
+ * press but «Open result» for a result whose tab is already in the panel,
+ * which only brings that tab forward: no payment, no move of the address.
+ */
+const TopicTab = ({ topic }: { topic: string }) => {
+  const { t } = useTranslation();
+  const { state, tree } = useArtifacts();
+  const { state: panel, dispatch } = useElementSidebar();
+  const mine = tree.filter((item) => item.topic.id === topic);
+  if (!mine.length) {
+    return (
+      <p data-topic-gone className="text-sm text-muted-foreground">
+        {t('artifacts.topic.gone', {
+          defaultValue: 'This topic is no longer in the chat.'
+        })}
+      </p>
+    );
+  }
+  const resultLink = (node: IArtifactNode) => {
+    const slot = node.slot;
+    return slot && panel.slots.some((s) => s.id === slot)
+      ? () => dispatch({ op: 'activate', slot })
+      : undefined;
+  };
+  return (
+    <ArtifactRegistry
+      state={state}
+      tree={mine}
+      counters={false}
+      resultLink={resultLink}
     />
   );
 };
@@ -172,6 +223,8 @@ const Bodies = ({
     >
       {slot.id === REGISTRY_SLOT ? (
         <RegistryTab />
+      ) : slot.id.startsWith(TOPIC_SLOT_PREFIX) ? (
+        <TopicTab topic={slot.id.slice(TOPIC_SLOT_PREFIX.length)} />
       ) : (
         slot.elements.map((element) => (
           <Element key={element.id} element={element} />

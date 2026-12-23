@@ -49,6 +49,10 @@ let messages: IStep[];
 // from its own `node_modules`, and an atom registered with that copy is
 // missing from this `RecoilRoot`.
 vi.mock('@chainlit/react-client', async () => ({
+  // The topic tab's helpers and atoms (owner 23.12): the real ones.
+  ...(await vi.importActual<
+    typeof import('../../libs/react-client/src/artifactsState')
+  >('../../libs/react-client/src/artifactsState')),
   ...(await vi.importActual<typeof import('../../libs/react-client/src/state')>(
     '../../libs/react-client/src/state'
   )),

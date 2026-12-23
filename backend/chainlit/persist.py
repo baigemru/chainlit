@@ -305,8 +305,8 @@ def patch_artifacts(session: "Session") -> None:
 
     On every mutation, the user's choice of address included -- unlike the
     panel's ``activate``. The address is what the next message is about, and
-    a crash that put the chip back on yesterday's topic would send the
-    user's next sentence somewhere they did not point it. An empty tree is
+    a crash that put it back on yesterday's topic would give the agent
+    the wrong hint for the user's next sentence. An empty tree is
     written as ``None``, which deletes the key.
     """
     writer = writer_of(session)

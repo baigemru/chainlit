@@ -14,6 +14,7 @@ import ElementSideView from '@/components/ElementSideView';
 import { ResizablePanelGroup } from '@/components/ui/resizable';
 
 import ru from '../../backend/chainlit/translations/ru.json';
+import { artifactsState } from '../../libs/react-client/src/artifactsState';
 import { purchase } from './artifactsFixture';
 
 /**
@@ -54,6 +55,9 @@ vi.mock('@chainlit/react-client', async (importOriginal) => {
     ...(await vi.importActual<
       typeof import('../../libs/react-client/src/utils/message')
     >('../../libs/react-client/src/utils/message')),
+    ...(await vi.importActual<
+      typeof import('../../libs/react-client/src/artifactsState')
+    >('../../libs/react-client/src/artifactsState')),
     useElementSidebar: () => ({ state, dispatch: mockDispatch }),
     useFreshSlots: () => new Set(),
     useArtifacts: () => {
@@ -96,7 +100,17 @@ const mount = () =>
     <ResizablePanelGroup direction="horizontal">
       <ElementSideView />
     </ResizablePanelGroup>,
-    { wrapper: RecoilRoot }
+    {
+      // The live tree in its atom, as frames put it there: the topic tab's
+      // title reads it directly.
+      wrapper: ({ children }) => (
+        <RecoilRoot
+          initializeState={({ set }) => set(artifactsState, purchase())}
+        >
+          {children}
+        </RecoilRoot>
+      )
+    }
   );
 
 const tabs = () =>
@@ -144,13 +158,15 @@ describe('the pinned registry tab', () => {
     expect(tabs()).toEqual(['cards', 'preview', REGISTRY]);
   });
 
-  it('a row chooses and its arrow opens, through useArtifacts', () => {
+  it('a topic opens its tab and a row opens its result, through useArtifacts', () => {
     mount();
     const body = document.querySelector(`[data-slot-id="${REGISTRY}"]`)!;
-    fireEvent.click(body.querySelector('[data-artifact-select="A1"]')!);
-    expect(mockSelect).toHaveBeenCalledWith('T1', 'A1');
+    fireEvent.click(body.querySelector('[data-topic-select="T1"]')!);
+    expect(mockSelect).toHaveBeenCalledWith('T1');
     fireEvent.click(body.querySelector('[data-artifact-open="A1"]')!);
     expect(mockOpen).toHaveBeenCalledWith('A1');
+    // One button per row: there is no address to "choose" without opening.
+    expect(body.querySelector('[data-artifact-select]')).toBeNull();
     // Never a panel op of its own: the panel half is useArtifacts'.
     expect(mockDispatch).not.toHaveBeenCalled();
   });
@@ -162,6 +178,59 @@ describe('the pinned registry tab', () => {
       'Everything in this chat'
     );
     expect(document.querySelector('[data-close-slot]')).toBeNull();
+  });
+});
+
+describe('a topic’s tab', () => {
+  const topicTab = (topic: string): IElementSidebarSlot =>
+    slot(`__topic:${topic}`, { title: '', elements: [] });
+
+  it('is titled by its topic and lists its artifacts, read-only', () => {
+    state = {
+      slots: [slot('art-A1'), topicTab('T1'), registry()],
+      active: '__topic:T1',
+      visible: true,
+      rev: 2
+    };
+    mount();
+    const pill = document.querySelector('[data-slot-tab="__topic:T1"]')!;
+    expect(pill.textContent).toBe('T1 · Смартфон Xiaomi');
+    const body = document.querySelector('[data-slot-id="__topic:T1"]')!;
+    expect(
+      Array.from(body.querySelectorAll('[data-artifact-row]')).map((row) =>
+        row.getAttribute('data-artifact-row')
+      )
+    ).toEqual(['A1', 'A1.1', 'A1.2']);
+    // Information: what each found, its status -- and nothing to press but
+    // the one link to a result tab already open.
+    expect(body.textContent).toContain('20 карточек, ¥410–980');
+    expect(body.querySelectorAll('[data-status]')).toHaveLength(3);
+    expect(body.querySelector('[data-artifact-open]')).toBeNull();
+    expect(body.querySelector('[data-topic-select]')).toBeNull();
+    const buttons = Array.from(body.querySelectorAll('button'));
+    expect(buttons.map((b) => b.getAttribute('data-artifact-result'))).toEqual([
+      'A1'
+    ]);
+    fireEvent.click(buttons[0]);
+    expect(mockDispatch).toHaveBeenCalledWith({
+      op: 'activate',
+      slot: 'art-A1'
+    });
+    expect(mockSelect).not.toHaveBeenCalled();
+    expect(mockOpen).not.toHaveBeenCalled();
+  });
+
+  it('can be closed like any tab', () => {
+    state = {
+      slots: [slot('cards'), topicTab('T2')],
+      active: '__topic:T2',
+      visible: true,
+      rev: 2
+    };
+    mount();
+    expect(
+      document.querySelector('[data-close-slot="__topic:T2"]')
+    ).not.toBeNull();
   });
 });
 

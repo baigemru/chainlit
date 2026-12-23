@@ -14,8 +14,8 @@ export const isAtLimit = (count: IArtifactCount | undefined): boolean =>
  * the history tree ends with.
  *
  * The numbers are the server's: it counts roots as searches and topics as
- * topics, once, in the model. Nothing here recounts the tree, so the chip,
- * the registry and the history cannot disagree about what a search is.
+ * topics, once, in the model. Nothing here recounts the tree, so the limit
+ * bar, the registry and the history cannot disagree about what a search is.
  * A count the application gave no ceiling is said without "из"; a thread
  * whose application set no limits at all has no counters, and the caller
  * draws nothing.

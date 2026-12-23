@@ -45,7 +45,6 @@ vi.mock('@chainlit/react-client', async (importOriginal) => ({
       address: state.active,
       tree: buildArtifactTree(state),
       select: mockSelect,
-      clear: vi.fn(),
       open: mockOpen
     };
   }
@@ -154,11 +153,15 @@ describe('the tree under a thread in the history', () => {
     ).toBeNull();
     expect(tree('t-1')!.textContent).toContain('Смартфон Xiaomi');
     expect(tree('t-1')!.textContent).not.toContain('Ночник');
+    // The focused topic is marked; an artifact never is -- it is information.
     expect(
       document
-        .querySelector('[data-tree-artifact="A2"]')!
+        .querySelector('[data-tree-topic="T2"]')!
         .hasAttribute('data-active')
     ).toBe(true);
+    expect(
+      document.querySelector('[data-tree-artifact][data-active]')
+    ).toBeNull();
     // The searches counter closes the current thread's tree.
     expect(
       tree('t-1')!.querySelector('[data-artifact-counters]')!.textContent
@@ -194,7 +197,7 @@ describe('the tree under a thread in the history', () => {
     expect(document.querySelector('[data-tree-toggle]')).toBeNull();
     expect(ids('[data-tree-topic]')).toEqual(['T1', 'T2']);
     expect(ids('[data-tree-artifact]')).toEqual(['A1']);
-    // Another thread's address is not this chat's chip, and has no counter.
+    // Another thread's address is not this chat's focus, and has no counter.
     expect(document.querySelector('[data-active]')).toBeNull();
     expect(tree('t-2')!.querySelector('[data-artifact-counters]')).toBeNull();
   });
@@ -207,18 +210,27 @@ describe('the tree under a thread in the history', () => {
     expect(ids('[data-tree-topic]')).toEqual(['T1', 'T2']);
     expect(ids('[data-tree-artifact]')).toEqual(['A1', 'A1.1', 'A1.2', 'A2']);
     expect(
-      document.querySelector('[data-tree-artifact="A2"]')!.className
+      document.querySelector('[data-tree-topic="T2"]')!.className
     ).toContain('bg-sidebar-accent');
   });
 
-  it('in the current thread a topic chooses and an artifact opens', () => {
+  it('in the current thread a topic opens its tab; an artifact is not pressable', () => {
     render(<ThreadArtifactTree thread={{ id: 't-1' }} current />);
 
     fireEvent.click(document.querySelector('[data-tree-topic="T1"]')!);
+    // Topic alone: `useArtifacts().select` opens the topic tab and moves
+    // the address quietly.
     expect(mockSelect).toHaveBeenCalledWith('T1');
 
-    fireEvent.click(document.querySelector('[data-tree-artifact="A1.1"]')!);
-    expect(mockOpen).toHaveBeenCalledWith('A1.1');
+    // An artifact row: no button, no pointer, no hover -- and a click on it
+    // does nothing (owner 23.12, docs/ui_affordance_rules).
+    const row = document.querySelector('[data-tree-artifact="A1.1"]')!;
+    expect(row.tagName).toBe('DIV');
+    expect(row.closest('button')).toBeNull();
+    expect(row.className).not.toMatch(/hover:|cursor-pointer/);
+    fireEvent.click(row);
+    expect(mockOpen).not.toHaveBeenCalled();
+    expect(mockSelect).toHaveBeenCalledTimes(1);
     expect(document.querySelector('#elsewhere')).toBeNull();
   });
 
@@ -243,7 +255,7 @@ describe('the tree under a thread in the history', () => {
     ).toBe('A1Поиск по описанию');
   });
 
-  it('in another thread a tap is the way into it, on the node tapped', () => {
+  it('in another thread a tap on a topic is the way into it', () => {
     render(
       <ThreadArtifactTree
         thread={{ id: 't-2', metadata: record(lamp()) }}
@@ -255,12 +267,11 @@ describe('the tree under a thread in the history', () => {
     fireEvent.click(document.querySelector('[data-tree-topic="T2"]')!);
 
     expect(mockSelect).not.toHaveBeenCalled();
-    // A topic: the request names it alone.
-    expect(mockFocus).toHaveBeenCalledWith('t-2', 'T2', undefined);
+    expect(mockFocus).toHaveBeenCalledWith('t-2', 'T2');
     expect(document.querySelector('#elsewhere')).not.toBeNull();
   });
 
-  it('asks for an artifact together with its topic', () => {
+  it('an artifact of another thread is not a way into it either', () => {
     render(
       <ThreadArtifactTree
         thread={{ id: 't-2', metadata: record(lamp()) }}
@@ -272,8 +283,8 @@ describe('the tree under a thread in the history', () => {
     fireEvent.click(document.querySelector('[data-tree-artifact="A1"]')!);
 
     expect(mockOpen).not.toHaveBeenCalled();
-    expect(mockFocus).toHaveBeenCalledWith('t-2', 'T1', 'A1');
-    expect(document.querySelector('#elsewhere')).not.toBeNull();
+    expect(mockFocus).not.toHaveBeenCalled();
+    expect(document.querySelector('#elsewhere')).toBeNull();
   });
 
   it('closes the history sheet on a phone, as in the current thread', () => {
@@ -311,7 +322,7 @@ describe('the tree under a thread in the history', () => {
 
     fireEvent.click(document.querySelector('[data-tree-topic="T2"]')!);
 
-    expect(mockFocus).toHaveBeenCalledWith('t-2', 'T2', undefined);
+    expect(mockFocus).toHaveBeenCalledWith('t-2', 'T2');
     expect(document.querySelector('#elsewhere')).not.toBeNull();
     expect(sheet!.openMobile).toBe(false);
   });

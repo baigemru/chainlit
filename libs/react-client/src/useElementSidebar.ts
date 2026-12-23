@@ -10,6 +10,7 @@ import {
 } from 'src/state';
 import { IElementSidebarState, IMessageElement } from 'src/types';
 
+import { TOPIC_SLOT_PREFIX, topicSlot } from './artifactsState';
 import { useChatTransport } from './context';
 
 /**
@@ -32,7 +33,8 @@ export type SidebarOperation =
   | { op: 'show' }
   | { op: 'activate'; slot: string }
   | { op: 'close'; slot: string }
-  | { op: 'preview'; element: IMessageElement };
+  | { op: 'preview'; element: IMessageElement }
+  | { op: 'topic'; topic: string };
 
 /** The slot a click in the feed lands in. Named the same on both sides. */
 export const PREVIEW_SLOT = 'preview';
@@ -91,6 +93,25 @@ export const applySidebarOp = (
       // A click in the feed is a request to *see* something, so it opens the
       // panel as well as filling it.
       return { ...state, slots, active: PREVIEW_SLOT, visible: true };
+    }
+    case 'topic': {
+      // One topic tab, replaced where it stands, as the server does it.
+      const id = topicSlot(operation.topic);
+      const slot = {
+        id,
+        title: '',
+        elements: [],
+        closable: true,
+        canvas: false
+      };
+      const index = state.slots.findIndex((s) =>
+        s.id.startsWith(TOPIC_SLOT_PREFIX)
+      );
+      const slots =
+        index < 0
+          ? [...state.slots, slot]
+          : state.slots.map((existing, i) => (i === index ? slot : existing));
+      return { ...state, slots, active: id, visible: true };
     }
   }
 };
@@ -321,6 +342,14 @@ const send = (
         t: 'sidebar.user',
         op: 'preview',
         elementId: operation.element.id,
+        rev
+      });
+      return;
+    case 'topic':
+      transport.send({
+        t: 'sidebar.user',
+        op: 'topic',
+        topic: operation.topic,
         rev
       });
       return;

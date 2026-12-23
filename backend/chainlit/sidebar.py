@@ -30,6 +30,7 @@ from chainlit.protocol.payloads import Element as ElementPayload
 from chainlit.ws.sidebar import (
     PREVIEW_SLOT,
     REGISTRY_SLOT,
+    TOPIC_SLOT_PREFIX,
     SidebarState,
     release,
     row_id,
@@ -240,9 +241,10 @@ class Sidebar:
 
 
 def _refuse_preview(slot_id: str) -> None:
-    """Keep the application out of the engine's two addresses.
+    """Keep the application out of the engine's addresses.
 
-    The slot the user's clicks land in, and the pinned registry -- refused
+    The slot the user's clicks land in, the pinned registry and a topic's
+    tab -- refused
     here, before ``set_slot`` sends a single element or writes a row, not
     after by the model: ``cl.Artifacts.pin_registry_tab`` is its only door.
     """
@@ -255,6 +257,11 @@ def _refuse_preview(slot_id: str) -> None:
         raise ValueError(
             f"{PREVIEW_SLOT!r} is the slot a click in the feed opens; "
             f"an application slot needs an address of its own"
+        )
+    if slot_id.startswith(TOPIC_SLOT_PREFIX):
+        raise ValueError(
+            f"{slot_id!r} is a topic's tab, opened by the user's tap in the "
+            f"history; an application slot needs an address of its own"
         )
 
 

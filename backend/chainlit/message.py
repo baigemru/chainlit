@@ -323,13 +323,14 @@ class Message(MessageBase):
         anchor (Literal["top", "bottom", "none"], optional): Where the view goes when this message arrives, overriding the `assistant_message_anchor` feature for this message alone. "top" — pinned to the top of the viewport. "bottom" — the view follows it to the end, once. "none" — the view does not move; the message lands after whatever is already anchored. Defaults to None, which leaves the decision to the config.
     """
 
-    #: On a message the user sent: the topic (and artifact) the address chip
-    #: showed when they pressed send, checked against ``cl.Artifacts`` on
-    #: arrival -- an address naming nothing there is ``None`` and a warning.
-    #: What was on the user's screen, so an agent's ``cl.Artifacts.select``
-    #: racing the keystroke cannot redirect it. ``None`` is "about nothing
-    #: in particular": the chip was cleared, or there is no tree. Never set
-    #: on an answer to ``AskUserMessage`` -- that is about the question.
+    #: On a message the user sent: the topic (and artifact) the thread's
+    #: address held on the client when they pressed send -- the topic last
+    #: tapped in the history, the artifact last opened, or what the agent
+    #: last selected -- checked against ``cl.Artifacts`` on arrival: an
+    #: address naming nothing there is ``None`` and a warning. A hint of
+    #: what the user is looking at, not a choice they made: nothing on the
+    #: screen shows it. ``None`` -- no address, or no tree. Never set on an
+    #: answer to ``AskUserMessage`` -- that is about the question.
     address: Optional[ArtifactAddress] = None
 
     def __init__(

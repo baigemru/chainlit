@@ -1,8 +1,8 @@
 """The topics and artifacts of one thread, as state the session owns.
 
 One thread now holds many searches and whatever was built on them, and three
-places of the client draw that tree: the address chip over the composer, the
-registry, the thread history. So the tree joins the element panel and the
+places of the client draw that tree: the registry, the topic tab, the
+thread history. So the tree joins the element panel and the
 composer -- it lives on the ``Session``, every mutation happens here, the
 ``artifacts.state`` frame is read off it, and a reconnect is handed it back.
 
@@ -14,7 +14,7 @@ and this record part, the application says the whole tree again
 (``replace``); there is no merge, because there are not two truths.
 
 The model is the panel's and not the composer's for one reason: the active
-address is moved by the user (the chip, its cross, the registry) and by the
+address is moved by the user (the history, the registry, a card) and by the
 application (its agent) alike, so it needs a revision the client quotes back
 and the answer rule that goes with it (``apply_user_op``). ``Composer.set``
 replacing the state whole would erase the user's choice on every call.
@@ -125,8 +125,8 @@ class ArtifactsState(msgspec.Struct):
       moves: neither its topic nor its parent changes after it is created,
       because a child left in the old topic would be the first case again;
     * ``active`` is ``None`` or names a topic that exists, and an ``aid``
-      that exists in that topic -- a chip pointing at nothing is a message
-      addressed to nothing;
+      that exists in that topic -- an address pointing at nothing is a
+      message addressed to nothing;
     * ``limits.*.used`` is the count of the tree, recomputed on every
       mutation and never taken from anyone: topics, roots, nodes.
 
@@ -178,8 +178,8 @@ class ArtifactsState(msgspec.Struct):
         """The address if it names something here, else ``None``.
 
         Whole or nothing: an ``aid`` that is gone, or that lives in another
-        topic, does not degrade to the topic. The chip showed a pair, and
-        half of it is an address the user never saw.
+        topic, does not degrade to the topic. The user chose a pair, and
+        half of it is an address they never chose.
         """
         if address is None or self.topic(address.topic) is None:
             return None
@@ -285,12 +285,14 @@ class ArtifactsState(msgspec.Struct):
         summary: str = "",
         slot: Optional[str] = None,
         badge: Optional[str] = None,
+        created: Optional[str] = None,
         card: Optional[ArtifactCard] = None,
         select: bool = False,
     ) -> ArtifactNode:
         """Add the node or restate it, and hand back the node as held.
 
-        Every field is stated whole except ``card``: ``None`` keeps the card
+        Every field is stated whole except ``card`` and ``created``: ``None``
+        keeps what the node has -- a node is made once. ``None`` keeps the card
         the node has, because a status change ("running" -> "ready") must not
         cost the application a card it would have to build again. A card
         that is given replaces the old one whole, as ``composer.state`` does.
@@ -337,6 +339,9 @@ class ArtifactsState(msgspec.Struct):
             summary=summary[:SUMMARY_LIMIT],
             slot=slot,
             badge=badge,
+            created=created
+            if created is not None
+            else (existing.created if existing else None),
             card=card if card is not None else (existing.card if existing else None),
             card_step=existing.card_step if existing else None,
         )
@@ -673,7 +678,7 @@ def apply_user_op(session: "Session", message: "ArtifactsUser") -> UserOpOutcome
     """Apply one inbound move of the address, and say what to do about it.
 
     The answer rule is ``sidebar.user``'s for a scalar move. The client has
-    already moved its chip, so an op made against the revision the server is
+    already moved its address, so an op made against the revision the server is
     holding is applied in **silence** -- an echo would redraw the middle of a
     fast select-then-type. An op quoting an older revision was made against a
     screen a frame in flight has already replaced, and is answered with the
@@ -684,7 +689,7 @@ def apply_user_op(session: "Session", message: "ArtifactsUser") -> UserOpOutcome
     A silent move does **not** bump ``rev``, and here the panel's precedent
     is deliberately not followed. The client does not move its own revision
     for a local op, so a server that bumped would make the *next* click look
-    stale and answer it with a redraw -- every second tap on the chip would
+    stale and answer it with a redraw -- every second tap in the tree would
     cost a frame and a re-render for nothing. The server's state after a
     silent op is exactly the client's, at the same number.
 
@@ -694,7 +699,8 @@ def apply_user_op(session: "Session", message: "ArtifactsUser") -> UserOpOutcome
     only when that client half cannot succeed: the op named an artifact, and
     the artifact has no slot or its slot is not open in the panel -- the
     tab was closed, and only the application can fill it again. Never for a
-    topic alone, never for ``clear``, never for a refusal.
+    topic alone (its tab is the engine's, ``sidebar.user topic``), never
+    for a refusal.
 
     Written down on every applied move, ``select`` included: the address is
     what the next message is about, and losing it to a crash costs more
@@ -702,11 +708,6 @@ def apply_user_op(session: "Session", message: "ArtifactsUser") -> UserOpOutcome
     """
     state = session.artifacts
     current = message.rev == state.rev
-
-    if message.op == "clear":
-        state.active = None
-        _persist().patch_artifacts(session)
-        return UserOpOutcome(answer=not current)
 
     address = state.resolve(
         ArtifactAddress(topic=message.topic or "", aid=message.aid)

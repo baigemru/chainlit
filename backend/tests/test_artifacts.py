@@ -158,3 +158,29 @@ async def test_suggested_ids(ctx: Any, session: Session) -> None:
     await cl.Artifacts.upsert("A1", topic="T1", kind="k", title="x")
     assert cl.Artifacts.next_id() == "A2"
     assert cl.Artifacts.next_id("A1") == "A1.1"
+
+
+def _created(session: Session, aid: str) -> Any:
+    node = session.artifacts.node(aid)
+    assert node is not None
+    return node.created
+
+
+async def test_created_is_the_applications_or_stamped_once(
+    ctx: Any, session: Session
+) -> None:
+    """The topic's tab shows when each artifact was made (owner 23.12)."""
+    await cl.Artifacts.upsert_topic("T1", "Router")
+    await cl.Artifacts.upsert("A1", topic="T1", kind="search", title="Router")
+    stamped = _created(session, "A1")
+    assert stamped is not None
+    assert stamped.endswith("Z")
+    # A restatement keeps it; the application's own word wins.
+    await cl.Artifacts.upsert(
+        "A1", topic="T1", kind="search", title="Router", status="ready"
+    )
+    assert _created(session, "A1") == stamped
+    await cl.Artifacts.upsert(
+        "A2", topic="T1", kind="search", title="More", created="2026-12-23T10:00:00Z"
+    )
+    assert _created(session, "A2") == "2026-12-23T10:00:00Z"

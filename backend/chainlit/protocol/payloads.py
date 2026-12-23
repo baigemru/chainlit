@@ -449,8 +449,12 @@ class ArtifactNode(msgspec.Struct, rename="camel", omit_defaults=True):
     summary: str = ""
     #: The panel slot choosing this artifact activates.
     slot: str | None = None
-    #: The short number shown next to it in the tree and the chip ("20").
+    #: The short number shown next to it in the tree ("20").
     badge: str | None = None
+    #: When the artifact was made, ISO 8601 UTC. The application's word when
+    #: it has one (its own record); else stamped by ``cl.Artifacts.upsert``
+    #: on the node's first upsert. Drawn in a topic's tab.
+    created: str | None = None
     card: ArtifactCard | None = None
     #: The id of the feed step that draws ``card``. Kept on the node, and
     #: persisted with it, so that "one card per artifact" survives a cold

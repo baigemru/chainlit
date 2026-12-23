@@ -5,12 +5,13 @@ import {
   useRef,
   useState
 } from 'react';
-import { useRecoilState } from 'recoil';
+import { useRecoilState, useRecoilValue } from 'recoil';
 import { v4 as uuidv4 } from 'uuid';
 
 import {
   FileSpec,
   IStep,
+  panelTopicTitleState,
   useAuth,
   useChatData,
   useChatInteract
@@ -64,6 +65,9 @@ export default function MessageComposer({
   const { user } = useAuth();
   const { sendMessage, replyMessage } = useChatInteract();
   const { askUser, composer, disabled: _disabled } = useChatData();
+  // The topic tab the panel holds (a tap in the history): the placeholder
+  // says how to ask about it, until the tab is closed or the chat left.
+  const topicTitle = useRecoilValue(panelTopicTitleState);
 
   const disabled = _disabled || !!attachments.find((a) => !a.uploaded);
 
@@ -207,9 +211,18 @@ export default function MessageComposer({
       onChange={setValue}
       onPaste={onPaste}
       onEnter={submit}
-      // The conversation's own words when the server gave some, `''`
-      // included; the translation otherwise.
-      placeholder={composer?.placeholder ?? t('chat.input.placeholder')}
+      // A topic opened from the history first -- the person's latest
+      // choice; then the conversation's own words when the server gave
+      // some, `''` included; the translation otherwise. Only a placeholder:
+      // nothing is written into the field.
+      placeholder={
+        topicTitle !== null
+          ? t('artifacts.topic.placeholder', {
+              title: topicTitle,
+              defaultValue: 'Ask about “{{title}}”…'
+            })
+          : (composer?.placeholder ?? t('chat.input.placeholder'))
+      }
     />
   );
   const submitButton = (

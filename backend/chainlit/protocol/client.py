@@ -122,7 +122,7 @@ class AskReply(_Msg, tag="ask.reply"):
 # --------------------------------------------------------------------------
 
 
-SidebarOp = Literal["hide", "show", "activate", "close", "preview"]
+SidebarOp = Literal["hide", "show", "activate", "close", "preview", "topic"]
 
 
 class SidebarUser(_Msg, tag="sidebar.user"):
@@ -141,12 +141,16 @@ class SidebarUser(_Msg, tag="sidebar.user"):
     ``slot`` addresses ``activate`` and ``close``; ``elementId`` addresses
     ``preview`` and names an element of the conversation, which the server
     resolves for itself rather than trusting a payload from the browser;
-    ``rev`` says which state the user was looking at when they acted.
+    ``topic`` addresses ``topic`` -- the person tapped a topic in the
+    history, and its tab (``ws/sidebar.topic_slot``) opens or replaces the
+    previous topic's; ``rev`` says which state the user was looking at when
+    they acted. ``topic`` is structural, like ``preview``.
     """
 
     op: SidebarOp
     slot: str | None = None
     element_id: str | None = None
+    topic: str | None = None
     #: The ``rev`` of the last ``sidebar.state`` this client was shown. A
     #: scalar operation is answered with silence only while it still
     #: matches: otherwise the click was made against a screen a frame in
@@ -160,12 +164,12 @@ class SidebarUser(_Msg, tag="sidebar.user"):
 # --------------------------------------------------------------------------
 
 
-ArtifactsOp = Literal["select", "clear", "open"]
+ArtifactsOp = Literal["select", "open"]
 
 
 class ArtifactsUser(_Msg, tag="artifacts.user"):
-    """The user moved the address: by the chip, its cross, the registry or
-    the history tree.
+    """The user moved the address: by the registry, the history tree or an
+    artifact's card in the feed.
 
     New. Answered the way ``sidebar.user`` answers a scalar move: by
     silence while ``rev`` is still the session's, because the client has
@@ -186,7 +190,6 @@ class ArtifactsUser(_Msg, tag="artifacts.user"):
     """
 
     op: ArtifactsOp
-    #: Required by ``select`` and ``open``; ignored by ``clear``.
     topic: str | None = None
     aid: str | None = None
     #: The ``rev`` of the last ``artifacts.state`` this client was shown --

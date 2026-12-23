@@ -3,7 +3,7 @@ import { useRecoilCallback, useRecoilValue, useSetRecoilState } from 'recoil';
 import {
   EMPTY_ARTIFACTS,
   IArtifactAddress,
-  artifactsPulseState,
+  artifactsSessionState,
   artifactsState
 } from 'src/artifactsState';
 import { composerState } from 'src/composerState';
@@ -36,11 +36,11 @@ type PartialBy<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
 
 export interface SendMessageOptions {
   /**
-   * What the message is about. Leave it out and the chip's address at the
+   * What the message is about. Leave it out and the thread's address at the
    * moment of sending goes with it; pass one -- a custom element that knows
-   * its artifact -- and it wins over the chip; pass `null` to send about
-   * nothing in particular. `undefined` is "left out", so a caller can pass
-   * `{ address: props.address }` without silencing the chip.
+   * its artifact -- and it wins over the thread's address; pass `null` to
+   * send about nothing in particular. `undefined` is "left out", so a
+   * caller can pass `{ address: props.address }` without dropping it.
    */
   address?: IArtifactAddress | null;
 }
@@ -51,9 +51,9 @@ export interface SendMessageOptions {
  * Exported for the tests: which address goes out is the whole of this
  * client's say in what a message is about. The server checks it against its
  * model and drops an `aid` it does not know -- but it never substitutes its
- * own, because the address that counts is the one that was on the screen
- * when the person pressed Enter, not the one a frame still in flight was
- * about to put there.
+ * own, because the address that counts is the one the client held when the
+ * person pressed Enter, not the one a frame still in flight was about to
+ * put there.
  */
 export const messageAddress = (
   options: SendMessageOptions,
@@ -88,7 +88,7 @@ const useChatInteract = () => {
   const setElementSidebarNews = useSetRecoilState(elementSidebarNewsState);
   const setComposer = useSetRecoilState(composerState);
   const setArtifacts = useSetRecoilState(artifactsState);
-  const setArtifactsPulse = useSetRecoilState(artifactsPulseState);
+  const setArtifactsSession = useSetRecoilState(artifactsSessionState);
   const setCurrentThreadId = useSetRecoilState(currentThreadIdState);
   const setAskUser = useSetRecoilState(askUserState);
   const setProtocolError = useSetRecoilState(protocolErrorState);
@@ -141,15 +141,12 @@ const useChatInteract = () => {
       // The successor's replay states its own composer; until it lands, the
       // words of the conversation just left must not sit over the new one.
       setComposer({});
-      // The tree and its address belong to the thread just left: the chip
-      // must not offer to send the first message of a new chat "→ T2". The
-      // flash record forgets the session, so the successor's first frame is
-      // a baseline; `pulse` is kept so the next flash gets a fresh key.
+      // The tree and its address belong to the thread just left: the first
+      // message of a new chat must not go out with the hint "about T2", nor
+      // the composer keep the old topic's placeholder. The session record is
+      // forgotten, so the successor's first frame is known as its first.
       setArtifacts(EMPTY_ARTIFACTS);
-      setArtifactsPulse((pulse) => ({
-        session: undefined,
-        pulse: pulse.pulse
-      }));
+      setArtifactsSession(undefined);
       setCurrentThreadId(undefined);
     },
     [
@@ -167,15 +164,15 @@ const useChatInteract = () => {
       setElementSidebarNews,
       setComposer,
       setArtifacts,
-      setArtifactsPulse,
+      setArtifactsSession,
       setCurrentThreadId
     ]
   );
 
   // A Recoil callback rather than a `useCallback` over the atom's value:
-  // the address is the chip's *now*, at the press of Enter, and a value
+  // the address is the one held *now*, at the press of Enter, and a value
   // captured on the last render would be one frame behind an agent's switch
-  // that has already redrawn the chip.
+  // that has already landed.
   const sendMessage = useRecoilCallback(
     ({ snapshot }) =>
       (

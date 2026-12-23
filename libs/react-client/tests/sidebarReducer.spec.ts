@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { topicOfPanel } from '../src/artifactsState';
 import type { IElementSidebarState, IMessageElement } from '../src/types';
 import { applySidebarOp } from '../src/useElementSidebar';
 
@@ -161,5 +162,42 @@ describe('applySidebarOp', () => {
       applySidebarOp(hidden, { op: 'preview', element: element('el-9') })
         .visible
     ).toBe(true);
+  });
+
+  it('opens a topic tab, empty, at the front and on screen', () => {
+    const next = applySidebarOp(panel({ visible: false }), {
+      op: 'topic',
+      topic: 'T1'
+    });
+    expect(next.slots.map((s) => s.id)).toEqual([
+      'cards',
+      'pinned',
+      '__topic:T1'
+    ]);
+    expect(next.slots[2].elements).toEqual([]);
+    expect(next.active).toBe('__topic:T1');
+    expect(next.visible).toBe(true);
+    expect(topicOfPanel(next)).toBe('T1');
+  });
+
+  it('replaces the topic tab where it stands on another topic', () => {
+    const first = applySidebarOp(panel(), { op: 'topic', topic: 'T1' });
+    const moved = {
+      ...first,
+      slots: [first.slots[2], ...first.slots.slice(0, 2)]
+    };
+    const second = applySidebarOp(moved, { op: 'topic', topic: 'T2' });
+    expect(second.slots.map((s) => s.id)).toEqual([
+      '__topic:T2',
+      'cards',
+      'pinned'
+    ]);
+    expect(topicOfPanel(second)).toBe('T2');
+  });
+
+  it('has no topic once the topic tab is closed', () => {
+    const open = applySidebarOp(panel(), { op: 'topic', topic: 'T1' });
+    const closed = applySidebarOp(open, { op: 'close', slot: '__topic:T1' });
+    expect(topicOfPanel(closed)).toBeNull();
   });
 });

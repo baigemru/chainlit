@@ -4,7 +4,6 @@ import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type {
-  IArtifactAddress,
   IArtifactNode,
   IArtifactStatus,
   IArtifactTreeNode,
@@ -15,27 +14,31 @@ import type {
 import LimitCounters from './LimitCounters';
 
 /**
- * «Всё в этом чате»: every topic of the thread, every artifact under it.
+ * Topics and their artifacts, drawn from the tree: the pinned «Всё в этом
+ * чате» tab, and -- read-only, one topic -- a topic's tab.
  *
- * One component for every place the registry is drawn -- the sheet the chip
- * opens today, the pinned panel tab later -- so it draws and does not
- * decide: what a tap means (choose, open, close the sheet) is the caller's.
- * Purely presentational for the same reason; the tree comes in already
- * built (`buildArtifactTree`), because the history list builds the same one
- * from another thread's metadata and two builders would disagree about a
- * stray node.
- *
- * A row is two buttons, not one with a button inside: the row chooses (the
- * chip moves, nothing opens), the arrow opens the artifact in the panel. On a
- * phone the panel is a full-screen sheet, and a choice that raised it would
- * bury the conversation the choice was made for.
+ * Presentational: what a tap means is the caller's, and a place that passes
+ * no handler gets text, not buttons (`docs/ui_affordance_rules`: what cannot
+ * be pressed must not look pressable). The registry passes both: a topic's
+ * heading opens the topic's tab, an artifact's row opens its result. The
+ * topic tab passes neither -- it is information about what the topic holds,
+ * with at most a link to a result tab already open (`resultLink`). The tree
+ * comes in already built (`buildArtifactTree`), because the history list
+ * builds the same one from another thread's metadata and two builders would
+ * disagree about a stray node.
  */
 
 export interface ArtifactRegistryProps {
   state: IArtifactsState;
   tree: IArtifactTreeTopic[];
-  onSelect: (topic: string, aid?: string) => void;
-  onOpen: (aid: string) => void;
+  /** A tap on a topic's heading. Without it the heading is text. */
+  onTopic?: (topic: string) => void;
+  /** A tap on an artifact's row. Without it the row is text. */
+  onOpen?: (aid: string) => void;
+  /** «Open result» under a row, when the caller has one to bring forward. */
+  resultLink?: (node: IArtifactNode) => (() => void) | undefined;
+  /** The searches/topics counters on top. */
+  counters?: boolean;
   className?: string;
 }
 
@@ -71,84 +74,125 @@ export function StatusBadge({ status }: { status: IArtifactStatus }) {
 export const nodeLabel = (node: IArtifactNode): string =>
   node.card?.kindLabel || node.title;
 
-const isActive = (
-  active: IArtifactAddress | null,
-  topic: string,
-  aid?: string
-) => !!active && active.topic === topic && (active.aid ?? '') === (aid ?? '');
+/** «23 дек., 14:05» -- when an artifact was made, in the reader's language. */
+export const createdLabel = (created: string, locale: string): string => {
+  const date = new Date(created);
+  return Number.isNaN(date.getTime())
+    ? ''
+    : date.toLocaleString(locale, {
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+};
 
 // Indentation by depth under the topic. Spelled out rather than computed:
 // Tailwind only ships the classes it can find in the source.
 const INDENT = ['ml-3', 'ml-6', 'ml-9', 'ml-12'];
 
+const FOCUS =
+  'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary';
+
 export default function ArtifactRegistry({
   state,
   tree,
-  onSelect,
+  onTopic,
   onOpen,
+  resultLink,
+  counters = true,
   className
 }: ArtifactRegistryProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   const row = (item: IArtifactTreeNode, depth: number): ReactElement[] => {
     const { node } = item;
-    const on = isActive(state.active, node.topic, node.id);
     // The summary is the line that says what the artifact found; a card
     // that names the kind already took the title's place above it.
     const second =
       node.summary || (node.card?.kindLabel ? node.title : undefined);
-    return [
-      <div
-        key={node.id}
-        data-artifact-row={node.id}
-        data-active={on || undefined}
-        className={cn(
-          'flex min-w-0 items-center gap-1 rounded-lg border bg-card',
-          INDENT[Math.min(depth, INDENT.length - 1)],
-          on ? 'border-foreground/40 bg-accent' : 'border-border'
-        )}
-      >
-        <button
-          type="button"
-          data-artifact-select={node.id}
-          aria-current={on || undefined}
-          onClick={() => onSelect(node.topic, node.id)}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-l-lg px-2 py-1.5 text-left hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
-        >
-          <span className="shrink-0 rounded bg-muted px-1 font-mono text-[10.5px] font-semibold">
-            {node.id}
-          </span>
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-xs font-medium">
-              {nodeLabel(node)}
-              {node.badge ? (
-                <span className="font-normal text-muted-foreground">
-                  {' · '}
-                  {node.badge}
-                </span>
-              ) : null}
-            </span>
-            {second ? (
-              <span className="truncate text-[11px] text-muted-foreground">
-                {second}
+    const created = node.created
+      ? createdLabel(node.created, i18n.language)
+      : '';
+    const showResult = resultLink?.(node);
+    const body = (
+      <>
+        <span className="shrink-0 rounded bg-muted px-1 font-mono text-[10.5px] font-semibold">
+          {node.id}
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate text-xs font-medium">
+            {nodeLabel(node)}
+            {node.badge ? (
+              <span className="font-normal text-muted-foreground">
+                {' · '}
+                {node.badge}
               </span>
             ) : null}
           </span>
-          <StatusBadge status={node.status} />
-        </button>
+          {second ? (
+            <span
+              data-artifact-summary
+              className={cn(
+                'text-[11px] text-muted-foreground',
+                onOpen ? 'truncate' : 'whitespace-normal'
+              )}
+            >
+              {second}
+            </span>
+          ) : null}
+          {created || showResult ? (
+            <span className="flex items-center gap-2 text-[11px] text-muted-foreground">
+              {created ? <span data-artifact-created>{created}</span> : null}
+              {showResult ? (
+                <button
+                  type="button"
+                  data-artifact-result={node.id}
+                  onClick={showResult}
+                  className={cn(
+                    'text-primary underline-offset-2 hover:underline',
+                    FOCUS
+                  )}
+                >
+                  {t('artifacts.topic.openResult', {
+                    defaultValue: 'Open result'
+                  })}
+                </button>
+              ) : null}
+            </span>
+          ) : null}
+        </span>
+        <StatusBadge status={node.status} />
+        {onOpen ? (
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+        ) : null}
+      </>
+    );
+    const frame = cn(
+      'flex min-w-0 items-center gap-2 rounded-lg border border-border bg-card px-2 py-1.5 text-left',
+      INDENT[Math.min(depth, INDENT.length - 1)]
+    );
+    return [
+      onOpen ? (
         <button
+          key={node.id}
           type="button"
+          data-artifact-row={node.id}
           data-artifact-open={node.id}
           onClick={() => onOpen(node.id)}
           aria-label={t('artifacts.registry.open', {
             id: node.id,
             defaultValue: 'Open {{id}}'
           })}
-          className="flex h-full shrink-0 items-center self-stretch rounded-r-lg px-2 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
+          className={cn(frame, 'hover:bg-accent', FOCUS)}
         >
-          <ChevronRight className="size-4" />
+          {body}
         </button>
-      </div>,
+      ) : (
+        <div key={node.id} data-artifact-row={node.id} className={frame}>
+          {body}
+        </div>
+      ),
       ...item.children.flatMap((child) => row(child, depth + 1))
     ];
   };
@@ -158,39 +202,48 @@ export default function ArtifactRegistry({
       data-artifact-registry
       className={cn('flex min-w-0 flex-col gap-1.5', className)}
     >
-      {state.limits ? <LimitCounters limits={state.limits} /> : null}
+      {counters && state.limits ? (
+        <LimitCounters limits={state.limits} />
+      ) : null}
       {tree.map(({ topic, roots }) => {
-        const on = isActive(state.active, topic.id);
+        const heading = (
+          <>
+            <span className="shrink-0 rounded bg-muted px-1 font-mono text-[10.5px] text-foreground">
+              {topic.id}
+            </span>
+            <span className="truncate">{topic.title}</span>
+            {topic.related.length ? (
+              <span className="ml-auto shrink-0 text-[11px] font-normal text-muted-foreground">
+                {t('artifacts.registry.related', {
+                  topics: topic.related.join(', '),
+                  defaultValue: 'related to {{topics}}'
+                })}
+              </span>
+            ) : null}
+          </>
+        );
+        const headingClass =
+          'flex min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm font-semibold';
         return (
           <section
             key={topic.id}
             data-topic-row={topic.id}
             className="flex min-w-0 flex-col gap-1 border-t pt-1.5 first-of-type:border-t-0 first-of-type:pt-0"
           >
-            <button
-              type="button"
-              data-topic-select={topic.id}
-              data-active={on || undefined}
-              aria-current={on || undefined}
-              onClick={() => onSelect(topic.id)}
-              className={cn(
-                'flex min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm font-semibold hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary',
-                on && 'bg-accent'
-              )}
-            >
-              <span className="shrink-0 rounded bg-muted px-1 font-mono text-[10.5px] text-foreground">
-                {topic.id}
-              </span>
-              <span className="truncate">{topic.title}</span>
-              {topic.related.length ? (
-                <span className="ml-auto shrink-0 text-[11px] font-normal text-muted-foreground">
-                  {t('artifacts.registry.related', {
-                    topics: topic.related.join(', '),
-                    defaultValue: 'related to {{topics}}'
-                  })}
-                </span>
-              ) : null}
-            </button>
+            {onTopic ? (
+              <button
+                type="button"
+                data-topic-select={topic.id}
+                onClick={() => onTopic(topic.id)}
+                className={cn(headingClass, 'hover:bg-accent', FOCUS)}
+              >
+                {heading}
+              </button>
+            ) : (
+              <div data-topic-heading={topic.id} className={headingClass}>
+                {heading}
+              </div>
+            )}
             {roots.flatMap((root) => row(root, 0))}
           </section>
         );

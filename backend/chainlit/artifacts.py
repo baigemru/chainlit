@@ -5,7 +5,7 @@ lives in ``chainlit.ws.artifacts``, where the transport can reach it), one
 metadata patch, and one ``artifacts.state`` frame read off the model. Nothing
 here decides what an artifact *is*: the cards found, the files written, the
 search behind a node are the application's, and this is the projection the
-chip, the registry and the history draw.
+registry, the topic tab and the history draw.
 
 The one piece of screen the engine draws for the application is an
 artifact's **card** in the feed, and it is here because "one card per
@@ -16,8 +16,8 @@ changes where it stands rather than reappearing at the bottom of the feed.
 The step is not a message: it does not enter ``chat_context`` -- a card is a
 screen, not a line of the conversation an LLM should be fed back.
 
-What the user does to the address -- the chip, its cross, the registry --
-never comes through here. It lands on the model straight from the socket
+What the user does to the address -- a topic tapped in the history, an
+artifact opened from the registry or its card -- never comes through here. It lands on the model straight from the socket
 (``ws.artifacts.apply_user_op``), and the application reads the outcome off
 ``Artifacts.address()`` or ``message.address``; it hears about a choice
 only through ``@cl.on_artifact_select``, and only when the panel half of
@@ -92,6 +92,7 @@ class Artifacts:
         summary: str = "",
         slot: Optional[str] = None,
         badge: Optional[str] = None,
+        created: Optional[str] = None,
         card: Optional[ArtifactCard] = None,
         select: bool = False,
     ) -> None:
@@ -102,6 +103,8 @@ class Artifacts:
         every later one replaces it where it stands. ``summary`` is cut to
         200 characters. ``slot`` is the panel tab choosing the artifact
         brings forward -- the application fills it with ``cl.Sidebar``.
+        ``created`` (ISO 8601) is when the artifact was made; ``None`` keeps
+        the node's, and a new node without one is stamped now.
 
         A card's ``actions`` are ``cl.Action`` buttons routed by ``name`` to
         an ``@cl.action_callback`` like any other; put the artifact id in
@@ -134,6 +137,7 @@ class Artifacts:
             summary=summary,
             slot=slot,
             badge=badge,
+            created=created if created is not None or before is not None else utc_now(),
             card=checked,
             select=select,
         )
@@ -168,7 +172,7 @@ class Artifacts:
     async def select(topic: str, aid: Optional[str] = None) -> None:
         """Move the address -- the agent deciding what the conversation is about.
 
-        The chip follows and flashes. ``@cl.on_artifact_select`` is *not*
+        The history marks the topic. ``@cl.on_artifact_select`` is *not*
         called: the application knows what it just chose, and fills the tab
         itself if it wants one.
 
@@ -276,8 +280,8 @@ class Artifacts:
     def address() -> Optional[ArtifactAddress]:
         """What the address points at now -- moved by the user or by ``select``.
 
-        For a message, prefer ``message.address``: it is what the chip
-        showed when that message was sent, which an agent's switch in the
+        For a message, prefer ``message.address``: it is what the address
+        was when that message was sent, which an agent's switch in the
         meantime cannot change.
         """
         return context.session.artifacts.active

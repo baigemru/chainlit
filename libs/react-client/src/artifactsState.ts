@@ -1,7 +1,8 @@
-import { atom, selectorFamily } from 'recoil';
+import { atom, selector, selectorFamily } from 'recoil';
 
 import type { ArtifactsState as ArtifactsFrame } from './protocol';
-import type { IAction } from './types';
+import { elementSidebarState } from './state';
+import type { IAction, IElementSidebarState } from './types';
 import { toAction } from './utils/wire';
 
 /**
@@ -9,7 +10,7 @@ import { toAction } from './utils/wire';
  *
  * The server owns the tree, the active address and the counters; this is
  * what it last said, written whole from each frame. Three places draw it --
- * the address chip, the registry and the history tree -- and the feed's
+ * the registry, a topic's tab and the history tree -- and the feed's
  * artifact cards read their node out of it by id, so an update to a card is
  * a new frame and nothing else: no element rows, no `element.*` frames.
  *
@@ -74,6 +75,8 @@ export interface IArtifactNode {
   /** The panel slot that shows it, when one does. */
   slot?: string;
   badge?: string;
+  /** When it was made, ISO 8601 UTC. */
+  created?: string;
   card?: IArtifactCard;
   /** The feed step that draws `card`. */
   cardStep?: string;
@@ -116,21 +119,17 @@ export const artifactsState = atom<IArtifactsState>({
 });
 
 /**
- * The chip's flash counter. `session` is whose frames it has seen: the first
- * frame of a session is a baseline, not news (`noteArtifactsPulse`).
+ * Whose `artifacts.state` frames the atom holds: the session id of the last
+ * frame applied. A frame from any other session is that session's first --
+ * the one a pending focus request waits for (`resolveArtifactFocus`).
  */
-export interface IArtifactsPulse {
-  session: string | undefined;
-  pulse: number;
-}
-
-export const artifactsPulseState = atom<IArtifactsPulse>({
-  key: 'ArtifactsPulse',
-  default: { session: undefined, pulse: 0 }
+export const artifactsSessionState = atom<string | undefined>({
+  key: 'ArtifactsSession',
+  default: undefined
 });
 
 /**
- * "Open thread X on this topic or artifact": a tap in another thread's tree.
+ * "Open thread X on this topic": a tap on a topic in another thread's tree.
  *
  * The tap happens in one session and is answered in the next: the history
  * row navigates, the address sync clears this session and opens one for X,
@@ -138,7 +137,7 @@ export const artifactsPulseState = atom<IArtifactsPulse>({
  * there at all. So the request waits in an atom of its own, which `clear()`
  * deliberately does not reset -- it is the one thing meant to cross the
  * switch. The frame handler consumes it (`resolveArtifactFocus`): on the
- * first frame of the session in X it is applied or, when the node is gone,
+ * first frame of the session in X it is applied or, when the topic is gone,
  * dropped without a word; on the first frame of a session in any other
  * thread -- a resume the server refused, a second tap elsewhere -- dropped,
  * so a stale request cannot fire the next time X is opened by hand.
@@ -146,8 +145,6 @@ export const artifactsPulseState = atom<IArtifactsPulse>({
 export interface IArtifactFocusRequest {
   threadId: string;
   topic: string;
-  /** Open this artifact; absent: choose the topic. */
-  aid?: string;
 }
 
 export const artifactFocusRequestState = atom<IArtifactFocusRequest | null>({
@@ -171,6 +168,50 @@ export const artifactNodeState = selectorFamily<
     (aid) =>
     ({ get }) =>
       get(artifactsState).artifacts.find((node) => node.id === aid)
+});
+
+/** One topic, for the title of its tab. `undefined` until a frame names it. */
+export const artifactTopicState = selectorFamily<
+  IArtifactTopic | undefined,
+  string
+>({
+  key: 'ArtifactTopic',
+  get:
+    (topic) =>
+    ({ get }) =>
+      get(artifactsState).topics.find((item) => item.id === topic)
+});
+
+/**
+ * A topic's tab: `__topic:T1`, the engine's, drawn from the artifact tree.
+ * Named the same on both sides (`ws/sidebar.TOPIC_SLOT_PREFIX`).
+ */
+export const TOPIC_SLOT_PREFIX = '__topic:';
+
+export const topicSlot = (topic: string): string =>
+  `${TOPIC_SLOT_PREFIX}${topic}`;
+
+/** The topic whose tab the panel holds, if it holds one. */
+export const topicOfPanel = (state: IElementSidebarState): string | null => {
+  const slot = state.slots.find((s) => s.id.startsWith(TOPIC_SLOT_PREFIX));
+  return slot ? slot.id.slice(TOPIC_SLOT_PREFIX.length) : null;
+};
+
+/**
+ * The title of the topic whose tab the panel holds -- what the composer's
+ * placeholder asks about (owner's decision 23.12). A string, so a frame that
+ * restates the same tree does not redraw the composer. `null` with no topic
+ * tab: closed by the person, or a session that has none.
+ */
+export const panelTopicTitleState = selector<string | null>({
+  key: 'PanelTopicTitle',
+  get: ({ get }) => {
+    const topic = topicOfPanel(get(elementSidebarState));
+    if (topic === null) return null;
+    return (
+      get(artifactsState).topics.find((t) => t.id === topic)?.title ?? null
+    );
+  }
 });
 
 /** Where thread metadata keeps the tree: the engine's key, not the app's. */

@@ -396,7 +396,7 @@ def on_artifact_select(
 ) -> Callable[[ArtifactAddress, Literal["select", "open"]], Any]:
     """Hook for the one choice of the user's the application has to act on.
 
-    The user moves the address -- the chip, the registry, the history tree --
+    The user moves the address -- the registry, a card, the history tree --
     and the engine applies it by itself; the client brings the artifact's
     panel tab forward by itself as well. This is called only when it cannot:
     the chosen artifact has no ``slot``, or its slot is not open in the panel
@@ -405,7 +405,7 @@ def on_artifact_select(
     ``activate="force"`` for ``op == "open"`` (the user asked to see it) and
     ``activate=False`` for ``"select"`` (the user only pointed at it).
 
-    Not called for a topic alone, for clearing the address, for an address
+    Not called for a topic alone (its tab is the engine's), for an address
     that names nothing, or for ``cl.Artifacts.select`` -- the application
     knows what it chose itself.
 

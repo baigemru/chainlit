@@ -480,9 +480,7 @@ class Emitter:
     def artifacts_state(self) -> None:
         """Say what the topics and artifacts are, whole, off ``session.artifacts``.
 
-        No ``force`` and no "flash": whether the chip flashes is the client's
-        reading of two frames in a row, and a field for it would flash again
-        on every replay.
+        No ``force``: a replay of the tree must not raise anything.
         """
         self.session.send(artifacts_frame(self.session.artifacts))
 

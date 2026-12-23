@@ -2,10 +2,9 @@ import { useCallback, useContext, useMemo, useRef } from 'react';
 import { useRecoilCallback, useRecoilValue, useSetRecoilState } from 'recoil';
 import { toast } from 'sonner';
 import {
-  EMPTY_ARTIFACTS,
   artifactFocusRequestState,
   artifactsFromFrame,
-  artifactsPulseState,
+  artifactsSessionState,
   artifactsState
 } from 'src/artifactsState';
 import { composerFromFrame, composerState } from 'src/composerState';
@@ -64,11 +63,7 @@ import type {
   ServerMsgHandlers
 } from './protocol';
 import type { HelloPayload, SessionDescriptor, SessionSink } from './transport';
-import {
-  noteArtifactsPulse,
-  performArtifactsOp,
-  resolveArtifactFocus
-} from './useArtifacts';
+import { performArtifactsOp, resolveArtifactFocus } from './useArtifacts';
 import { EMPTY_SIDEBAR, noteSidebarNews } from './useElementSidebar';
 
 /**
@@ -248,24 +243,17 @@ const useChatSession = () => {
     [transport]
   );
 
-  // Written whole, and the chip's flash judged against what it replaces --
-  // read off the snapshot rather than inside the atom's updater, so the two
-  // writes stay two writes (client.md §3).
+  // Written whole, off the snapshot rather than inside the atom's updater
+  // (client.md §3).
   //
   // A pending focus request (a tap in another thread's tree) is answered
   // here, on the frame it waits for, and not by a listening component: only
   // this handler knows a frame is the session's first, and the component
   // that made the tap -- a row in the history sheet -- is gone on a phone
-  // before the frame comes. Applied to the frame's state before the pulse
-  // is noted, so the chip takes the focused address as the session's
-  // baseline and does not flash: the person asked for that place and is
-  // looking at a thread just drawn around it, and a flash would depend on
-  // whether the chip happened to remount on the way.
+  // before the frame comes.
   const applyArtifactsFrame = useRecoilCallback(
     ({ set, snapshot }) =>
       (msg: Extract<ServerMsg, { t: 'artifacts.state' }>) => {
-        const previous =
-          snapshot.getLoadable(artifactsState).valueMaybe() ?? EMPTY_ARTIFACTS;
         const session = sessionIdRef.current;
         let next = artifactsFromFrame(msg);
         const request = snapshot
@@ -273,7 +261,7 @@ const useChatSession = () => {
           .valueMaybe();
         if (request) {
           const first =
-            snapshot.getLoadable(artifactsPulseState).valueMaybe()?.session !==
+            snapshot.getLoadable(artifactsSessionState).valueMaybe() !==
             session;
           const { keep, operation } = resolveArtifactFocus(
             request,
@@ -294,9 +282,7 @@ const useChatSession = () => {
           }
         }
         set(artifactsState, next);
-        set(artifactsPulseState, (pulse) =>
-          noteArtifactsPulse(pulse, previous, next, session)
-        );
+        set(artifactsSessionState, session);
       },
     [transport]
   );

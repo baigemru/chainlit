@@ -48,14 +48,20 @@ import LimitCounters from './LimitCounters';
  * thread you are in opens expanded, with the searches counter on one line
  * at the bottom; the others start folded.
  *
- * A tap in the current thread chooses (a topic) or opens (an artifact), the
- * same as in the registry, and on a phone closes the history sheet so the
- * chip's flash is seen. In another thread a tap is a way into that thread,
- * on the node tapped: it leaves a focus request and navigates, and the
- * session that opens there applies it to its first frame
- * (`artifactFocusRequestState`) -- or drops it, when the node is no longer
- * there, and the thread opens where it was. The sheet closes on a phone
- * here too: the tap has left this list.
+ * Only a topic is pressable (owner's decision 23.12). A tap on it in the
+ * current thread opens the topic's tab in the panel -- what the topic holds
+ * -- puts a hint of how to ask about it in the composer's placeholder, and
+ * quietly makes it the thread's address, a hint to the agent of what the
+ * person is looking at. On a phone the history sheet closes so the tab is
+ * seen. In another thread the tap is a way into that thread, on that topic:
+ * it leaves a focus request and navigates, and the session that opens there
+ * applies it to its first frame (`artifactFocusRequestState`) -- or drops
+ * it, when the topic is no longer there.
+ *
+ * An artifact's row is information and nothing else: no hover, no pointer,
+ * no "active" mark (`docs/ui_affordance_rules`: what cannot be pressed must
+ * not look like a button). Its result is opened from its card in the feed or
+ * from the topic's tab.
  *
  * Draws nothing for a thread without topics, so a history of ordinary chats
  * is the list it always was.
@@ -65,12 +71,11 @@ export interface ThreadArtifactTreeViewProps {
   threadId: string;
   state: IArtifactsState;
   tree: IArtifactTreeTopic[];
-  /** The thread the session is in: counters, choices in place. */
+  /** The thread the session is in: counters, the focused topic marked. */
   current: boolean;
   /** Folded by the chevron on the chat row. */
   expanded: boolean;
   onTopic: (topic: string) => void;
-  onArtifact: (aid: string) => void;
 }
 
 /** A topic's artifacts flattened, each with the node it was made from. */
@@ -89,8 +94,7 @@ export function ThreadArtifactTreeView({
   tree,
   current,
   expanded,
-  onTopic,
-  onArtifact
+  onTopic
 }: ThreadArtifactTreeViewProps) {
   const { t } = useTranslation();
 
@@ -98,47 +102,33 @@ export function ThreadArtifactTreeView({
 
   const active = current ? state.active : null;
 
-  const node = (item: IArtifactTreeNode, from?: string): ReactElement => {
-    const on = !!active && active.aid === item.node.id;
-    return (
-      <button
-        key={item.node.id}
-        type="button"
-        data-tree-artifact={item.node.id}
-        data-active={on || undefined}
-        onClick={() => onArtifact(item.node.id)}
-        title={item.node.summary || undefined}
-        className={cn(
-          'ml-2.5 flex min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-left text-[11px] text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
-          on && 'bg-sidebar-accent font-semibold text-sidebar-accent-foreground'
-        )}
-      >
-        <span className="min-w-0 flex-1 truncate">
-          <span
-            className={cn(
-              'mr-1 font-mono text-[10px] font-bold',
-              on ? 'text-sidebar-accent-foreground' : 'text-sidebar-foreground'
-            )}
-          >
-            {item.node.id}
-          </span>
-          {nodeLabel(item.node)}
-          {item.node.badge ? ` · ${item.node.badge}` : ''}
+  const node = (item: IArtifactTreeNode, from?: string): ReactElement => (
+    <div
+      key={item.node.id}
+      data-tree-artifact={item.node.id}
+      title={item.node.summary || undefined}
+      className="ml-2.5 flex min-w-0 items-center gap-1 px-1.5 py-0.5 text-[11px] text-muted-foreground"
+    >
+      <span className="min-w-0 flex-1 truncate">
+        <span className="mr-1 font-mono text-[10px] font-bold text-sidebar-foreground">
+          {item.node.id}
         </span>
-        {from ? (
-          <span
-            data-tree-from={from}
-            className="shrink-0 text-[10px] text-muted-foreground/80"
-          >
-            {t('artifacts.tree.from', {
-              parent: from,
-              defaultValue: 'from {{parent}}'
-            })}
-          </span>
-        ) : null}
-      </button>
-    );
-  };
+        {nodeLabel(item.node)}
+        {item.node.badge ? ` · ${item.node.badge}` : ''}
+      </span>
+      {from ? (
+        <span
+          data-tree-from={from}
+          className="shrink-0 text-[10px] text-muted-foreground/80"
+        >
+          {t('artifacts.tree.from', {
+            parent: from,
+            defaultValue: 'from {{parent}}'
+          })}
+        </span>
+      ) : null}
+    </div>
+  );
 
   return (
     <div
@@ -147,7 +137,9 @@ export function ThreadArtifactTreeView({
       className="ml-3 flex min-w-0 flex-col gap-0.5 border-l border-sidebar-border pl-1.5"
     >
       {tree.map(({ topic, roots }) => {
-        const on = !!active && active.topic === topic.id && !active.aid;
+        // The focused topic, whatever artifact in it is focused too: an
+        // agent's switch to "T1 · A1" still marks T1.
+        const on = !!active && active.topic === topic.id;
         return (
           <div
             key={topic.id}
@@ -209,7 +201,7 @@ const useStoredTree = (thread: HistoryThread) => {
   }, [record]);
 };
 
-/** Close the history sheet on a phone, so the chip's flash is seen. */
+/** Close the history sheet on a phone, so the topic's tab is seen. */
 const useDone = () => {
   const isMobile = useIsMobile();
   const { setOpenMobile } = useSidebar();
@@ -219,7 +211,8 @@ const useDone = () => {
 };
 
 /**
- * Any thread but the session's: its record, and a tap is a way into it.
+ * Any thread but the session's: its record, and a tap on a topic is a way
+ * into it.
  *
  * No subscription to the live tree: with one per row, every frame -- each
  * tick of a running card's progress -- would redraw the whole history. The
@@ -240,13 +233,6 @@ function StoredThreadArtifactTree({
   const focus = useArtifactFocusRequest();
   const done = useDone();
   const { state, tree } = useStoredTree(thread);
-  const go = (topic: string, aid?: string) => {
-    focus(thread.id, topic, aid);
-    navigate(`/thread/${thread.id}`);
-    done();
-  };
-  const topicOf = (aid: string) =>
-    state.artifacts.find((node) => node.id === aid)?.topic;
   return (
     <ThreadArtifactTreeView
       threadId={thread.id}
@@ -254,19 +240,17 @@ function StoredThreadArtifactTree({
       tree={tree}
       current={false}
       expanded={expanded}
-      onTopic={(topic) => go(topic)}
-      onArtifact={(aid) => {
-        // Drawn from this record, so the node is in it; the topic travels
-        // with the request so a node that moved since is not opened blind.
-        const topic = topicOf(aid);
-        if (topic) go(topic, aid);
+      onTopic={(topic) => {
+        focus(thread.id, topic);
+        navigate(`/thread/${thread.id}`);
+        done();
       }}
     />
   );
 }
 
 /**
- * The session's thread: the live tree, and a tap chooses or opens in place.
+ * The session's thread: the live tree, and a tap on a topic opens its tab.
  *
  * Until the session's first frame the record stands in, rather than an
  * empty row that fills a moment later. When the session leaves the thread
@@ -332,10 +316,6 @@ function LiveThreadArtifactTree({
       expanded={expanded}
       onTopic={(topic) => {
         live.select(topic);
-        done();
-      }}
-      onArtifact={(aid) => {
-        live.open(aid);
         done();
       }}
     />

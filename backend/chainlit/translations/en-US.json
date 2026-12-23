@@ -362,13 +362,6 @@
     }
   },
   "artifacts": {
-    "chip": {
-      "all": "Everything in this chat · {{count}}",
-      "open": "Everything in this chat: topics and results",
-      "clear": "Not about any topic",
-      "changed": "Messages now go to {{label}}",
-      "cleared": "Messages are not about any topic"
-    },
     "registry": {
       "title": "Everything in this chat · {{count}}",
       "tab": "Everything in this chat",
@@ -393,6 +386,11 @@
       "from": "from {{parent}}",
       "expand": "Expand",
       "collapse": "Collapse"
+    },
+    "topic": {
+      "placeholder": "Ask about “{{title}}”…",
+      "openResult": "Open result",
+      "gone": "This topic is no longer in the chat."
     }
   }
 }

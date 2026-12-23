@@ -13,7 +13,7 @@ state; ``sidebar.state`` is never the answer.
 
 from __future__ import annotations
 
-from typing import Any, List, Optional
+from typing import Any, List, Optional, get_args
 from unittest.mock import Mock
 
 import msgspec
@@ -93,10 +93,9 @@ class TestTheAnswer:
 
     async def test_two_taps_in_a_row_are_both_silent(self, held: Session) -> None:
         await _dispatch(held, op(held, "select", "T2"))
-        await _dispatch(held, op(held, "select", "T1", "A1"))
-        await _dispatch(held, op(held, "clear"))
+        await _dispatch(held, op(held, "open", "T2", "A2"))
         assert sent(held) == []
-        assert held.artifacts.active is None
+        assert held.artifacts.active == ArtifactAddress(topic="T2", aid="A2")
 
     async def test_a_stale_op_is_applied_and_answered_with_the_whole_state(
         self, held: Session
@@ -112,13 +111,11 @@ class TestTheAnswer:
         assert frame.active == ArtifactAddress(topic="T1", aid="A1")
         assert frame.rev == held.artifacts.rev
 
-    async def test_a_stale_clear_is_answered_too(self, held: Session) -> None:
-        held.artifacts.select("T1")
-        stale = held.artifacts.rev - 1
-        await _dispatch(held, op(held, "clear", rev=stale))
-        [frame] = sent(held)
-        assert isinstance(frame, ArtifactsFrame)
-        assert frame.active is None
+    def test_there_is_no_clear_from_the_user(self) -> None:
+        """No chip, no cross (owner 23.12): only the application clears."""
+        from chainlit.protocol.client import ArtifactsOp
+
+        assert set(get_args(ArtifactsOp)) == {"select", "open"}
 
     @pytest.mark.parametrize(
         ("topic", "aid"),
@@ -142,7 +139,6 @@ class TestTheAnswer:
             op(held, "open", "T1", "A1.1"),
             op(held, "select", "T1", "A1", rev=0),
             op(held, "open", "T9"),
-            op(held, "clear"),
         ):
             await _dispatch(held, message)
         assert not any(isinstance(frame, SidebarState) for frame in sent(held))
@@ -170,9 +166,9 @@ class TestTheHook:
         # Silent all the same: the hook is the application's business.
         assert sent(held) == []
 
-    async def test_not_called_for_a_topic_or_a_clear(self, held: Session) -> None:
+    async def test_not_called_for_a_topic(self, held: Session) -> None:
         await _dispatch(held, op(held, "open", "T2"))
-        await _dispatch(held, op(held, "clear"))
+        await _dispatch(held, op(held, "select", "T1"))
         assert hooks(held) == []
 
     async def test_a_closed_tab_brings_the_hook_back(self, held: Session) -> None:
@@ -192,7 +188,7 @@ class TestTheRecord:
         held.writer = writer
 
         await _dispatch(held, op(held, "select", "T1", "A1"))
-        await _dispatch(held, op(held, "clear"))
+        await _dispatch(held, op(held, "select", "T2"))
         await _dispatch(held, op(held, "select", "T9"))  # refused: nothing
 
         records = [
@@ -204,5 +200,5 @@ class TestTheRecord:
         ]
         assert [record.get("active") for record in records] == [
             {"topic": "T1", "aid": "A1"},
-            None,
+            {"topic": "T2"},
         ]

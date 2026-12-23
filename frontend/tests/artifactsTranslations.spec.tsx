@@ -7,8 +7,9 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { buildArtifactTree } from '@chainlit/react-client';
 
-import AddressChip from '@/components/artifacts/AddressChip';
-import { StatusBadge } from '@/components/artifacts/ArtifactRegistry';
+import ArtifactRegistry, {
+  StatusBadge
+} from '@/components/artifacts/ArtifactRegistry';
 import LimitBar from '@/components/artifacts/LimitBar';
 import LimitCounters from '@/components/artifacts/LimitCounters';
 import { ThreadArtifactTreeView } from '@/components/artifacts/ThreadArtifactTree';
@@ -38,11 +39,9 @@ vi.mock('@chainlit/react-client', async (importOriginal) => ({
       address: state.active,
       tree: buildArtifactTree(state),
       select: vi.fn(),
-      clear: vi.fn(),
       open: vi.fn()
     };
   },
-  useArtifactsPulse: () => ({ pulse: 0 }),
   useChatInteract: () => ({ clear: vi.fn() }),
   useConfig: () => ({ config: {} })
 }));
@@ -66,22 +65,23 @@ beforeEach(async () => {
 });
 
 describe('the artifacts words in Russian', () => {
-  it('the quiet chip', () => {
-    mockState.mockReturnValue({ ...purchase(), active: null });
-
-    render(<AddressChip />);
-
-    expect(document.querySelector('[data-chip-open]')!.textContent).toBe(
-      'Всё в этом чате · 4'
+  it('the topic tab: «Открыть результат» and the placeholder', () => {
+    const state = purchase();
+    const tree = buildArtifactTree(state).filter((t) => t.topic.id === 'T1');
+    render(
+      <ArtifactRegistry
+        state={state}
+        tree={tree}
+        counters={false}
+        resultLink={() => () => {}}
+      />
     );
-  });
-
-  it('the cross', () => {
-    render(<AddressChip />);
-
-    expect(
-      document.querySelector('[data-chip-clear]')!.getAttribute('aria-label')
-    ).toBe('Ни к чему не привязывать');
+    expect(document.querySelector('[data-artifact-result]')!.textContent).toBe(
+      'Открыть результат'
+    );
+    expect(i18n.t('artifacts.topic.placeholder', { title: 'роутер' })).toBe(
+      'Спросите про «роутер»…'
+    );
   });
 
   it('the counters, with and without a ceiling', () => {
@@ -147,7 +147,6 @@ describe('the artifacts words in Russian', () => {
         current={false}
         expanded
         onTopic={() => {}}
-        onArtifact={() => {}}
       />
     );
 

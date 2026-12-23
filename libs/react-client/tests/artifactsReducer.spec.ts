@@ -68,13 +68,13 @@ describe('applyArtifactsOp', () => {
   it('never moves rev: the next artifacts.user quotes the server count', () => {
     const next = applyArtifactsOp(twoTopics(), { op: 'select', topic: 'T1' });
     expect(next.rev).toBe(7);
-    expect(applyArtifactsOp(next, { op: 'clear' }).rev).toBe(7);
+    expect(applyArtifactsOp(next, { op: 'open', aid: 'A2' }).rev).toBe(7);
   });
 
   it('refuses what the tree cannot back', () => {
     const state = twoTopics();
     // An unknown topic, an unknown artifact, an artifact of another topic:
-    // nothing to put on the chip, and the server will redraw anyway.
+    // nothing to address, and the server will redraw anyway.
     expect(applyArtifactsOp(state, { op: 'select', topic: 'T9' })).toBe(state);
     expect(
       applyArtifactsOp(state, { op: 'select', topic: 'T1', aid: 'A9' })
@@ -88,13 +88,6 @@ describe('applyArtifactsOp', () => {
   it('open takes the topic from the node', () => {
     const next = applyArtifactsOp(twoTopics(), { op: 'open', aid: 'A1' });
     expect(next.active).toEqual({ topic: 'T1', aid: 'A1' });
-  });
-
-  it('clear leaves the tree and drops the address', () => {
-    const state = twoTopics();
-    const next = applyArtifactsOp(state, { op: 'clear' });
-    expect(next.active).toBeNull();
-    expect(next.artifacts).toBe(state.artifacts);
   });
 
   it('returns the state itself when the address does not move', () => {
@@ -247,18 +240,18 @@ describe('parseArtifactsMeta', () => {
 });
 
 describe('messageAddress', () => {
-  it('sends what the chip shows when the caller says nothing', () => {
+  it('sends the thread address when the caller says nothing', () => {
     expect(messageAddress({}, { topic: 'T2', aid: 'A2' })).toEqual({
       topic: 'T2',
       aid: 'A2'
     });
   });
 
-  it('sends nothing after the chip was cleared', () => {
+  it('sends nothing when the thread has no address', () => {
     expect(messageAddress({}, null)).toBeUndefined();
   });
 
-  it('lets an explicit address win over the chip, null included', () => {
+  it('lets an explicit address win over the thread’s, null included', () => {
     expect(
       messageAddress({ address: { topic: 'T1', aid: 'A1' } }, { topic: 'T2' })
     ).toEqual({ topic: 'T1', aid: 'A1' });
@@ -267,7 +260,7 @@ describe('messageAddress', () => {
 
   it('takes an explicit undefined as "left out", not as "no address"', () => {
     // `{ address: props.address }` from an element with no address of its
-    // own must still carry what the chip shows.
+    // own must still carry the thread's address.
     expect(messageAddress({ address: undefined }, { topic: 'T2' })).toEqual({
       topic: 'T2'
     });

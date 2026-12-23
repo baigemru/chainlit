@@ -1,3 +1,4 @@
+import { isAnswer, isScoredAnswer } from '@/lib/answer';
 import { MessageContext } from 'contexts/MessageContext';
 import React, { memo, useContext, useMemo } from 'react';
 
@@ -22,13 +23,6 @@ interface Props {
 }
 
 const CL_RUN_NAMES = ['on_chat_start', 'on_message'];
-
-// An artifact's card is a line of the turn (it stands inside the run) but not
-// an answer: it is born "running" when the work starts, so counting it as one
-// would put the turn's loader out before anything was said, and make it the
-// message the turn's feedback hangs on -- a card draws no buttons of its own.
-const isAnswer = (s: IStep): boolean =>
-  s.type === 'assistant_message' && !s.artifact;
 
 const hasActiveToolStep = (step: IStep): boolean => {
   return (
@@ -91,11 +85,11 @@ const Messages = memo(
     const messageContext = useContext(MessageContext);
 
     const lastAssistantMessage = useMemo(() => {
-      return messages.findLast(isAnswer);
+      return messages.findLast(isScoredAnswer);
     }, [messages]);
 
     const lastScorableAssistantMessage = useMemo(() => {
-      return scorableRun?.steps?.findLast(isAnswer);
+      return scorableRun?.steps?.findLast(isScoredAnswer);
     }, [scorableRun]);
 
     return (

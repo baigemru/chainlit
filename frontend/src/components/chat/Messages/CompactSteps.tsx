@@ -1,3 +1,4 @@
+import { isAnswer } from '@/lib/answer';
 import { cn } from '@/lib/utils';
 import { MessageContext } from 'contexts/MessageContext';
 import { memo, useContext, useMemo, useState } from 'react';
@@ -56,12 +57,7 @@ const CompactSteps = memo(
     // (no assistant_message yet) while still switching once the answer begins.
     const hasAnswer = useMemo(() => {
       const check = (items: IStep[]): boolean =>
-        items.some(
-          (s) =>
-            // An artifact's card is born when the work starts: not an answer.
-            (s.type === 'assistant_message' && !s.artifact) ||
-            (s.steps ? check(s.steps) : false)
-        );
+        items.some((s) => isAnswer(s) || (s.steps ? check(s.steps) : false));
       return check(steps);
     }, [steps]);
 

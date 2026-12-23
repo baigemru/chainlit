@@ -38,24 +38,26 @@ const MessageButtons = ({ message, actions, run, contentRef }: Props) => {
     return null;
   }
 
+  const showTools = showCopyButton || !!run || showDebugButton;
+
+  // Two rows, never one: the app's buttons are the chat's next step, the
+  // icons (copy, thumbs, debug) are about the message itself. Side by side a
+  // command reads as one of the icons and the icons as part of the command.
   return (
-    <div className="-ml-1.5 flex items-center flex-wrap max-w-full">
-      {showCopyButton ? (
-        <CopyButton content={message.output} contentRef={contentRef} />
-      ) : null}
-      {run ? <FeedbackButtons message={run} /> : null}
-      {/*
-        The labelled actions are the ones that overflow a phone; the icon
-        buttons around them stay a row, or every icon takes a line of its
-        own. How they are laid out at each width is `MessageActions`' own
-        decision -- it is the only thing here that knows a chip from a
-        command.
-      */}
+    <div className="flex flex-col gap-1.5 max-w-full">
       {messageActions.length ? (
         <MessageActions actions={messageActions} />
       ) : null}
-      {showDebugButton ? (
-        <DebugButton debugUrl={config.debugUrl!} step={message} />
+      {showTools ? (
+        <div className="-ml-1.5 flex items-center" data-testid="message-tools">
+          {showCopyButton ? (
+            <CopyButton content={message.output} contentRef={contentRef} />
+          ) : null}
+          {run ? <FeedbackButtons message={run} /> : null}
+          {showDebugButton ? (
+            <DebugButton debugUrl={config.debugUrl!} step={message} />
+          ) : null}
+        </div>
       ) : null}
     </div>
   );

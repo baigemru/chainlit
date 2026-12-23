@@ -30,7 +30,6 @@ from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Mapping, Optional
 
 import msgspec
 
-from chainlit.agent_server.feed import AGENT_MARK
 from chainlit.agent_server.frames import (
     ENGINE_FRAME_KEY,
     ArtifactProgressFrame,
@@ -43,6 +42,7 @@ from chainlit.agent_server.graph import AgentInterrupt, message_step_id
 from chainlit.context import context
 from chainlit.logger import logger
 from chainlit.utils import utc_now
+from chainlit.ws.agent_runs import AGENT_MARK
 
 if TYPE_CHECKING:
     from chainlit.agent_server.graph import AgentGraph

@@ -14,7 +14,9 @@ click, since the previous run, in the order they happened.
 - A line of the application's is an ``ai`` message named ``app``, with the
   labels of the buttons under it.
 - A message of the person's that started no run is a ``human`` message.
-- A click is a ``human`` message saying which button was pressed.
+- A click is a ``human`` message named ``click`` saying which button was
+  pressed: done already, not a request -- what came of it is in the lines
+  after it. The graph is expected to read the two names apart.
 
 What the graph saw, and is therefore left out: the user's message a run
 was started with (``RunEntry.said``), every line drawn in the turn of one
@@ -24,13 +26,17 @@ it anywhere (``AGENT_MARK``). Steps that are not conversation lines (tool
 steps, turns) are machinery and are never told, and neither is an
 artifact's card: the graph reads its artifacts from the source, and the
 card's plain text (``A1 · … — 20 cards, ¥…``) is a rendering for readers
-that have no tree.
+that have no tree. A line marked ``FEED_SKIP`` and a line with nothing to
+read are not told either.
 
-Ids are ``feed:<step id>`` and ``click:<press id>``: the server's
-``add_messages`` replaces a message with the same id, so telling a line
-twice -- a run created again after a failure, a cursor lost with a crash
--- is telling it once. The cursor (``GraphRuns.feed``) keeps the next run
-from telling it again at all.
+Ids are ``feed:<step id>@<version>`` and ``click:<press id>``, the version
+being the text's: the server's ``add_messages`` replaces a message with the
+same id, so telling a line twice -- a run created again after a failure, a
+cursor lost with a crash -- is telling it once, while a line redrawn with
+new text is a new line, told where it now stands (``changed_at``), not
+swapped into its old place. The cursor (``GraphRuns.feed``) keeps the next
+run from telling it again at all. At most ``FeedLabels.max_lines`` are told
+to one run, the newest, under one line counting the rest.
 
 A thread that ran this graph before it had a cursor is not caught up: its
 cursor starts at the first run that has one.
@@ -39,6 +45,7 @@ cursor starts at the first run that has one.
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 from datetime import UTC, datetime
 from typing import (
     TYPE_CHECKING,
@@ -54,7 +61,13 @@ from typing import (
 )
 
 from chainlit.protocol.payloads import ImageElement
-from chainlit.ws.agent_runs import FeedClick, FeedCursor, RunEntry
+from chainlit.ws.agent_runs import (
+    AGENT_MARK,
+    FEED_SKIP,
+    FeedClick,
+    FeedCursor,
+    RunEntry,
+)
 
 if TYPE_CHECKING:
     from chainlit.protocol.payloads import Step
@@ -62,14 +75,12 @@ if TYPE_CHECKING:
 
 __all__ = [
     "AGENT_MARK",
+    "FEED_SKIP",
     "LAG",
     "FeedEntry",
     "FeedLabels",
     "journal",
 ]
-
-#: Step-metadata key of a reply the engine drew for a graph; its value is the graph's name.
-AGENT_MARK = "agentGraph"
 
 #: Seconds before the cursor a line is still looked at. A line is stamped
 #: when it is made and may be sent a moment later; the window's ids are kept
@@ -84,15 +95,19 @@ class FeedLabels:
     """How the journal words what is not text of its own.
 
     ``clicked`` takes ``{label}``, ``buttons`` takes ``{labels}`` (each
-    label quoted, comma separated). ``limit`` cuts a line's text, not the
-    labels of its buttons.
+    label quoted, comma separated), ``more`` takes ``{n}``; ``times`` follows
+    a click pressed more than once (``{n}``). ``limit`` cuts a line's text,
+    not the labels of its buttons. ``max_lines`` bounds one run's journal.
     """
 
     clicked: str = "[clicked: «{label}»]"
     buttons: str = "[buttons: {labels}]"
     image: str = "[photo]"
     file: str = "[file]"
+    more: str = "[… and {n} earlier lines]"
+    times: str = " \u00d7{n}"
     limit: int = 600
+    max_lines: int = 60
 
 
 @dataclasses.dataclass(frozen=True)
@@ -115,6 +130,13 @@ class FeedEntry:
         """The message the run's input carries."""
         if self.kind == "app":
             return {"type": "ai", "name": "app", "content": self.text, "id": self.id}
+        if self.kind == "click":
+            return {
+                "type": "human",
+                "name": "click",
+                "content": self.text,
+                "id": self.id,
+            }
         return {"type": "human", "content": self.text, "id": self.id}
 
 
@@ -139,8 +161,18 @@ def _cut(text: str, limit: int) -> str:
 
 
 def _is_line(step: "Step") -> bool:
-    """A conversation line -- and not an artifact's card, which the graph reads itself."""
-    return "message" in (step.type or "") and not step.artifact
+    """A conversation line -- not an artifact's card, which the graph reads
+    itself, and not one the application keeps out (``FEED_SKIP``)."""
+    return (
+        "message" in (step.type or "")
+        and not step.artifact
+        and not (step.metadata or {}).get(FEED_SKIP)
+    )
+
+
+def _version(step: "Step") -> str:
+    """The text's version: a redraw with new text is a new line."""
+    return hashlib.sha1((step.output or "").encode()).hexdigest()[:8]
 
 
 def _under(step_id: str, turn: str, parents: Mapping[str, Optional[str]]) -> bool:
@@ -177,7 +209,9 @@ def _seen_by(
     return False
 
 
-def _entry_of(item: "TranscriptEntry", at: str, labels: FeedLabels) -> FeedEntry:
+def _entry_of(
+    item: "TranscriptEntry", key: str, at: str, labels: FeedLabels
+) -> FeedEntry:
     step = item.step
     if step.type == "user_message":
         marks = []
@@ -186,14 +220,14 @@ def _entry_of(item: "TranscriptEntry", at: str, labels: FeedLabels) -> FeedEntry
             if mark not in marks:
                 marks.append(mark)
         text = " ".join([*marks, _cut(step.output or "", labels.limit)]).strip()
-        return FeedEntry(id=f"feed:{step.id}", kind="user", text=text, at=at, step=step)
+        return FeedEntry(id=key, kind="user", text=text, at=at, step=step)
     buttons = tuple(a.label for a in item.actions if a.label)
     text = _cut(step.output or "", labels.limit)
     if buttons:
         tail = labels.buttons.format(labels=", ".join(f"«{b}»" for b in buttons))
         text = f"{text}\n{tail}" if text else tail
     return FeedEntry(
-        id=f"feed:{step.id}",
+        id=key,
         kind="app",
         text=text,
         at=at,
@@ -206,7 +240,8 @@ def _click_entry(click: FeedClick, labels: FeedLabels) -> FeedEntry:
     return FeedEntry(
         id=f"click:{click.id}",
         kind="click",
-        text=labels.clicked.format(label=click.label or click.name),
+        text=labels.clicked.format(label=click.label or click.name)
+        + (labels.times.format(n=click.count) if click.count > 1 else ""),
         at=click.at,
         click=click,
     )
@@ -248,10 +283,9 @@ def journal(
     rows: List[_Row] = []
     for item in items:
         if _is_line(item.step):
-            created = item.step.created_at or item.step.start or now
-            rows.append(
-                _Row(stamp(created), created, f"feed:{item.step.id}", item=item)
-            )
+            created = item.changed_at or item.step.created_at or item.step.start or now
+            key = f"feed:{item.step.id}@{_version(item.step)}"
+            rows.append(_Row(stamp(created), created, key, item=item))
     for held in clicks:
         at = held.at or now
         rows.append(_Row(stamp(at), at, f"click:{held.id}", click=held))
@@ -275,5 +309,22 @@ def journal(
         elif row.item is not None:
             step = row.item.step
             if step.id != said and not _seen_by(step, row.at, graph, runs, parents):
-                entries.append(_entry_of(row.item, row.created, labels))
-    return entries, FeedCursor(at=now, seen=window)
+                entry = _entry_of(row.item, row.key, row.created, labels)
+                if entry.text:
+                    entries.append(entry)
+    return _bounded(entries, labels), FeedCursor(at=now, seen=window)
+
+
+def _bounded(entries: List[FeedEntry], labels: FeedLabels) -> List[FeedEntry]:
+    """The newest ``max_lines`` of them, the rest counted in one line before them."""
+    if labels.max_lines <= 0 or len(entries) <= labels.max_lines:
+        return entries
+    kept = entries[len(entries) - labels.max_lines + 1 :]
+    dropped = len(entries) - len(kept)
+    more = FeedEntry(
+        id=f"feed:more@{kept[0].id}",
+        kind="app",
+        text=labels.more.format(n=dropped),
+        at=kept[0].at,
+    )
+    return [more, *kept]

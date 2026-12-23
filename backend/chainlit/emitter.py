@@ -60,6 +60,7 @@ from chainlit.protocol.server import (
 )
 from chainlit.transit_store import mint_handover
 from chainlit.types import AskSlotBusyError
+from chainlit.utils import utc_now
 from chainlit.ws.artifacts import state_frame as artifacts_frame
 from chainlit.ws.session import PendingAsk, Session, TranscriptEntry
 from chainlit.ws.sidebar import state_frame
@@ -105,6 +106,8 @@ class Emitter:
         if entry is None:
             self.session.transcript.append(TranscriptEntry(step=step))
         else:
+            if step.output != entry.step.output:
+                entry.changed_at = utc_now()
             entry.step = step
 
     def remember_step(self, step: Mapping[str, Any]) -> None:
@@ -124,9 +127,12 @@ class Emitter:
         patch = msgspec.convert(step, StepPatch)
         entry = self._entry(patch.id)
         if entry is not None:
-            entry.step = msgspec.convert(
+            changed = msgspec.convert(
                 {**msgspec.to_builtins(entry.step), **dict(step)}, Step
             )
+            if changed.output != entry.step.output:
+                entry.changed_at = utc_now()
+            entry.step = changed
         self.session.send(StepUpdate(step=patch))
 
     def delete_step(self, step_id: str) -> None:

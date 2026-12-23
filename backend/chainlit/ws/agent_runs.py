@@ -106,12 +106,27 @@ class RunEntry(msgspec.Struct, rename="camel", omit_defaults=True):
     ended_at: Optional[float] = None
 
 
+#: Step-metadata key of a line drawn for a graph -- its reply, or what an
+#: operation of its run drew; the value is the graph's name. The graph has
+#: the line in its history already, so its feed journal never tells it.
+AGENT_MARK = "agentGraph"
+
+#: Step-metadata key of a line no feed journal tells: a placeholder the
+#: application removes later, or a line a click it already holds says.
+FEED_SKIP = "feedSkip"
+
+#: Characters of a click's label kept: a button's label is short, and the
+#: label of a ``callAction`` from a custom element may be free text.
+CLICK_LABEL_MAX = 80
+
+
 class FeedClick(msgspec.Struct, rename="camel", omit_defaults=True):
     """A button the person pressed, waiting to be told to the graph.
 
     ``id`` is the press's own, minted when it happened: one button pressed
     twice is two things the person did, and the button's id (``action``)
-    would make the second one the first.
+    would make the second one the first. Presses of one button held for one
+    run are one click with a ``count`` (``AgentRunsState.add_click``).
     """
 
     id: str
@@ -121,6 +136,7 @@ class FeedClick(msgspec.Struct, rename="camel", omit_defaults=True):
     #: ``utc_now()`` of the click: the feed's clock.
     at: str = ""
     for_id: Optional[str] = None
+    count: int = 1
 
 
 class FeedCursor(msgspec.Struct, rename="camel", omit_defaults=True):
@@ -259,9 +275,24 @@ class AgentRunsState:
         return entry
 
     def add_click(self, graph: str, click: FeedClick) -> None:
-        """Hold a click for ``graph``'s next run."""
+        """Hold a click for ``graph``'s next run.
+
+        A press of a button already held (same name, label and message) is
+        not a new line: the held one moves to this press -- its id, its time
+        -- and counts it, so fifty toggles of one mark are one line, not
+        fifty that push the click that mattered out of ``CLICKS_KEPT``.
+        """
         runs = self.graphs.setdefault(graph, GraphRuns(runs={}))
-        runs.clicks = [*runs.clicks, click][-CLICKS_KEPT:]
+        same = (click.name, click.label, click.for_id)
+        kept: List[FeedClick] = []
+        count = click.count
+        for held in runs.clicks:
+            if (held.name, held.label, held.for_id) == same:
+                count += held.count
+            else:
+                kept.append(held)
+        merged = msgspec.structs.replace(click, count=count)
+        runs.clicks = [*kept, merged][-CLICKS_KEPT:]
 
     def claim_final(self, graph: str, run_id: str) -> bool:
         """Mark the run finalized; ``True`` only for the caller that did it.

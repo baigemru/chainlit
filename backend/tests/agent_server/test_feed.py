@@ -8,7 +8,9 @@ third place for it to be. Clicks are always told. A line is told once.
 
 from __future__ import annotations
 
+import dataclasses
 import random
+import re
 from datetime import UTC
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -16,6 +18,7 @@ import msgspec
 
 from chainlit.agent_server.feed import (
     AGENT_MARK,
+    FEED_SKIP,
     FeedLabels,
     journal,
     stamp,
@@ -103,7 +106,12 @@ def told(
         now=iso(now),
         said=said,
     )
-    return [entry.id for entry in entries], moved
+    return [_unversioned(entry.id) for entry in entries], moved
+
+
+def _unversioned(entry_id: str) -> str:
+    """``feed:<step>@<version>`` as ``feed:<step>``: most tests name lines, not versions."""
+    return re.sub(r"@[0-9a-f]{8}$", "", entry_id)
 
 
 # ------------------------------------------------------------ the 5ef2 case
@@ -186,7 +194,9 @@ def test_the_lines_are_worded_for_the_model() -> None:
         ),
         now=iso(70),
     )
-    by_id = {e.id: e.message() for e in entries}
+    by_id = {
+        _unversioned(e.id): {**e.message(), "id": _unversioned(e.id)} for e in entries
+    }
     assert by_id["feed:u-photo"] == {
         "type": "human",
         "content": "[фото] пирамидка телефон",
@@ -198,8 +208,10 @@ def test_the_lines_are_worded_for_the_model() -> None:
         "content": "Сверил 20 — такого нет\n[кнопки: «Ещё 20»]",
         "id": "feed:none-1",
     }
+    # A click is named: the model is told it was already pressed, not asked to act.
     assert by_id["click:c-more-1"] == {
         "type": "human",
+        "name": "click",
         "content": "[нажал: «Ещё 20»]",
         "id": "click:c-more-1",
     }
@@ -375,3 +387,78 @@ def test_two_presses_of_one_button_are_two_clicks() -> None:
     assert ids == ["click:p1"]
     ids, _ = told([], [first, again], cursor=cursor, now=4)
     assert ids == ["click:p2"]
+
+
+# ------------------------------------------------- review 23.12 (Fable)
+
+
+def test_a_redrawn_line_is_told_again_as_a_new_line_at_its_new_place() -> None:
+    """«Checked 20» redrawn as «Checked 40» under the same step id: the model
+    gets the new text, after the click that caused it -- not lost in the
+    cursor's window, not swapped into the old place of the history."""
+    first = line("result", 10, output="Checked 20 - none")
+    ids_1, cursor = told([first], now=11)
+    redrawn = dataclasses.replace(
+        first,
+        step=msgspec.structs.replace(first.step, output="Checked 40 - none"),
+        changed_at=iso(20),
+    )
+    more = click("c-more", 15, "20 more")
+    entries, _ = journal(
+        [redrawn], [more], [], graph="thread", cursor=cursor, labels=LABELS, now=iso(21)
+    )
+    assert [_unversioned(e.id) for e in entries] == ["click:c-more", "feed:result"]
+    assert entries[1].text == "Checked 40 - none"
+    assert entries[1].id != "feed:result"
+    assert entries[1].id not in ids_1
+    # The same text again is the same version: told once.
+    assert told([redrawn], [more], cursor=_, now=22)[0] == []
+
+
+def test_a_line_the_application_marks_is_never_told() -> None:
+    """A placeholder removed later, or a line the button already says."""
+    ids, _ = told([line("wait", 1, metadata={FEED_SKIP: True}), line("kept", 2)], now=3)
+    assert ids == ["feed:kept"]
+
+
+def test_an_empty_line_is_not_told() -> None:
+    ids, _ = told([line("blank", 1, output=" "), line("kept", 2)], now=3)
+    assert ids == ["feed:kept"]
+
+
+def test_a_long_journal_is_bounded_with_a_count_of_what_came_before() -> None:
+    transcript = [line(f"l{i}", i) for i in range(10)]
+    entries, _ = journal(
+        transcript,
+        [],
+        [],
+        graph="thread",
+        cursor=START,
+        labels=FeedLabels(max_lines=4, more="[… and {n} earlier]"),
+        now=iso(20),
+    )
+    assert entries[0].text == "[… and 7 earlier]"
+    assert [_unversioned(e.id) for e in entries][1:] == [
+        "feed:l7",
+        "feed:l8",
+        "feed:l9",
+    ]
+
+
+def test_repeated_presses_held_for_one_run_are_one_line_with_a_count() -> None:
+    presses = [
+        FeedClick(id=f"p{i}", name="mark", label="in report", at=iso(i), count=1)
+        for i in range(3)
+    ]
+    from chainlit.ws.agent_runs import AgentRunsState
+
+    state = AgentRunsState()
+    for press in presses:
+        state.add_click("thread", press)
+    held = state.graphs["thread"].clicks
+    assert len(held) == 1
+    assert (held[0].count, held[0].id) == (3, "p2")
+    entries, _ = journal(
+        [], held, [], graph="thread", cursor=START, labels=LABELS, now=iso(5)
+    )
+    assert entries[0].text == "[clicked: «in report»] \u00d73"

@@ -1457,8 +1457,11 @@ def test_what_the_feed_showed_and_the_clicks_go_into_the_next_run_once(
     """
     seed_user(db_url, ALICE)
     ends = Ends()
-    graph = cl.AgentGraph("hello", recursion_limit=25, background=False)
+    graph = cl.AgentGraph(
+        "hello", recursion_limit=25, background=False, feed=cl.FeedLabels()
+    )
     graph.on_end(ends)
+    graph.feed_here(lambda: True)
 
     async def on_message(msg: cl.Message) -> None:
         if msg.content == "photo":
@@ -1510,7 +1513,7 @@ def test_what_the_feed_showed_and_the_clicks_go_into_the_next_run_once(
     assert told(first) == [
         ("human", None, "photo"),
         ("ai", "app", "found 20\n[buttons: «20 more»]"),
-        ("human", None, "[clicked: «20 more»]"),
+        ("human", "click", "[clicked: «20 more»]"),
         ("ai", "app", "checked 20, nothing like it"),
         ("human", None, "by text then"),
     ]
@@ -1524,7 +1527,7 @@ def test_what_the_feed_showed_and_the_clicks_go_into_the_next_run_once(
     # After a cold resume: the click held in storage, nothing old again.
     assert told(third) == [
         ("ai", "app", DONE),
-        ("human", None, "[clicked: «20 more»]"),
+        ("human", "click", "[clicked: «20 more»]"),
         ("ai", "app", "checked 20, nothing like it"),
         ("human", None, "after the resume"),
     ]
@@ -1544,6 +1547,7 @@ def test_the_application_rewords_or_drops_a_journal_line(
         background=False,
         feed=cl.FeedLabels(clicked="[нажал: «{label}»]"),
     )
+    graph.feed_here(lambda: True)
 
     @graph.feed_entry
     async def _(entry: cl.FeedEntry) -> Any:
@@ -1595,7 +1599,10 @@ def test_a_button_pressed_twice_is_told_twice(
 ) -> None:
     """«20 more» under one message, pressed, a turn, pressed again: both presses told."""
     seed_user(db_url, ALICE)
-    graph = cl.AgentGraph("hello", recursion_limit=25, background=False)
+    graph = cl.AgentGraph(
+        "hello", recursion_limit=25, background=False, feed=cl.FeedLabels()
+    )
+    graph.feed_here(lambda: True)
 
     async def on_message(msg: cl.Message) -> None:
         await graph.run(human(msg.content))
@@ -1624,3 +1631,130 @@ def test_a_button_pressed_twice_is_told_twice(
         second.body["input"]["messages"][-2]["id"],
     }
     assert len(ids) == 2
+
+
+def test_the_journal_moves_on_the_runs_first_checkpoint_not_its_creation(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+) -> None:
+    """A run created and failed before its first checkpoint kept nothing: the
+    next run is told the same lines again, under the same ids."""
+    seed_user(db_url, ALICE)
+    graph = cl.AgentGraph(
+        "hello",
+        recursion_limit=25,
+        background=False,
+        feed=cl.FeedLabels(),
+        auto_retries=0,
+    )
+    graph.feed_here(lambda: True)
+
+    async def on_message(msg: cl.Message) -> None:
+        if msg.content == "note":
+            await cl.Message(content="a line of the app").send()
+            return
+        await graph.run(human(msg.content))
+        await cl.Message(content=DONE).send()
+
+    cl.on_message(on_message)
+    fake.script = lambda run: (
+        [Fail("down")]
+        if run.input_text == "first"
+        else [Say("ok", id=f"m-{run.run_id}")]
+    )
+
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            open_session(ws)
+            turn(ws, "note", until="a line of the app")
+            turn(ws, "first")
+            turn(ws, "second")
+
+    first, second = fake.seen("POST", "/runs/stream")
+    [line_id] = [
+        m["id"]
+        for m in first.body["input"]["messages"]
+        if m.get("content") == "a line of the app"
+    ]
+    assert line_id in [m.get("id") for m in second.body["input"]["messages"]]
+
+
+def test_what_a_runs_operation_draws_is_never_told_back(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+) -> None:
+    """An operation draws for the run through ``in_thread(graph=...)`` -- in
+    no turn here (a run started by a retry, a closed tab): it is the run's
+    tool output, so the journal does not tell it as the app's line."""
+    seed_user(db_url, ALICE)
+    graph = cl.AgentGraph(
+        "hello", recursion_limit=25, background=False, feed=cl.FeedLabels()
+    )
+
+    async def on_message(msg: cl.Message) -> None:
+        if msg.content == "op":
+            thread_id = cl.context.session.thread_id or ""
+            async with cl.host.in_thread(thread_id, graph="hello"):
+                await cl.Message(content="found 20 for the model").send()
+            await cl.Message(content="the app alone").send()
+            return
+        await graph.run(human(msg.content))
+
+    cl.on_message(on_message)
+    fake.script = lambda run: [Say("ok", id=f"m-{run.run_id}")]
+
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            open_session(ws)
+            turn(ws, "op", until="the app alone")
+            turn(ws, "go", until="ok")
+
+    [request] = fake.seen("POST", "/runs/stream")
+    assert [c for _, _, c in told(request)] == ["op", "the app alone", "go"]
+
+
+def test_a_click_is_held_only_where_the_graph_answers_and_its_label_is_cut(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+) -> None:
+    seed_user(db_url, ALICE)
+    here = {"on": False}
+    graph = cl.AgentGraph(
+        "hello", recursion_limit=25, background=False, feed=cl.FeedLabels()
+    )
+    graph.feed_here(lambda: here["on"])
+
+    async def on_message(msg: cl.Message) -> None:
+        await graph.run(human(msg.content))
+
+    async def mark(action: cl.Action) -> None:
+        return None
+
+    cl.on_message(on_message)
+    test_config.code.action_callbacks["mark"] = mark
+    fake.script = lambda run: [Say("ok", id=f"m-{run.run_id}")]
+
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            ready = ready_of(open_session(ws))
+            press(client, ready["sessionId"], name="mark", id="a", label="not here")
+            here["on"] = True
+            press(client, ready["sessionId"], name="mark", id="b", label="x" * 300)
+            turn(ws, "go", until="ok")
+
+    [request] = fake.seen("POST", "/runs/stream")
+    [click_line, _go] = [c for _, _, c in told(request)]
+    assert "not here" not in click_line
+    assert click_line == "[clicked: «" + "x" * 80 + "»]"

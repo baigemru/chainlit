@@ -100,27 +100,39 @@ GrantClaims | None` (`thread_id, user_identifier, graph, pay, ref, expires_at`).
 
 A graph's history holds what went through it: run inputs, its replies, its tools' answers. The
 conversation shows more — lines the application draws by itself (a search a button started, a
-result, a refusal), the person's messages that started no run, and clicks. A run whose `input`
-carries a `messages` list gets all of that since the graph's previous run **in front of** its own
-messages (`feed.py`, `engine.feed_input`):
+result, a refusal), the person's messages that started no run, and clicks. A graph declared with
+`feed=FeedLabels(...)` (off by default: the graph must read the two names below for what they are)
+gets all of that, since its previous run, **in front of** the `messages` of the next run's input
+(`feed.py`, `engine.feed_input`):
 
-- an application line → `{"type": "ai", "name": "app", "content": text + "[buttons: «…»]", "id": "feed:<step id>"}`;
-- a message of the person's that started no run → `{"type": "human", "content": "[photo] text", "id": "feed:<step id>"}`;
-- a click → `{"type": "human", "content": "[clicked: «label»]", "id": "click:<press id>"}` — minted per press: one button pressed twice is two clicks.
+- an application line → `{"type": "ai", "name": "app", "content": text + "[buttons: «…»]", "id": "feed:<step id>@<version>"}`;
+- a message of the person's that started no run → `{"type": "human", "content": "[photo] text", "id": "feed:<step id>@<version>"}`;
+- a click → `{"type": "human", "name": "click", "content": "[clicked: «label»] ×N", "id": "click:<press id>"}` —
+  done already, not a request; what came of it is in the lines after it.
 
 Left out as already seen: the message a run started with (`RunEntry.said`, the parent of the open
-turn), every line drawn in a run's turn between `started_at` and `ended_at` (its replies, what its
-operations drew), the graph's own replies anywhere (`AGENT_MARK` in step metadata), steps that
-are not conversation lines (tool steps, turns), and artifact cards (the graph reads artifacts
-itself). The renderer never draws a journal line (`name="app"`, id `feed:…`) re-emitted by a node. Clicks are recorded by `runner.call_action` before
-the callback (`engine.record_click`) and held in `GraphRuns.clicks` (at most 50). The cursor
-(`GraphRuns.feed`: newest stamp + the ids of the `LAG` window) moves when the run exists — a run
-never created told nothing — and the server's `add_messages` replaces a message with the same id,
-so telling a line twice is telling it once. A thread that ran the graph before it had a cursor is
-not caught up. Text is cut at `FeedLabels.limit` (600); the labels are the app's
-(`AgentGraph(..., feed=FeedLabels(...))`, `None` turns the journal off; a stateless graph never has
-one), and `@graph.feed_entry` may reword or drop a line (`None`). A command, a retry and an input
-without `messages` tell nothing; the journal waits for the next run that can carry it.
+turn), every line drawn in a run's turn between `started_at` and `ended_at`, every line drawn for
+the graph anywhere (`AGENT_MARK` in step metadata: its replies, and what an operation of its run
+draws through `cl.host.in_thread(..., graph=name)` — tool output, in its history already, whatever
+turn it lands in), steps that are not conversation lines, artifact cards (the graph reads artifacts
+itself), lines marked `FEED_SKIP` (a placeholder removed later, a line a held click already says),
+and lines with nothing to read. The renderer never draws a journal line re-emitted by a node.
+
+The version in a line's id is its text's: a line redrawn with new text (`TranscriptEntry.changed_at`)
+is a new line, told where it now stands — not lost in the cursor's window, not swapped into its old
+place by `add_messages` — while telling the same text twice is telling it once. At most
+`FeedLabels.max_lines` (60) go to one run, the newest, after one line counting the rest; text is cut
+at `limit` (600).
+
+Clicks are recorded by `runner.call_action` before the callback (`engine.record_click`), only for
+a graph that answers in the conversation (`@graph.feed_here`, or one that has run there), label
+cut at 80, and held in `GraphRuns.clicks` (at most 50); presses of one button held for one run are
+one click with a count. The cursor (`GraphRuns.feed`: newest stamp + the keys of the `LAG` window)
+moves on the run's first `updates` or its successful end — its input is checkpointed — not on its
+creation: a run that dies before that keeps nothing and the next run is told it all again, under the
+same ids. A thread that ran the graph before it had a cursor is not caught up. `@graph.feed_entry`
+may reword or drop a line (`None`). A command, a retry and an input without `messages` tell
+nothing; the journal waits for the next run that can carry it.
 
 ## What the stream becomes
 

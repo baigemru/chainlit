@@ -36,11 +36,12 @@ fork has not made.
 
 from __future__ import annotations
 
-from contextlib import AbstractAsyncContextManager
-from typing import TYPE_CHECKING, Any, Mapping, Optional, Sequence
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from typing import TYPE_CHECKING, Any, AsyncIterator, Mapping, Optional, Sequence
 
 import msgspec
 
+from chainlit.context import drawn_for
 from chainlit.runner import current_runner
 
 if TYPE_CHECKING:
@@ -78,6 +79,7 @@ def in_thread(
     *,
     user_identifier: Optional[str] = None,
     turn: Optional[str] = None,
+    graph: Optional[str] = None,
 ) -> "AbstractAsyncContextManager[ThreadScope]":
     """Run ``cl.*`` code inside a conversation from outside any session.
 
@@ -108,6 +110,12 @@ def in_thread(
     ``user_identifier``, when given, must own the thread (``PermissionError``
     otherwise) -- the check an HTTP route acting on somebody's behalf owes.
 
+    ``graph`` is the graph whose run the block works for -- an agent's
+    operation passes the one its grant names (``GrantClaims.graph``). The
+    messages the block draws are that run's tool output, in the graph's
+    history already, and its feed journal never tells them back
+    (``AGENT_MARK``) -- in a turn or at the root alike.
+
     ``turn`` places what the block draws in the feed: the step id of the
     turn the work belongs to -- an agent's operation passes the one its run
     grant names (``GrantClaims.turn``). While that turn is still being
@@ -120,9 +128,22 @@ def in_thread(
         LookupError: nobody holds the thread and it is not in the database.
         RuntimeError: nobody holds it and there is no persistence.
     """
-    return current_runner().in_thread(
+    scope = current_runner().in_thread(
         thread_id, user_identifier=user_identifier, turn=turn
     )
+    return _drawing_for(scope, graph) if graph else scope
+
+
+@asynccontextmanager
+async def _drawing_for(
+    scope: "AbstractAsyncContextManager[ThreadScope]", graph: str
+) -> AsyncIterator[ThreadScope]:
+    token = drawn_for.set(graph)
+    try:
+        async with scope as bound:
+            yield bound
+    finally:
+        drawn_for.reset(token)
 
 
 async def deliver_to_thread(

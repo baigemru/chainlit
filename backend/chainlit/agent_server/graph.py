@@ -210,6 +210,7 @@ CustomHook = Callable[[Any], Awaitable[None]]
 EndHook = Callable[[AgentRun, "ThreadScope"], Awaitable[None]]
 RetryHook = Callable[[AgentRun], Awaitable[Union[bool, str, None]]]
 FeedEntryHook = Callable[[FeedEntry], Awaitable[Optional[FeedEntry]]]
+FeedHereHook = Callable[[], bool]
 
 _graphs: Dict[str, "AgentGraph"] = {}
 
@@ -255,8 +256,11 @@ class AgentGraph:
         feed: The feed journal (``agent_server.feed``): every conversation
             line the graph did not see and every click since its last run go
             in front of the next run's input ``messages``, worded by these
-            labels. ``None`` turns it off. A stateless graph has no history
-            to keep in step and never gets it.
+            labels. Off (``None``) unless given: the graph must read an
+            ``ai`` named ``app`` and a ``human`` named ``click`` as what they
+            are. A stateless graph has no history to keep in step and never
+            gets it. Clicks are held only in a conversation the graph
+            answers in -- ``@feed_here``, or one it has run in.
     """
 
     def __init__(
@@ -276,7 +280,7 @@ class AgentGraph:
         auto_retries: int = 1,
         max_retries: int = 2,
         pay: PayMode = "per_op",
-        feed: Optional[FeedLabels] = FeedLabels(),
+        feed: Optional[FeedLabels] = None,
     ) -> None:
         if not name:
             raise ValueError("an AgentGraph needs a name")
@@ -325,6 +329,7 @@ class AgentGraph:
         self._on_end: Optional[EndHook] = None
         self._on_retry: Optional[RetryHook] = None
         self._feed_entry: Optional[FeedEntryHook] = None
+        self._feed_here: Optional[FeedHereHook] = None
         self._client: Optional["LangGraphClient"] = None
         self._client_key: Optional[tuple[str, Optional[str]]] = None
         self._ensured_threads: set[str] = set()
@@ -420,6 +425,18 @@ class AgentGraph:
         and the line is told as it was.
         """
         self._feed_entry = fn
+        return fn
+
+    def feed_here(self, fn: FeedHereHook) -> FeedHereHook:
+        """``@graph.feed_here``: is the current conversation one this graph answers in?
+
+        Called (sync, in the session's context) on every click, before its
+        callback: ``True`` holds the click for the graph's next run. Without
+        it, a click is held only in a conversation the graph has run in --
+        and the clicks before its first run there are not told. A handler
+        that raises is logged and holds nothing.
+        """
+        self._feed_here = fn
         return fn
 
     # -------------------------------------------------------------- driving

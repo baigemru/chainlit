@@ -26,7 +26,10 @@ import { useSessionHandoff } from '@/hooks/useSessionHandoff';
  * "the feed was opened" is news to the application only if it hears it when
  * it happens.
  */
-export function useAccountPage(section: string) {
+export function useAccountPage(
+  section: string,
+  { revalidateOnFocus = true }: { revalidateOnFocus?: boolean } = {}
+) {
   const apiClient = useContext(ChainlitContext);
   const { t } = useTranslation();
   const handoff = useSessionHandoff();
@@ -38,7 +41,7 @@ export function useAccountPage(section: string) {
   // draft with it.
   const { data, error, isLoading, mutate } = useApi<IAccountPage>(
     `/project/account${query}`,
-    { keepPreviousData: true }
+    { keepPreviousData: true, revalidateOnFocus }
   );
 
   // The save and the buttons toast the server's own `detail`, so they go out
@@ -71,7 +74,12 @@ export function useAccountPage(section: string) {
     }
   };
 
-  const onAction = async (name: string, path: string, item: unknown | null) => {
+  /** Runs the button and answers its outcome (`undefined` when it failed). */
+  const onAction = async (
+    name: string,
+    path: string,
+    item: unknown | null
+  ): Promise<IAccountActionResponse['outcome'] | undefined> => {
     try {
       const res = await saveClient.post(
         `/project/account/actions/${name}${query}`,
@@ -104,6 +112,7 @@ export function useAccountPage(section: string) {
           openHref(outcome.url);
           break;
       }
+      return outcome;
     } catch (err) {
       const failure = err as { detail?: string; message?: string };
       toast.error(failure.detail || failure.message);

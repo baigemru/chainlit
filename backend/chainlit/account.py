@@ -53,7 +53,7 @@ exercised without a request and without a process-global. The route is
 """
 
 import inspect
-from typing import Any, Dict, Mapping, Optional, Type, TypeVar, Union
+from typing import Any, Dict, List, Mapping, Optional, Type, TypeVar, Union
 
 import msgspec
 from msgspec import inspect as msgspec_inspect, structs
@@ -595,6 +595,25 @@ def _assert_every_field_is_a_grouped_section(cls: Type[msgspec.Struct]) -> None:
                 "group it is listed under: "
                 'Meta(extra_json_schema={"x-group": "Account"}).'
             )
+
+
+def unknown_wallet_sections(ui: Any, cls: Optional[Type[msgspec.Struct]]) -> List[str]:
+    """The names in ``[UI.wallet] sections`` the account does not have.
+
+    Not an error: the client drops them, and with none left the credits chip
+    opens the user menu as before. But a typo would otherwise pass unseen,
+    so startup logs what this returns. With no account to show -- none
+    registered, or ``[UI.account]`` absent or off -- every name is unknown.
+    """
+    wallet = getattr(ui, "wallet", None)
+    names = list(getattr(wallet, "sections", None) or [])
+    if not names:
+        return []
+    account = getattr(ui, "account", None)
+    if cls is None or account is None or not account.enabled:
+        return names
+    known = {field.encode_name for field in structs.fields(cls)}
+    return [name for name in names if name not in known]
 
 
 def panel_field(cls: Type[msgspec.Struct]) -> Optional[structs.FieldInfo]:

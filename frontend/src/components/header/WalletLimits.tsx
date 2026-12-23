@@ -3,6 +3,7 @@ import { type ReactNode, useMemo } from 'react';
 
 import { useConfig } from '@chainlit/react-client';
 
+import { SectionActions } from '@/components/AccountPage/parts';
 import { useAccountPage } from '@/components/AccountPage/useAccountPage';
 import Alert from '@/components/Alert';
 import SchemaForm, { SchemaSection } from '@/components/SchemaForm';
@@ -60,7 +61,11 @@ export default function WalletLimits({
 }) {
   const { t } = useTranslation();
   const openHref = useOpenHref();
-  const { data, error, status, onAction } = useAccountPage(sections[0].name);
+  // Read on opening and on a button's answer, not on every return of focus
+  // to the window: it runs the application's whole load hook.
+  const { data, error, status, onAction } = useAccountPage(sections[0].name, {
+    revalidateOnFocus: false
+  });
 
   const open = (name: string) => {
     onDone();
@@ -92,8 +97,11 @@ export default function WalletLimits({
         readonly
         onSubmit={async (values) => values}
         onAction={async (name, path, item) => {
-          await onAction(name, path, item);
+          const outcome = await onAction(name, path, item);
           after?.();
+          // A thread or a page opened by the button: «Лимиты» stay behind.
+          if (outcome?.t === 'open_thread' || outcome?.t === 'open_url')
+            onDone();
         }}
         className="flex flex-col gap-3"
       >
@@ -114,6 +122,7 @@ export default function WalletLimits({
                 {t('account.limits.open')}
               </button>
             </div>
+            <SectionActions section={tab} />
             <SchemaSection name={tab.name} />
           </section>
         ))}

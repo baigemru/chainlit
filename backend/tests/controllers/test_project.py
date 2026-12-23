@@ -1699,6 +1699,27 @@ async def test_the_settings_carry_the_account_form(client, auth, account_page) -
     }
 
 
+async def test_the_settings_carry_the_wallet_sections(
+    client, auth, account_page, monkeypatch
+) -> None:
+    """``[UI.wallet] sections`` reaches the client as written: the chip
+    resolves the names against the account form it gets beside them."""
+    account_page()
+    monkeypatch.setattr(
+        chainlit.config.config.ui,
+        "wallet",
+        chainlit.config.WalletSection(
+            label_url="/billing/balance", sections=["notify"]
+        ),
+    )
+    login(client, auth, ALICE)
+
+    body = (await client.get("/project/settings")).json()
+
+    assert body["ui"]["wallet"]["sections"] == ["notify"]
+    assert "AccountStruct" in body["ui"]["account"]["schema"]["$defs"]
+
+
 async def test_no_registered_struct_means_no_form(client, auth, account_page) -> None:
     """The row in the user menu is one decision and the page is another: an
     app may show the row and register nothing yet. The client must see the

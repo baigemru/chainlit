@@ -624,7 +624,30 @@ class ChainlitPlugin(InitPlugin):
             )
         self._assert_app()
         self._assert_auth_secret()
+        self._warn_wallet_sections()
         self._init_markdown()
+
+    def _warn_wallet_sections(self) -> None:
+        """Name the ``[UI.wallet] sections`` the account does not have.
+
+        A warning, not a refusal: the chip falls back to the user menu and
+        the app works. Only the log would otherwise know about the typo.
+        """
+        code = self._code()
+        if self._config is None or code is None:
+            return
+        from chainlit.account import unknown_wallet_sections
+        from chainlit.logger import logger
+
+        unknown = unknown_wallet_sections(
+            getattr(self._config, "ui", None), getattr(code, "account", None)
+        )
+        if unknown:
+            logger.warning(
+                "[UI.wallet] sections: the account has no section %s; "
+                "the credits chip leaves them out",
+                ", ".join(repr(name) for name in unknown),
+            )
 
     def _code(self) -> Optional[CodeSettings]:
         return self._config.code if self._config else None

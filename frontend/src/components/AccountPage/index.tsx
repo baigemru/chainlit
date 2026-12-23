@@ -112,7 +112,9 @@ function AccountBody({
         values={data.values}
         readonly={data.readonly}
         onSubmit={onSubmit}
-        onAction={onAction}
+        onAction={async (name, path, item) => {
+          await onAction(name, path, item);
+        }}
         className="mx-auto flex w-full max-w-[1112px] flex-col gap-6 px-4 pb-16 pt-6 md:px-8 md:pt-9"
       >
         <ReportDirty into={dirty} />

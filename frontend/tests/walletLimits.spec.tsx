@@ -19,15 +19,19 @@ const mockUseAuth = vi.fn();
 const mockUseConfig = vi.fn();
 const mockUseApi = vi.fn();
 const mockMobile = vi.fn();
+const mockPost = vi.fn();
+const mockHandoff = vi.fn();
 
 vi.mock('@chainlit/react-client', async () => {
   const { createContext: make } = await import('react');
   return {
     useAuth: () => mockUseAuth(),
     useConfig: () => mockUseConfig(),
-    useApi: (key: string | null) => mockUseApi(key),
+    useApi: (key: string | null, options?: unknown) => mockUseApi(key, options),
     accountBadgeState: { key: 'AccountBadge' },
-    ChainlitContext: make({}),
+    ChainlitContext: make({
+      post: (...args: unknown[]) => mockPost(...args)
+    }),
     cloneClient: (client: object) => ({ ...client })
   };
 });
@@ -38,7 +42,7 @@ vi.mock('recoil', () => ({
 }));
 
 vi.mock('@/hooks/useSessionHandoff', () => ({
-  useSessionHandoff: () => vi.fn()
+  useSessionHandoff: () => mockHandoff
 }));
 
 vi.mock('@/components/i18n', () => ({
@@ -164,6 +168,9 @@ const SCHEMA: IJsonSchema = {
     Plan: {
       title: 'Plan',
       type: 'object',
+      'x-actions': [
+        { name: 'change_plan', label: 'Сменить тариф', variant: 'primary' }
+      ],
       properties: {
         name: {
           readOnly: true,
@@ -312,13 +319,18 @@ describe('the credits chip with [UI.wallet] sections', () => {
   it('reads the account page the cabinet reads, opened on the first section', () => {
     configure({ ...WALLET, sections: ['plan', 'money'] });
     mount();
-    expect(mockUseApi).not.toHaveBeenCalledWith(
+    const asked = () => mockUseApi.mock.calls.map(([key]) => key);
+    expect(asked()).not.toContainEqual(
       expect.stringMatching(/^\/project\/account/)
     );
 
     fireEvent.click(chip());
 
-    expect(mockUseApi).toHaveBeenCalledWith('/project/account?tab=plan');
+    // The cabinet's own read, without a re-read on every focus of the window.
+    expect(mockUseApi).toHaveBeenCalledWith(
+      '/project/account?tab=plan',
+      expect.objectContaining({ revalidateOnFocus: false })
+    );
   });
 
   it('leads from a section to its place in the cabinet and closes', () => {
@@ -346,7 +358,10 @@ describe('the credits chip with [UI.wallet] sections', () => {
         el.getAttribute('data-wallet-section')
       )
     ).toEqual(['plan']);
-    expect(mockUseApi).toHaveBeenCalledWith('/project/account?tab=plan');
+    expect(mockUseApi).toHaveBeenCalledWith(
+      '/project/account?tab=plan',
+      expect.anything()
+    );
   });
 
   it('opens a bottom sheet on a phone', () => {
@@ -377,6 +392,105 @@ describe('«Лимиты» as a glance', () => {
 
     const input = screen.getByLabelText('Имя') as HTMLInputElement;
     expect(input).toBeDisabled();
+  });
+
+  it('holds the place while the page loads', () => {
+    accountAnswer = { data: undefined, isLoading: true, mutate: vi.fn() };
+    configure({ ...WALLET, sections: ['plan'] });
+    mount();
+    fireEvent.click(chip());
+    expect(limits()).not.toBeNull();
+    expect(document.querySelector('[data-wallet-section]')).toBeNull();
+  });
+
+  it("shows the server's own words when the read fails", () => {
+    accountAnswer = {
+      data: undefined,
+      error: { status: 500, detail: 'Кабинет недоступен' },
+      isLoading: false,
+      mutate: vi.fn()
+    };
+    configure({ ...WALLET, sections: ['plan'] });
+    mount();
+    fireEvent.click(chip());
+    expect(screen.getByText('Кабинет недоступен')).toBeInTheDocument();
+  });
+
+  it('keeps the page it has when a re-read fails', () => {
+    accountAnswer = {
+      data: PAGE,
+      error: { status: 500, detail: 'Кабинет недоступен' },
+      isLoading: false,
+      mutate: vi.fn()
+    };
+    configure({ ...WALLET, sections: ['plan'] });
+    mount();
+    fireEvent.click(chip());
+    expect(screen.getByText('Быстрые поиски')).toBeInTheDocument();
+    expect(screen.queryByText('Кабинет недоступен')).toBeNull();
+  });
+
+  it("carries the section's own buttons", () => {
+    configure({ ...WALLET, sections: ['plan'] });
+    mount();
+    fireEvent.click(chip());
+    expect(
+      screen.getByRole('button', { name: 'Сменить тариф' })
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    ['open_thread', { t: 'open_thread', thread_id: 't2', chat_profile: null }],
+    ['open_url', { t: 'open_url', url: 'https://pay.example/x', message: '' }]
+  ])(
+    'closes when a button answers %s, and re-reads the balance',
+    async (_name, outcome) => {
+      const assign = vi.fn();
+      vi.stubGlobal('location', { ...window.location, assign });
+      mockPost.mockResolvedValue({ json: async () => ({ outcome }) });
+      configure({ ...WALLET, sections: ['plan'] });
+      mount();
+      fireEvent.click(chip());
+      walletMutate.mockClear();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Сменить тариф' }));
+
+      await vi.waitFor(() =>
+        expect(screen.queryByTestId('popover')).toBeNull()
+      );
+      expect(mockPost).toHaveBeenCalledWith(
+        '/project/account/actions/change_plan?tab=plan',
+        { path: 'plan', item: null }
+      );
+      expect(walletMutate).toHaveBeenCalled();
+      vi.unstubAllGlobals();
+    }
+  );
+
+  it('stays open on a toast', async () => {
+    mockPost.mockResolvedValue({
+      json: async () => ({ outcome: { t: 'toast', message: 'Готово' } })
+    });
+    configure({ ...WALLET, sections: ['plan'] });
+    mount();
+    fireEvent.click(chip());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Сменить тариф' }));
+
+    await vi.waitFor(() => expect(mockPost).toHaveBeenCalled());
+    expect(screen.getByTestId('popover')).toBeInTheDocument();
+  });
+
+  it('closes on a link inside it that moves the address', () => {
+    configure({ ...WALLET, sections: ['plan'] });
+    mount();
+    fireEvent.click(chip());
+    fireEvent.click(
+      document.querySelector<HTMLElement>(
+        '[data-wallet-section="plan"] [data-wallet-open]'
+      )!
+    );
+    expect(screen.queryByTestId('popover')).toBeNull();
   });
 
   it('says the account is not configured on a 404, as the cabinet does', () => {

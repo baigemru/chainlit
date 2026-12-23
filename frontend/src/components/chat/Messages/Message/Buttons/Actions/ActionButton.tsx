@@ -28,7 +28,10 @@ import { useIsMobile } from '@/hooks/use-mobile';
  * button asks to be pressed and the theme decides what that looks like.
  */
 const BUTTON_VARIANT: Record<ActionVariant, ButtonProps['variant']> = {
-  default: 'ghost',
+  // Outlined like the rest: a button that looks like text at rest is not
+  // known to be one (panda's affordance rules). Quieter than `secondary` by
+  // its label colour only.
+  default: 'outline',
   primary: 'default',
   secondary: 'outline',
   chip: 'outline'
@@ -43,7 +46,7 @@ const BUTTON_VARIANT: Record<ActionVariant, ButtonProps['variant']> = {
  * beats the `rounded-md` of `size="sm"`.
  */
 const VARIANT_CLASS: Record<ActionVariant, string> = {
-  default: 'text-muted-foreground',
+  default: 'text-muted-foreground hover:text-foreground',
   primary: '',
   secondary: '',
   chip: 'h-7 rounded-full px-3 text-xs font-normal text-muted-foreground'

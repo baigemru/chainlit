@@ -115,15 +115,16 @@ describe('action variants', () => {
     expect(classes).not.toContain('bg-primary');
   });
 
-  it('leaves an action that names no variant exactly as it was', () => {
+  it('outlines an action that names no variant, with a quieter label', () => {
     renderActions([action('quiet'), action('explicit', 'default')]);
 
     for (const id of ['quiet', 'explicit']) {
       const classes = classesOf(id);
       expect(classes).toContain('text-muted-foreground');
+      // Every button is outlined (affordance rules): text-looking buttons
+      // were not known to be buttons.
+      expect(classes).toContain('border-control');
       expect(classes).not.toContain('bg-primary');
-      expect(classes).not.toContain('border-input');
-      expect(classes).not.toContain('border-muted-foreground/40');
       expect(classes).not.toContain('rounded-full');
     }
   });

@@ -175,12 +175,14 @@ export default function ArtifactCard({ aid, stepId, output }: Props) {
       ) : null}
 
       {facts.length ? (
-        <div className="flex flex-wrap gap-1">
+        <div className="flex flex-wrap gap-x-3 gap-y-1">
           {facts.map((fact, i) => (
             <span
               key={i}
               data-artifact-fact=""
-              className="rounded-full bg-muted px-2 py-0.5 text-xs"
+              // A fact, not a button: plain text, no pill (a pill reads as
+              // something to press).
+              className="text-xs"
             >
               <span className="text-muted-foreground">{fact.label}</span>{' '}
               <span className="font-medium">{fact.value}</span>

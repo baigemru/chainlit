@@ -34,11 +34,9 @@ const UserMessage = memo(function UserMessage({
           )}
         >
           <div className="flex flex-col">
-            {message.command ? (
-              <div className="font-bold text-[#08f] command-span">
-                {message.command}
-              </div>
-            ) : null}
+            {/* `command` is a routing key for the app (a starter's or a tile's
+                handler), not text: the person sees what they pressed, the
+                message content, never the key. */}
             {children}
           </div>
         </div>

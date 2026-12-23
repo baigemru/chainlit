@@ -56,7 +56,9 @@ export const UploadButton = ({
               id={disabled ? 'upload-button-loading' : 'upload-button'}
               variant="outline"
               size="icon"
-              className="h-10 w-10 rounded-[10px] bg-secondary text-muted-foreground"
+              // Round like the send button and the pill (dev's look); the outline
+              // stays -- a control is outlined in the accent at rest.
+              className="h-10 w-10 rounded-full text-muted-foreground"
               disabled={disabled}
               {...getRootProps()}
             >

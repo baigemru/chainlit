@@ -269,7 +269,7 @@ async def _ensure_thread(graph: AgentGraph, rs: _RunState, user: Optional[str]) 
 
 
 async def _context(
-    graph: AgentGraph, rs: _RunState, user: Optional[str]
+    graph: AgentGraph, rs: _RunState, user: Optional[str], turn: Optional[str]
 ) -> Dict[str, Any]:
     """The run's ``context``: the application's keys, then the engine's over them."""
     ref = ThreadRef(
@@ -305,6 +305,7 @@ async def _context(
             graph=graph.name,
             pay=graph.pay,
             ref=grant_ref,
+            turn=turn,
             ttl=settings.grant_ttl,
         )
     await _check_context_schema(graph, ctx)
@@ -365,7 +366,13 @@ async def _new_stream(
     session = _session()
     user = _identifier(session)
     await _ensure_thread(graph, rs, user)
-    ctx = await _context(graph, rs, user)
+    # The turn this run answers, named explicitly for whoever draws for it
+    # from outside this task: its operations (through the grant) and its
+    # webhook (through the metadata). ``None`` -- started by a click, a
+    # resume, a job -- and they draw to the root.
+    open_turn = context.current_run
+    turn = open_turn.id if open_turn else None
+    ctx = await _context(graph, rs, user, turn)
     run_metadata = {
         **dict(metadata or {}),
         "chainlit_thread_id": rs.thread_id,
@@ -373,6 +380,7 @@ async def _new_stream(
         "chainlit_user": user or "",
         "chainlit_origin": rs.origin or "",
         "chainlit_retry": rs.retries,
+        "chainlit_turn": turn or "",
     }
     settings = graph.settings()
 
@@ -1245,7 +1253,8 @@ async def finish_from_webhook(
         error=_error_text(payload["error"]) if payload.get("error") else None,
         values=dict(values) if isinstance(values, Mapping) else None,
     )
-    async with runner.in_thread(thread_id):
+    turn = str(metadata.get("chainlit_turn") or "") or None
+    async with runner.in_thread(thread_id, turn=turn):
         session = _session()
         ledger = session.agent_runs
         entry = ledger.entry(graph.name, run_id)

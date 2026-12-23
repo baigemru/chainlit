@@ -179,11 +179,14 @@ class ApplicationRunner:
         """Run application code as a task the session owns.
 
         The context is bound inside the task, so it travels with the
-        coroutine and not with whoever created it.
+        coroutine and not with whoever created it. A callback starts in no
+        step: its lines go to the root unless it opens one (``on_message``
+        opens its turn).
         """
 
         async def run() -> Any:
             self._bind(session)
+            local_steps.set(())
             try:
                 return await coro
             except asyncio.CancelledError:
@@ -219,10 +222,17 @@ class ApplicationRunner:
         Background means "the person may keep typing", not "outlives the
         chat". Work that has to outlive the chat belongs to the application,
         and comes back in through ``cl.deliver_to_thread``.
+
+        Its place in the feed is its launcher's: the steps it was launched
+        inside, taken now and fixed. While the launching turn is open, the
+        work draws into it; once the turn is answered or stopped, into the
+        root (``context.open_step``).
         """
+        steps = local_steps.get()
 
         async def run() -> Any:
             self._bind(session)
+            local_steps.set(steps)
             try:
                 return await coro
             except asyncio.CancelledError:
@@ -1272,7 +1282,11 @@ class ApplicationRunner:
 
     @asynccontextmanager
     async def in_thread(
-        self, thread_id: str, *, user_identifier: Optional[str] = None
+        self,
+        thread_id: str,
+        *,
+        user_identifier: Optional[str] = None,
+        turn: Optional[str] = None,
     ) -> AsyncIterator["ThreadScope"]:
         """Bind the caller to ``thread_id``: its live session, or a detached one.
 
@@ -1289,6 +1303,9 @@ class ApplicationRunner:
           way out drain its writer and release the gate. A session arriving
           meanwhile waits for the gate in its resume and reads what the
           scope wrote.
+
+        ``turn`` is the step id of the turn the caller's work belongs to;
+        ``_bound`` says where that puts what the scope draws.
         """
         from chainlit.host import ThreadScope
 
@@ -1304,7 +1321,7 @@ class ApplicationRunner:
 
         session = await self._settled_session(thread_id)
         if session is not None:
-            async with self._bound(session):
+            async with self._bound(session, turn):
                 yield ThreadScope(
                     thread_id=thread_id,
                     live=True,
@@ -1330,7 +1347,7 @@ class ApplicationRunner:
                 session = await self._settled_session(thread_id)
                 if session is None:  # pragma: no cover - released in between
                     raise LookupError(f"thread {thread_id} lost its session")
-                async with self._bound(session):
+                async with self._bound(session, turn):
                     yield ThreadScope(
                         thread_id=thread_id,
                         live=True,
@@ -1362,22 +1379,24 @@ class ApplicationRunner:
         return session if session.thread_id == thread_id else None
 
     @asynccontextmanager
-    async def _bound(self, session: Session) -> AsyncIterator[None]:
+    async def _bound(
+        self, session: Session, turn: Optional[str] = None
+    ) -> AsyncIterator[None]:
         """The context variables set to ``session`` for the body, and put back after.
 
         Reset by token, not left behind: the caller is somebody else's task
         -- an HTTP handler, a webhook -- and code after the scope must not
-        find itself inside a conversation. ``local_steps`` is the session's
-        open turn, not the caller's steps: what the scope draws while a
-        message is being answered -- an operation the agent called over
-        HTTP -- is a line of that turn, in the order it was drawn, beside
-        what the turn's own task draws. With no turn open it is the root.
+        find itself inside a conversation. ``local_steps`` is the turn the
+        caller names, if it is still open in this session, and the root
+        otherwise -- never the caller's own steps, and never a turn guessed
+        from the session (a run a click started belongs to no message).
         """
         from chainlit.context import ChainlitContext
 
         emitter = Emitter(session, transit=self.transit)
         ctx_token = context_var.set(ChainlitContext(session, emitter))
-        steps_token = local_steps.set([session.turn] if session.turn else None)
+        open_turn = session.open_turns.get(turn) if turn else None
+        steps_token = local_steps.set((open_turn,) if open_turn else ())
         try:
             yield
         finally:
@@ -1556,6 +1575,25 @@ def _transcript_of(
     """
     by_step: dict[str, TranscriptEntry] = {}
     entries: list[TranscriptEntry] = []
+    # A turn's lines hang under its run, and the run is not replayed: left
+    # pointing at it, they would land at the root, ordered by birth among
+    # whatever else is there -- not where the live feed drew them, inside
+    # the turn. Each line is re-hung on its nearest replayed ancestor (the
+    # message the turn answers), so a cold resume, and every F5 after it,
+    # draws the tree the live session drew.
+    parent_of = {
+        record.id: record.parent_id if isinstance(record.parent_id, str) else None
+        for record in detail.steps
+    }
+    replayed = {record.id for record in detail.steps if "message" in record.type}
+
+    def shown_parent(parent: Optional[str]) -> Optional[str]:
+        seen: set[str] = set()
+        while parent and parent not in replayed and parent not in seen:
+            seen.add(parent)
+            parent = parent_of.get(parent)
+        return parent if parent in replayed else None
+
     for record in detail.steps:
         if "message" not in record.type:
             # Only the conversation is replayed. Tool calls and other
@@ -1572,6 +1610,11 @@ def _transcript_of(
         if metadata is not None:
             stored["metadata"] = metadata
         stored.pop("artifact", None)
+        parent = shown_parent(parent_of[record.id])
+        if parent is None:
+            stored.pop("parentId", None)
+        else:
+            stored["parentId"] = parent
         if cards and record.id in cards:
             stored["artifact"] = cards[record.id]
         step = msgspec.convert(stored, Step)

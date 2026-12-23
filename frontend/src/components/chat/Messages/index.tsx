@@ -23,12 +23,19 @@ interface Props {
 
 const CL_RUN_NAMES = ['on_chat_start', 'on_message'];
 
+// An artifact's card is a line of the turn (it stands inside the run) but not
+// an answer: it is born "running" when the work starts, so counting it as one
+// would put the turn's loader out before anything was said, and make it the
+// message the turn's feedback hangs on -- a card draws no buttons of its own.
+const isAnswer = (s: IStep): boolean =>
+  s.type === 'assistant_message' && !s.artifact;
+
 const hasActiveToolStep = (step: IStep): boolean => {
   return (
     step.steps?.some(
       (s) =>
         (s.type === 'tool' && s.start && !s.end && !s.isError) ||
-        s.type.includes('message') ||
+        (s.type.includes('message') && !s.artifact) ||
         hasActiveToolStep(s)
     ) || false
   );
@@ -36,9 +43,7 @@ const hasActiveToolStep = (step: IStep): boolean => {
 
 const hasAssistantMessage = (step: IStep): boolean => {
   return (
-    step.steps?.some(
-      (s) => s.type === 'assistant_message' || hasAssistantMessage(s)
-    ) || false
+    step.steps?.some((s) => isAnswer(s) || hasAssistantMessage(s)) || false
   );
 };
 
@@ -86,13 +91,11 @@ const Messages = memo(
     const messageContext = useContext(MessageContext);
 
     const lastAssistantMessage = useMemo(() => {
-      return messages.findLast((m) => m.type === 'assistant_message');
+      return messages.findLast(isAnswer);
     }, [messages]);
 
     const lastScorableAssistantMessage = useMemo(() => {
-      return scorableRun?.steps?.findLast(
-        (m) => m.type === 'assistant_message'
-      );
+      return scorableRun?.steps?.findLast(isAnswer);
     }, [scorableRun]);
 
     return (

@@ -166,19 +166,17 @@ def on_message(func: Callable) -> Callable:
     async def with_parent_id(message: Message):
         async with Step(name="on_message", type="run", parent_id=message.id) as s:
             s.input = message.content
-            # The open turn, for what this turn draws from outside this task
-            # (``in_thread``). Put back only if it is still ours: a second
-            # message's run may have opened beside a background one.
-            session = context.session
-            session.turn = s
+            # Open for ``in_thread(turn=s.id)`` -- what this turn draws from
+            # outside its own task -- until it is answered or stopped.
+            turns = context.session.open_turns
+            turns[s.id] = s
             try:
                 if len(inspect.signature(func).parameters) > 0:
                     await func(message)
                 else:
                     await func()
             finally:
-                if session.turn is s:
-                    session.turn = None
+                turns.pop(s.id, None)
 
     config.code.on_message = wrap_user_function(with_parent_id)
     return func

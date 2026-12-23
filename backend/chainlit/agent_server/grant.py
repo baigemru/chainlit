@@ -14,7 +14,8 @@ refuses (one source, here; the application imports ``verify_grant``)::
 
     v2.<b64url(claims)>.<b64url(hmac_sha256(secret, "v2.<b64url(claims)>." + binding))>
 
-    claims  = canonical JSON {"exp": int, "graph": str, "pay": str, "ref": str|null}
+    claims  = canonical JSON {"exp": int, "graph": str, "pay": str, "ref": str|null,
+                              "turn": str|null}
     binding = canonical JSON [thread_id, user_identifier or ""]
 
 - ``graph``, ``pay`` and ``ref`` travel in the clear and are under the MAC:
@@ -28,6 +29,12 @@ refuses (one source, here; the application imports ``verify_grant``)::
 - ``ref`` is optional and opaque: what the run is about, for the receiving
   side to tie its charges to (``@graph.context`` returns it as
   ``grant_ref``).
+- ``turn`` is the step id of the conversation turn the run answers -- the
+  ``on_message`` run open when the engine started it, ``None`` for a run a
+  click or a job started. The receiving side hands it to
+  ``cl.host.in_thread(turn=...)``, so what an operation draws stands in that
+  turn while it is open. Under the MAC like the rest: a forged turn could
+  move lines into somebody else's answer.
 - ``thread_id`` and ``user_identifier`` are not carried: the verifier knows
   them from the call and they are bound by the MAC. ``user_identifier`` may
   be ``None`` -- an application without a login -- and binds as ``""``.
@@ -79,6 +86,7 @@ class GrantClaims:
     pay: PayMode
     ref: Optional[str]
     expires_at: int
+    turn: Optional[str] = None
 
 
 def _b64(data: bytes) -> str:
@@ -119,6 +127,7 @@ def mint_grant(
     graph: str,
     pay: PayMode = "per_op",
     ref: Optional[str] = None,
+    turn: Optional[str] = None,
     ttl: float,
     now: Optional[float] = None,
 ) -> str:
@@ -132,7 +141,9 @@ def mint_grant(
     if pay not in PAY_MODES:
         raise ValueError(f"unknown pay mode {pay!r}; expected one of {PAY_MODES}")
     exp = int((time.time() if now is None else now) + ttl)
-    body = _b64(_canonical({"exp": exp, "graph": graph, "pay": pay, "ref": ref}))
+    body = _b64(
+        _canonical({"exp": exp, "graph": graph, "pay": pay, "ref": ref, "turn": turn})
+    )
     signature = _signature(_key(secret), body, thread_id, user_identifier)
     return ".".join((GRANT_VERSION, body, _b64(signature)))
 
@@ -175,6 +186,7 @@ def verify_grant(
         named = claims["graph"]
         pay = claims["pay"]
         ref = claims.get("ref")
+        turn = claims.get("turn")
     except binascii.Error, ValueError, KeyError, TypeError, AttributeError:
         return None
     if (
@@ -182,6 +194,7 @@ def verify_grant(
         or not isinstance(named, str)
         or pay not in PAY_MODES
         or not (ref is None or isinstance(ref, str))
+        or not (turn is None or isinstance(turn, str))
     ):
         return None
     if graph is not None and named != graph:
@@ -195,4 +208,5 @@ def verify_grant(
         pay=pay,
         ref=ref,
         expires_at=exp,
+        turn=turn,
     )

@@ -21,7 +21,7 @@ from typing import (
 
 from chainlit import persist
 from chainlit.config import config
-from chainlit.context import CL_RUN_NAMES, context, local_steps
+from chainlit.context import CL_RUN_NAMES, context, local_steps, open_step
 from chainlit.element import Element
 from chainlit.logger import logger
 from chainlit.types import FeedbackDict
@@ -474,13 +474,12 @@ class Step:
     # Handle Context Manager Protocol
     async def __aenter__(self):
         self.start = utc_now()
-        previous_steps = local_steps.get() or []
-        parent_step = previous_steps[-1] if previous_steps else None
+        parent_step = open_step()
 
         if not self.parent_id:
             if parent_step:
                 self.parent_id = parent_step.id
-        local_steps.set(previous_steps + [self])
+        local_steps.set((*local_steps.get(), self))
         await self.send()
         return self
 
@@ -491,23 +490,19 @@ class Step:
             self.output = str(exc_val)
             self.is_error = True
 
-        current_steps = local_steps.get()
-        if current_steps and self in current_steps:
-            current_steps.remove(self)
-            local_steps.set(current_steps)
+        local_steps.set(tuple(s for s in local_steps.get() if s is not self))
 
         await self.update()
 
     def __enter__(self):
         self.start = utc_now()
 
-        previous_steps = local_steps.get() or []
-        parent_step = previous_steps[-1] if previous_steps else None
+        parent_step = open_step()
 
         if not self.parent_id:
             if parent_step:
                 self.parent_id = parent_step.id
-        local_steps.set(previous_steps + [self])
+        local_steps.set((*local_steps.get(), self))
 
         _spawn(self.send())
         return self
@@ -519,9 +514,6 @@ class Step:
             self.output = str(exc_val)
             self.is_error = True
 
-        current_steps = local_steps.get()
-        if current_steps and self in current_steps:
-            current_steps.remove(self)
-            local_steps.set(current_steps)
+        local_steps.set(tuple(s for s in local_steps.get() if s is not self))
 
         _spawn(self.update())

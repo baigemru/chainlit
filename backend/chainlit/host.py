@@ -74,7 +74,10 @@ class ThreadScope(msgspec.Struct, frozen=True):
 
 
 def in_thread(
-    thread_id: str, *, user_identifier: Optional[str] = None
+    thread_id: str,
+    *,
+    user_identifier: Optional[str] = None,
+    turn: Optional[str] = None,
 ) -> "AbstractAsyncContextManager[ThreadScope]":
     """Run ``cl.*`` code inside a conversation from outside any session.
 
@@ -105,11 +108,21 @@ def in_thread(
     ``user_identifier``, when given, must own the thread (``PermissionError``
     otherwise) -- the check an HTTP route acting on somebody's behalf owes.
 
+    ``turn`` places what the block draws in the feed: the step id of the
+    turn the work belongs to -- an agent's operation passes the one its run
+    grant names (``GrantClaims.turn``). While that turn is still being
+    answered in the session, the block's cards and messages are lines of
+    it, ordered by birth beside the turn's own; otherwise, and without
+    ``turn``, they go to the root. Inside the thread already, the steps in
+    force are kept and ``turn`` is not read.
+
     Raises:
         LookupError: nobody holds the thread and it is not in the database.
         RuntimeError: nobody holds it and there is no persistence.
     """
-    return current_runner().in_thread(thread_id, user_identifier=user_identifier)
+    return current_runner().in_thread(
+        thread_id, user_identifier=user_identifier, turn=turn
+    )
 
 
 async def deliver_to_thread(

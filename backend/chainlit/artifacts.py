@@ -13,9 +13,9 @@ artifact, updated in place" is an invariant, not a habit. The card is a step
 the engine creates on the first ``upsert(card=...)`` and remembers on the
 node; every later ``upsert`` is a state frame and nothing else, so the card
 changes where it stands rather than reappearing at the bottom of the feed.
-Where it stands is where a message sent at its birth would: under the same
-parent -- the turn being answered -- so the card and the turn's reply are
-siblings ordered by birth, live and after a resume alike. A card hung at the
+Where it stands is the turn being answered at its birth (``context``'s
+open run, or the open step when there is no run): the card and the turn's
+reply are siblings ordered by birth, live and after a resume alike. A card hung at the
 root while the reply sat inside the turn came out *below* the reply that
 announced it, however much later the reply was written.
 The step is not a message: it does not enter ``chat_context`` -- a card is a
@@ -332,7 +332,10 @@ def _card_step(node: ArtifactNode) -> dict:
 
     assert node.card_step is not None
     now = utc_now()
-    parent = context.current_step
+    # The turn, not a tool step inside it: the card is the turn's result,
+    # and the client draws a run's lines in place, where a tool step's
+    # would be lifted out after its block.
+    parent = context.current_run or context.current_step
     return {
         "id": node.card_step,
         "threadId": context.session.thread_id,
@@ -350,8 +353,8 @@ def _send_card_step(node: ArtifactNode) -> None:
     """Put the card in the feed: a step that names the artifact and nothing more.
 
     After the state frame, which is what the client draws it from. Placed
-    as ``cl.Message`` places a message (``context.current_step``), but not
-    one: a message would be fed to ``chat_context``. The row carries the
+    by the same chain as ``cl.Message`` (``chainlit.context.local_steps``),
+    but not one: a message would be fed to ``chat_context``. The row carries the
     mark in its metadata, the wire carries ``artifact``; neither carries the
     card.
     """

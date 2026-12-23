@@ -64,7 +64,7 @@ async def test_current_step_tracks_local_steps(session):
     assert bound.current_step is None
     run = Step(name="on_message", type="run")
     inner = Step(name="tool", type="tool")
-    token = local_steps.set([run, inner])
+    token = local_steps.set((run, inner))
     try:
         assert bound.current_step is inner
         assert bound.current_run is run

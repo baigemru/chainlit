@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import asyncio
 from contextvars import ContextVar
-from typing import TYPE_CHECKING, List, Optional
+from typing import TYPE_CHECKING, Optional, Tuple
 
 if TYPE_CHECKING:
     from chainlit.emitter import Emitter
@@ -26,6 +26,8 @@ __all__ = [
     "get_context",
     "init_context",
     "local_steps",
+    "open_run",
+    "open_step",
 ]
 
 CL_RUN_NAMES = ["on_chat_start", "on_message"]
@@ -48,23 +50,44 @@ class ChainlitContext:
 
     @property
     def current_step(self) -> Optional["Step"]:
-        if previous_steps := local_steps.get():
-            return previous_steps[-1]
-        return None
+        return open_step()
 
     @property
     def current_run(self) -> Optional["Step"]:
-        if previous_steps := local_steps.get():
-            return next(
-                (step for step in previous_steps if step.name in CL_RUN_NAMES), None
-            )
-        return None
+        return open_run()
 
 
 context_var: ContextVar[ChainlitContext] = ContextVar("chainlit")
-local_steps: ContextVar[Optional[List["Step"]]] = ContextVar(
-    "local_steps", default=None
-)
+
+#: The steps this coroutine is inside, outermost first -- where what it
+#: draws goes in the feed. A tuple, replaced and never changed in place: a
+#: task inherits its creator's chain by ``contextvars`` copy, and a list
+#: changed in place by the creator (a step closing) moved the child's lines
+#: from one parent to another depending on which task ran first.
+local_steps: ContextVar[Tuple["Step", ...]] = ContextVar("local_steps", default=())
+
+
+def open_step() -> Optional["Step"]:
+    """The innermost step of the chain that is still open: the parent of a new line.
+
+    The one rule of place in the feed. A closed step -- its ``end`` set by
+    its block, its turn answered or stopped -- is skipped: a line drawn
+    after it closed (a background task the turn launched, an operation that
+    came late) is not part of it, and goes to the next open step out, or to
+    the root, in the order it was drawn.
+    """
+    for step in reversed(local_steps.get()):
+        if step.end is None:
+            return step
+    return None
+
+
+def open_run() -> Optional["Step"]:
+    """The open turn of the chain -- the ``on_message``/``on_chat_start`` run -- if any."""
+    for step in local_steps.get():
+        if step.end is None and step.name in CL_RUN_NAMES and step.type == "run":
+            return step
+    return None
 
 
 def init_context(

@@ -1003,11 +1003,10 @@ class ApplicationRunner:
             session.files[ref.id] for ref in file_references if ref.id in session.files
         ]
         if not session.first_interaction:
-            await persist.open_thread(
-                session,
-                user_message.content.strip()
-                or ",".join(str(file["name"]) for file in files),
-            )
+            # The words, or nothing: a file's name is never the subject
+            # ("IMG_1234.jpg"), and an application that knows it says so
+            # with ``cl.name_thread``.
+            await persist.open_thread(session, user_message.content)
 
         if files:
             user_message.elements = [

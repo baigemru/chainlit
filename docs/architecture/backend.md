@@ -853,15 +853,17 @@ every writer on a thread.
 is written from whatever record the upload returns, and a failed upload writes no row.
 `persist.open_thread` is the one seam between the two halves: it announces
 `thread.first_interaction` on the wire, looks up the user row id, then opens the writer gate.
-The name it writes is a guess -- the first message's words (its files' names when it has none),
-an ask's files, a first click's label -- and never empty: an empty name read as "not opened" and
-let the next click reopen the thread under that button's label (`persist.UNTITLED` instead).
-`cl.name_thread(name)` (`persist.name_thread`) is the application's word on it: the subject it
-knows. It opens a thread not opened yet, or patches the row's name, waits for the write and
-sends `thread.first_interaction` again -- the client refetches its history on every change of
-that value, so the new name shows without a reload. A rename from the history
-(`PUT /project/thread`) marks the row (`__user_named`, an engine key): the person's word wins,
-and `name_thread` leaves the name alone from then on.
+The name it writes is a guess -- the first message's words (never its files' names: "IMG_1234.jpg"
+is not a subject), an ask's files, a first click's label -- and never empty: an empty name read as
+"not opened" and let the next click reopen the thread under that button's label (`persist.UNTITLED`
+instead). `cl.name_thread(name)` (`persist.name_thread`) is the application's word on it: the
+subject it knows. It opens a thread not opened yet; an opened one gets its row patched, the write
+awaited, then `thread.renamed`, which the client applies to its history row in place -- a second
+`thread.first_interaction` would refetch the history and drop the pages already loaded. Inside
+`cl.host.in_thread` with nobody there it writes the row only. A rename from the history
+(`PUT /project/thread`) marks the row (`__user_named`, an engine key): the person's word wins, and
+`name_thread` leaves the name alone from then on. `thread.first_interaction` carries `resume: true`
+on a resume (`Session.resumed`): said, not read off the name, since a thread may be called "resume".
 `persist.thread_state` is what gets stored as thread metadata (volatile keys such as
 `transit_message` are excluded) and it always carries the panel under `__sidebar`.
 

@@ -377,7 +377,7 @@ def test_the_application_renames_the_thread_row(
     plugin: ChainlitPlugin, test_config: Any, auth: ChainlitAuth, db_url: str
 ) -> None:
     """``cl.name_thread`` after the first interaction writes the row before
-    telling the client, which answers by fetching its history."""
+    telling the client, which renames its history row in place."""
     seed_user(db_url, ALICE)
 
     async def on_message(msg: cl.Message) -> None:
@@ -392,10 +392,10 @@ def test_the_application_renames_the_thread_row(
             handshake = open_session(ws)
             ws.send_text(message(""))
             read_until(ws, "thread.first_interaction")
-            renamed = read_until(ws, "thread.first_interaction")
+            renamed = read_until(ws, "thread.renamed")
             detail = thread_detail(db_url, handshake[0]["threadId"])
 
-    assert renamed[-1]["interaction"] == "Spoons and forks, 24 pcs"
+    assert renamed[-1]["name"] == "Spoons and forks, 24 pcs"
     assert detail is not None
     assert detail.name == "Spoons and forks, 24 pcs"
 

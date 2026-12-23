@@ -55,6 +55,7 @@ from chainlit.protocol.server import (
     TaskIndicator,
     ThreadFirstInteraction,
     ThreadOpen,
+    ThreadRenamed,
     Toast,
     ToastType,
 )
@@ -393,9 +394,17 @@ class Emitter:
         if session.thread_id:
             session.send(
                 ThreadFirstInteraction(
-                    interaction=interaction, thread_id=session.thread_id
+                    interaction=interaction,
+                    thread_id=session.thread_id,
+                    resume=session.resumed,
                 )
             )
+
+    def thread_renamed(self, name: str) -> None:
+        """Tell the client the thread's row has a new name (``name_thread``)."""
+        session = self.session
+        if session.thread_id:
+            session.send(ThreadRenamed(thread_id=session.thread_id, name=name))
 
     async def set_chat_profile(
         self,

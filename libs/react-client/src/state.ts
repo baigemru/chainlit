@@ -161,6 +161,16 @@ export const firstUserInteraction = atom<string | undefined>({
   default: undefined
 });
 
+/**
+ * The session resumed its thread rather than opened it -- what
+ * `thread.first_interaction` says in `resume`. Its own atom because a
+ * thread may well be *called* "resume", and the name cannot tell.
+ */
+export const threadResumedState = atom<boolean>({
+  key: 'ThreadResumed',
+  default: false
+});
+
 export const userState = atom<IUser | undefined | null>({
   key: 'User',
   default: undefined

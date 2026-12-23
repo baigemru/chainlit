@@ -573,6 +573,7 @@ export interface ThreadFirstInteraction {
   t: 'thread.first_interaction';
   interaction: string;
   threadId: string;
+  resume?: boolean;
 }
 
 export interface ThreadOpen {
@@ -584,6 +585,12 @@ export interface ThreadOpen {
 export interface ThreadParent {
   t: 'thread.parent';
   parentThreadId: string;
+}
+
+export interface ThreadRenamed {
+  t: 'thread.renamed';
+  threadId: string;
+  name: string;
 }
 
 export interface ThreadResume {
@@ -639,6 +646,7 @@ export type ServerMsg =
   | ThreadResume
   | ThreadFirstInteraction
   | ThreadParent
+  | ThreadRenamed
   | ThreadOpen
   | SessionHandoff
   | SidebarState
@@ -667,6 +675,7 @@ export type ServerMsgTag =
   | 'thread.resume'
   | 'thread.first_interaction'
   | 'thread.parent'
+  | 'thread.renamed'
   | 'thread.open'
   | 'session.handoff'
   | 'sidebar.state'

@@ -25,6 +25,8 @@ import {
   sessionDescriptorState,
   sessionIdState,
   tasklistState,
+  threadHistoryState,
+  threadResumedState,
   userState
 } from 'src/state';
 import {
@@ -104,6 +106,8 @@ const useChatSession = () => {
   const threadIdRef = useRef<string | undefined>(undefined);
 
   const setFirstUserInteraction = useSetRecoilState(firstUserInteraction);
+  const setThreadResumed = useSetRecoilState(threadResumedState);
+  const setThreadHistory = useSetRecoilState(threadHistoryState);
   const setLoading = useSetRecoilState(loadingState);
   const setAccepting = useSetRecoilState(acceptingState);
   const setMessages = useSetRecoilState(messagesState);
@@ -510,9 +514,25 @@ const useChatSession = () => {
         );
       },
 
-      'thread.first_interaction': ({ interaction, threadId }) => {
+      'thread.first_interaction': ({ interaction, threadId, resume }) => {
+        setThreadResumed(!!resume);
         setFirstUserInteraction(interaction);
         setCurrentThreadId(threadId);
+      },
+
+      'thread.renamed': ({ threadId, name }) => {
+        // The row where it stands: a refetch would put the list back to its
+        // first page and drop whatever the person had scrolled in.
+        setThreadHistory((history) =>
+          history?.threads
+            ? {
+                ...history,
+                threads: history.threads.map((thread) =>
+                  thread.id === threadId ? { ...thread, name } : thread
+                )
+              }
+            : history
+        );
       },
 
       'thread.parent': () => {
@@ -607,6 +627,8 @@ const useChatSession = () => {
       setProtocolError,
       setSessionId,
       setTasklists,
+      setThreadHistory,
+      setThreadResumed,
       transport
     ]
   );

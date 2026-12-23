@@ -297,3 +297,67 @@ def test_in_the_disconnect_grace_the_block_runs_in_the_kept_session(
     assert ready["restored"] is True
     assert "while the tab was closed" in json.dumps(frames)
     assert [s.output for s in detail.steps].count("while the tab was closed") == 1
+
+
+def test_with_nobody_there_the_application_still_names_the_thread(
+    plugin: ChainlitPlugin,  # noqa: F811 - the imported fixture
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+) -> None:
+    """A research finishing after the tab was closed: ``cl.name_thread`` in a
+    detached scope writes the row (the gate is not opened a second time)."""
+    seed_user(db_url, ALICE)
+    echo(test_config)
+
+    with create_test_client(plugins=[plugin]) as client:
+        thread_id = start_thread(client, plugin, auth)
+
+        async def outside() -> None:
+            async with cl.host.in_thread(thread_id):
+                await cl.name_thread("USB Wi-Fi adapter")
+
+        client.blocking_portal.call(outside)
+        detail = wait_for_thread(
+            db_url, thread_id, lambda d: d.name == "USB Wi-Fi adapter"
+        )
+
+    assert detail.name == "USB Wi-Fi adapter"
+    assert [s.output for s in detail.steps] == ["hello", "echo: hello"]
+
+
+def test_a_resumed_thread_is_renamed_in_place_and_says_it_was_resumed(
+    plugin: ChainlitPlugin,  # noqa: F811 - the imported fixture
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+) -> None:
+    seed_user(db_url, ALICE)
+
+    async def on_message(msg: cl.Message) -> None:
+        if msg.content == "name it":
+            await cl.name_thread("Ceramic mug 350 ml")
+        await cl.Message(content=f"echo: {msg.content}").send()
+
+    async def on_chat_resume(thread: Dict[str, Any]) -> None:
+        return None
+
+    test_config.code.on_message = on_message
+    test_config.code.on_chat_resume = on_chat_resume
+
+    with create_test_client(plugins=[plugin]) as client:
+        thread_id = start_thread(client, plugin, auth)
+        with client.websocket_connect("/ws") as ws:
+            replay = open_session(ws, threadId=thread_id)
+            frames = send_and_read_reply(ws, "name it")
+        detail = wait_for_thread(
+            db_url, thread_id, lambda d: d.name == "Ceramic mug 350 ml"
+        )
+
+    [opened] = [f for f in replay if f["t"] == "thread.first_interaction"]
+    assert opened["resume"] is True
+    assert [f["name"] for f in frames if f["t"] == "thread.renamed"] == [
+        "Ceramic mug 350 ml"
+    ]
+    assert not [f for f in frames if f["t"] == "thread.first_interaction"]
+    assert detail.name == "Ceramic mug 350 ml"

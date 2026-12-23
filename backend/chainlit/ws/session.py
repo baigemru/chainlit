@@ -433,6 +433,12 @@ class Session:
     # ------------------------------------------------------------ SessionView
 
     @property
+    def resumed(self) -> bool:
+        """The thread was resumed by this session, not opened by it --
+        what ``thread.first_interaction`` says in ``resume``."""
+        return bool(self.resumed_thread_id and self.resumed_thread_id == self.thread_id)
+
+    @property
     def has_live_ask(self) -> bool:
         return self.pending_ask is not None and self.pending_ask.is_live
 

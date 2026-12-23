@@ -416,9 +416,9 @@ async def name_thread(name: str, session: Optional["Session"] = None) -> None:
     only guesses it from the first interaction.
 
     A thread not opened yet is opened under this name. An opened one is
-    renamed: the row first, then ``thread.first_interaction`` again, which
-    is what makes the client refetch its history -- so the new name is in
-    the list without a reload. A blank name changes nothing, and neither
+    renamed: the row first, then ``thread.renamed``, which the client
+    applies to its history row in place -- no refetch, so the pages it has
+    loaded stay loaded. A blank name changes nothing, and neither
     does any name once the person has renamed the thread themselves
     (``USER_NAMED_META_KEY``): their word on the subject wins.
     """
@@ -438,7 +438,7 @@ async def name_thread(name: str, session: Optional["Session"] = None) -> None:
             return
         writer.submit(PatchThread(session.thread_id, ThreadPatch(name=name)))
         await writer.written()
-    Emitter(session).first_interaction(name)
+    Emitter(session).thread_renamed(name)
 
 
 async def _named_by_user(writer: SessionWriter, thread_id: str) -> bool:

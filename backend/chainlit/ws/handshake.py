@@ -249,7 +249,9 @@ async def restore(
     if session.first_interaction and session.thread_id:
         session.send(
             ThreadFirstInteraction(
-                interaction=session.first_interaction, thread_id=session.thread_id
+                interaction=session.first_interaction,
+                thread_id=session.thread_id,
+                resume=session.resumed,
             )
         )
 

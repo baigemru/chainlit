@@ -182,6 +182,7 @@ SERVER_SAMPLES: dict[str, s.ServerMsg] = {
     "thread.first_interaction": s.ThreadFirstInteraction(
         interaction="resume", thread_id="thread-1"
     ),
+    "thread.renamed": s.ThreadRenamed(thread_id="thread-1", name="Ceramic mug"),
     "thread.parent": s.ThreadParent(parent_thread_id="thread-0"),
     "thread.open": s.ThreadOpen(thread_id="thread-0", keep_transcript=False),
     "session.handoff": s.SessionHandoff(

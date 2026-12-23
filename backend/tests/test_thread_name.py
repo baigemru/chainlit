@@ -68,6 +68,10 @@ def interactions(frames: List[dict]) -> List[str]:
     return [f["interaction"] for f in frames if f["t"] == "thread.first_interaction"]
 
 
+def renames(frames: List[dict]) -> List[str]:
+    return [f["name"] for f in frames if f["t"] == "thread.renamed"]
+
+
 def test_a_message_with_no_words_still_opens_the_thread(
     plugin: ChainlitPlugin, test_config: Any
 ) -> None:
@@ -111,9 +115,11 @@ def test_the_application_names_the_thread_by_its_subject(
             send(ws, "")
             frames = until_output(ws, "found")
 
-    # The first frame opens the thread, the second renames it: the client
-    # refetches its history on every change of the interaction.
-    assert interactions(frames)[-1] == "Wooden rainbow stacker"
+    # Opened under no words, then renamed in place: ``thread.renamed``, not
+    # a second ``thread.first_interaction`` -- that one refetches the
+    # history and drops the pages the person had loaded.
+    assert interactions(frames) == ["…"]
+    assert renames(frames) == ["Wooden rainbow stacker"]
 
 
 def test_naming_from_a_first_click_replaces_the_buttons_label(
@@ -137,7 +143,8 @@ def test_naming_from_a_first_click_replaces_the_buttons_label(
             )
             frames = until_output(ws, "started")
 
-    assert interactions(frames)[-1] == "USB Wi-Fi adapter"
+    assert interactions(frames) == ["Best terms"]
+    assert renames(frames) == ["USB Wi-Fi adapter"]
 
 
 def test_an_empty_name_changes_nothing(
@@ -156,3 +163,23 @@ def test_an_empty_name_changes_nothing(
             frames = until_output(ws, "found")
 
     assert interactions(frames) == ["first words"]
+    assert renames(frames) == []
+
+
+def test_a_thread_called_resume_is_not_a_resume(
+    plugin: ChainlitPlugin, test_config: Any
+) -> None:
+    async def on_message(msg: cl.Message) -> None:
+        await cl.Message(content="found").send()
+
+    test_config.code.on_message = on_message
+
+    with create_test_client(plugins=[plugin]) as client:
+        with client.websocket_connect("/ws") as ws:
+            open_session(ws)
+            send(ws, "resume")
+            frames = until_output(ws, "found")
+
+    [opened] = [f for f in frames if f["t"] == "thread.first_interaction"]
+    assert opened["interaction"] == "resume"
+    assert not opened.get("resume")

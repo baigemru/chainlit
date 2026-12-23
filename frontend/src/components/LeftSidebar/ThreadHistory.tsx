@@ -1,11 +1,12 @@
 import { uniqBy } from 'lodash';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useRecoilState } from 'recoil';
+import { useRecoilState, useRecoilValue } from 'recoil';
 
 import {
   ChainlitContext,
   threadHistoryState,
+  threadResumedState,
   useChatMessages
 } from '@chainlit/react-client';
 
@@ -27,6 +28,7 @@ export function ThreadHistory() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const apiClient = useContext(ChainlitContext);
   const { firstInteraction, messages, threadId } = useChatMessages();
+  const resumed = useRecoilValue(threadResumedState);
   const [threadHistory, setThreadHistory] = useRecoilState(threadHistoryState);
   const [error, setError] = useState<string>();
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -46,11 +48,9 @@ export function ThreadHistory() {
     const handleFirstInteraction = async () => {
       if (!firstInteraction) return;
 
-      const isActualResume =
-        firstInteraction === 'resume' &&
-        messages[0]?.output?.toLowerCase() !== 'resume';
-
-      if (isActualResume) return;
+      // A resume names a thread the history already has. Said by the
+      // server, not read off the name: a thread may be called "resume".
+      if (resumed) return;
 
       await fetchThreads(undefined, true);
 

@@ -211,6 +211,7 @@ NEW_SERVER_TAGS: frozenset[str] = frozenset(
         "account.badge",
         "composer.state",
         "artifacts.state",
+        "thread.renamed",
     }
 )
 NEW_CLIENT_TAGS: frozenset[str] = frozenset(

@@ -55,6 +55,7 @@ __all__ = [
     "ThreadFirstInteraction",
     "ThreadOpen",
     "ThreadParent",
+    "ThreadRenamed",
     "ThreadResume",
     "Toast",
 ]
@@ -244,6 +245,17 @@ class ThreadFirstInteraction(_Msg, tag="thread.first_interaction"):
 
     interaction: str
     thread_id: str
+    #: The session resumed this thread rather than opened it. Said, not
+    #: guessed from ``interaction``: a thread may well be *called* "resume".
+    resume: bool = False
+
+
+class ThreadRenamed(_Msg, tag="thread.renamed"):
+    """The application named the thread (``cl.name_thread``): the history
+    row takes the name where it stands, nothing is refetched."""
+
+    thread_id: str
+    name: str
 
 
 class ThreadParent(_Msg, tag="thread.parent"):
@@ -424,6 +436,7 @@ ServerMsg = Union[
     ThreadResume,
     ThreadFirstInteraction,
     ThreadParent,
+    ThreadRenamed,
     ThreadOpen,
     SessionHandoff,
     SidebarState,

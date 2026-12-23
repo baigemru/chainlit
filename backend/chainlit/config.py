@@ -494,7 +494,9 @@ class WalletSection(Settings):
     # The account sections (field names of the ``@cl.account`` Struct) the
     # chip opens as «Limits»: a popover, a bottom sheet on a phone, drawn by
     # the account's own form from the account's own page. Empty keeps the
-    # chip a second way into the user menu.
+    # chip a second way into the user menu. The page is read once, opened on
+    # the first name (``?tab=``): the load hook must fill every named section
+    # whatever the tab.
     sections: List[str] = []
 
 

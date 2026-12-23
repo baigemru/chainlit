@@ -333,6 +333,17 @@ class TestLoadSettings:
         with pytest.raises(msgspec.ValidationError, match="sections"):
             chainlit_config.decode_settings(toml)
 
+    def test_a_wallet_section_name_must_be_a_string(self):
+        toml = {
+            "UI": {
+                "name": "x",
+                "wallet": {"label_url": "/b", "sections": ["plan", 1]},
+            },
+            "meta": {"generated_by": "9.9.9"},
+        }
+        with pytest.raises(msgspec.ValidationError, match="sections"):
+            chainlit_config.decode_settings(toml)
+
     def test_a_wallet_without_its_endpoint_is_refused(self):
         toml = {
             "UI": {"name": "x", "wallet": {"topup_url": "/buy"}},

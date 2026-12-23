@@ -1,5 +1,5 @@
 import { layerHash } from '@/lib/accountLayer';
-import { useMemo } from 'react';
+import { type ReactNode, useMemo } from 'react';
 
 import { useConfig } from '@chainlit/react-client';
 
@@ -26,7 +26,7 @@ export function useWalletSections(): ResolvedTab[] {
   return useMemo(() => {
     if (!names?.length || !schema) return [];
     const tabs = resolveForm(schema).tabs;
-    return names
+    return [...new Set(names)]
       .map((name) => tabs.find((tab) => tab.name === name && !tab.soon))
       .filter((tab): tab is ResolvedTab => !!tab);
   }, [names, schema]);
@@ -37,19 +37,30 @@ export function useWalletSections(): ResolvedTab[] {
  * form from the account's own page -- the quota bars are the cabinet's
  * `x-widget: quota`, the balance is whatever the section holds. Each section
  * leads to its place in the cabinet.
+ *
+ * A glance, not a place to edit: the form is read-only, so Enter in a field
+ * cannot save behind the user's back and closing loses no draft. Runtime
+ * elements (a top-up) and the sections' buttons keep working.
+ *
+ * The page is read once, opened on the first section: the application's
+ * load hook must fill every named section whatever `?tab=` says.
  */
 export default function WalletLimits({
   sections,
-  onDone
+  onDone,
+  onAction: after,
+  title
 }: {
   sections: ResolvedTab[];
   onDone: () => void;
+  /** After a button's outcome arrived: the chip re-reads its balance. */
+  onAction?: () => void;
+  /** The heading, when the container has to own it (a sheet's title). */
+  title?: ReactNode;
 }) {
   const { t } = useTranslation();
   const openHref = useOpenHref();
-  const { data, error, isLoading, onSubmit, onAction } = useAccountPage(
-    sections[0].name
-  );
+  const { data, error, status, onAction } = useAccountPage(sections[0].name);
 
   const open = (name: string) => {
     onDone();
@@ -57,13 +68,16 @@ export default function WalletLimits({
   };
 
   let body: JSX.Element;
-  if (error) {
+  // A page already on screen stays there when a revalidation fails.
+  if (!data && status === 404) {
+    body = <Alert variant="info">{t('account.notConfigured')}</Alert>;
+  } else if (!data && error) {
     body = (
       <Alert variant="error">
         {(error as { detail?: string }).detail || error.message}
       </Alert>
     );
-  } else if (isLoading || !data) {
+  } else if (!data) {
     body = (
       <div className="flex flex-col gap-3">
         <Skeleton className="h-24 w-full" />
@@ -75,9 +89,12 @@ export default function WalletLimits({
       <SchemaForm
         schema={data.schema}
         values={data.values}
-        readonly={data.readonly}
-        onSubmit={onSubmit}
-        onAction={onAction}
+        readonly
+        onSubmit={async (values) => values}
+        onAction={async (name, path, item) => {
+          await onAction(name, path, item);
+          after?.();
+        }}
         className="flex flex-col gap-3"
       >
         {sections.map((tab) => (
@@ -106,9 +123,11 @@ export default function WalletLimits({
 
   return (
     <div data-wallet-limits="" className="flex flex-col gap-3">
-      <h2 className="font-heading text-lg font-medium">
-        {t('account.limits.title')}
-      </h2>
+      {title ?? (
+        <h2 className="font-heading text-lg font-medium">
+          {t('account.limits.title')}
+        </h2>
+      )}
       {body}
     </div>
   );

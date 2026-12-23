@@ -1,8 +1,8 @@
 import { layerHash } from '@/lib/accountLayer';
 import { cn } from '@/lib/utils';
 import { ChevronRight, LogOut } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { type ReactNode, useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useRecoilValue } from 'recoil';
 
 import {
@@ -41,6 +41,7 @@ import { Translator } from 'components/i18n';
 import { useTranslation } from 'components/i18n/Translator';
 
 import { useIsMobile } from '@/hooks/use-mobile';
+import { useAccountLayer } from '@/hooks/useAccountLayer';
 import { useOpenHref } from '@/hooks/useOpenHref';
 
 import WalletLimits, { useWalletSections } from './WalletLimits';
@@ -390,14 +391,24 @@ function WalletChip({ onOpen }: { onOpen: () => void }) {
   const sections = useWalletSections();
   const isMobile = useIsMobile();
   const { t } = useTranslation();
+  const layer = useAccountLayer();
+  const { key } = useLocation();
   const [open, setOpen] = useState(false);
+
+  // Whatever moves the address -- «Открыть в кабинете», a button that opens
+  // a thread or a page, a link inside a section -- leaves «Лимиты» behind.
+  useEffect(() => setOpen(false), [key]);
+
   if (!label) return null;
 
-  const limits = sections.length > 0;
   const show = (next: boolean) => {
     if (next) refresh();
     setOpen(next);
   };
+  // Under the account layer the sections are on screen already: the chip
+  // goes to the first of them there rather than drawing the same form twice.
+  const inLayer = layer.isOpen && sections.length > 0;
+  const limits = sections.length > 0 && !inLayer;
 
   const chip = (
     <Button
@@ -405,10 +416,18 @@ function WalletChip({ onOpen }: { onOpen: () => void }) {
       variant="outline"
       size="sm"
       data-tone={label.tone || 'ok'}
-      aria-haspopup={limits ? 'dialog' : undefined}
-      // The popover's trigger opens it itself; the sheet and the menu are
-      // opened from here.
-      onClick={!limits ? onOpen : isMobile ? () => show(true) : undefined}
+      aria-expanded={limits && isMobile ? open : undefined}
+      // The popover's trigger opens it itself; the sheet, the layer and the
+      // menu are opened from here.
+      onClick={
+        inLayer
+          ? () => layer.open(sections[0].name)
+          : !limits
+            ? onOpen
+            : isMobile
+              ? () => show(true)
+              : undefined
+      }
       className={cn(
         'h-9 whitespace-nowrap rounded-[12px] bg-secondary px-3 text-sm font-semibold max-md:px-2.5',
         label.tone === 'debt' && 'border-destructive/50 text-destructive'
@@ -420,7 +439,14 @@ function WalletChip({ onOpen }: { onOpen: () => void }) {
 
   if (!limits) return chip;
 
-  const body = <WalletLimits sections={sections} onDone={() => show(false)} />;
+  const body = (title?: ReactNode) => (
+    <WalletLimits
+      sections={sections}
+      onDone={() => show(false)}
+      onAction={refresh}
+      title={title}
+    />
+  );
 
   if (isMobile) {
     return (
@@ -432,13 +458,14 @@ function WalletChip({ onOpen }: { onOpen: () => void }) {
             className="max-h-[85svh] overflow-y-auto rounded-t-xl px-4 pb-6 pt-8"
             data-wallet-sheet=""
           >
-            <SheetTitle className="sr-only">
-              {t('account.limits.title')}
-            </SheetTitle>
             <SheetDescription className="sr-only">
               {label.label}
             </SheetDescription>
-            {body}
+            {body(
+              <SheetTitle className="text-left font-heading text-lg font-medium">
+                {t('account.limits.title')}
+              </SheetTitle>
+            )}
           </SheetContent>
         </Sheet>
       </>
@@ -451,9 +478,10 @@ function WalletChip({ onOpen }: { onOpen: () => void }) {
       <PopoverContent
         align="end"
         data-wallet-popover=""
+        aria-label={t('account.limits.title')}
         className="max-h-[min(80vh,640px)] w-[380px] overflow-y-auto p-4"
       >
-        {body}
+        {body()}
       </PopoverContent>
     </Popover>
   );

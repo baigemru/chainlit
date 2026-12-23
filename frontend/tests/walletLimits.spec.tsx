@@ -247,9 +247,9 @@ const configure = (wallet: Record<string, unknown>, account = true) =>
     }
   });
 
-const mount = () =>
+const mount = (at = '/thread/t1') =>
   render(
-    <MemoryRouter initialEntries={['/thread/t1']}>
+    <MemoryRouter initialEntries={[at]}>
       <UserNav />
       <Probe />
     </MemoryRouter>
@@ -258,16 +258,22 @@ const mount = () =>
 const chip = () => document.querySelector<HTMLElement>('#wallet-chip')!;
 const limits = () => document.querySelector('[data-wallet-limits]');
 
+const walletMutate = vi.fn();
+let accountAnswer: Record<string, unknown> = {};
+
 beforeEach(() => {
   vi.clearAllMocks();
+  accountAnswer = { data: PAGE, isLoading: false, mutate: vi.fn() };
   where = '';
   mockMobile.mockReturnValue(false);
   mockUseAuth.mockReturnValue({ user: someone, logout: vi.fn() });
   mockUseApi.mockImplementation((key: string | null) => {
     if (key === '/billing/balance')
-      return { data: { label: '0 кредитов', short: '0 кр.' }, mutate: vi.fn() };
-    if (key?.startsWith('/project/account'))
-      return { data: PAGE, isLoading: false, mutate: vi.fn() };
+      return {
+        data: { label: '0 кредитов', short: '0 кр.' },
+        mutate: walletMutate
+      };
+    if (key?.startsWith('/project/account')) return accountAnswer;
     return { data: undefined, mutate: vi.fn() };
   });
 });
@@ -356,7 +362,92 @@ describe('the credits chip with [UI.wallet] sections', () => {
   });
 });
 
+describe('«Лимиты» as a glance', () => {
+  it('re-reads the balance when it opens', () => {
+    configure({ ...WALLET, sections: ['plan'] });
+    mount();
+    fireEvent.click(chip());
+    expect(walletMutate).toHaveBeenCalled();
+  });
+
+  it('is read-only: a field there cannot be edited, nor saved by Enter', () => {
+    configure({ ...WALLET, sections: ['profile'] });
+    mount();
+    fireEvent.click(chip());
+
+    const input = screen.getByLabelText('Имя') as HTMLInputElement;
+    expect(input).toBeDisabled();
+  });
+
+  it('says the account is not configured on a 404, as the cabinet does', () => {
+    accountAnswer = {
+      data: undefined,
+      error: { status: 404, message: 'Not Found' },
+      isLoading: false,
+      mutate: vi.fn()
+    };
+    configure({ ...WALLET, sections: ['plan'] });
+    mount();
+    fireEvent.click(chip());
+    expect(screen.getByText('account.notConfigured')).toBeInTheDocument();
+  });
+
+  it('under the open cabinet goes to the first section there instead', () => {
+    configure({ ...WALLET, sections: ['plan', 'money'] });
+    mount('/thread/t1#account/profile');
+
+    fireEvent.click(chip());
+
+    expect(screen.queryByTestId('popover')).toBeNull();
+    expect(where).toBe('/thread/t1#account/plan');
+  });
+});
+
 describe('the credits chip without sections', () => {
+  it('opens the menu when no name is one the account has', () => {
+    configure({ ...WALLET, sections: ['gone', 'also-gone'] });
+    mount();
+    fireEvent.click(chip());
+    expect(screen.getByTestId('menu')).toBeInTheDocument();
+    expect(limits()).toBeNull();
+  });
+
+  it('opens the menu when the account is declared but switched off', () => {
+    mockUseConfig.mockReturnValue({
+      config: {
+        ui: {
+          wallet: { ...WALLET, sections: ['plan'] },
+          account: { enabled: false, title: '', schema: SCHEMA }
+        },
+        chatProfiles: []
+      }
+    });
+    mount();
+    fireEvent.click(chip());
+    expect(screen.getByTestId('menu')).toBeInTheDocument();
+  });
+
+  it('skips a section marked x-soon', () => {
+    const soon = structuredClone(SCHEMA) as any;
+    soon.$defs.Account.properties.money['x-soon'] = true;
+    mockUseConfig.mockReturnValue({
+      config: {
+        ui: {
+          wallet: { ...WALLET, sections: ['money', 'plan'] },
+          account: { enabled: true, title: '', schema: soon }
+        },
+        chatProfiles: []
+      }
+    });
+    mount();
+    fireEvent.click(chip());
+    expect(
+      Array.from(document.querySelectorAll('[data-wallet-section]')).map((el) =>
+        el.getAttribute('data-wallet-section')
+      )
+    ).toEqual(['plan']);
+  });
+
   it('still opens the user menu', () => {
     configure(WALLET);
     mount();

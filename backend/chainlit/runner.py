@@ -116,6 +116,15 @@ def _identifier(user: Any) -> Optional[str]:
     return getattr(user, "identifier", None) if user is not None else None
 
 
+def _disabled(session: Any, action_id: str) -> bool:
+    """The button is on screen faded: the application has disabled it."""
+    return any(
+        a.id == action_id and a.disabled
+        for entry in session.transcript
+        for a in entry.actions
+    )
+
+
 def _is_text_answer(step: Step) -> bool:
     """A user message that can answer a text question, and nothing else.
 
@@ -1094,6 +1103,10 @@ class ApplicationRunner:
         callback = self.code.action_callbacks.get(action.get("name", ""))
         if callback is None:
             raise LookupError(action.get("name", ""))
+        if _disabled(session, str(action.get("id", ""))):
+            # The screen already draws it faded; a click from a page that had
+            # not caught up yet must not start the work a second time.
+            return None
         self._bind(session)
         if not session.first_interaction:
             # A click is the user's first move as much as a message is. The

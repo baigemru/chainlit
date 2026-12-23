@@ -18,6 +18,7 @@ export interface Action {
   icon?: string | null;
   forId?: string | null;
   variant?: 'chip' | 'default' | 'primary' | 'secondary';
+  disabled?: boolean;
 }
 
 export interface ActionAdd {

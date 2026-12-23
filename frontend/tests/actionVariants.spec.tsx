@@ -65,6 +65,24 @@ const classesOf = (id: string) =>
 
 afterEach(() => setWidth(1024));
 
+describe('a disabled action', () => {
+  it('is drawn faded, drained of colour, and cannot be pressed', () => {
+    renderActions([{ ...action('started', 'primary'), disabled: true }]);
+
+    const button = document.getElementById('started') as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(button.className).toContain('grayscale');
+  });
+
+  it('an enabled one keeps its colour', () => {
+    renderActions([action('next', 'primary')]);
+
+    const button = document.getElementById('next') as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    expect(button.className).not.toContain('grayscale');
+  });
+});
+
 describe('action variants', () => {
   it('draws the accented button for the one thing to do next', () => {
     renderActions([action('primary', 'primary')]);

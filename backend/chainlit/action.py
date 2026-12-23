@@ -39,6 +39,11 @@ class Action:
     # colour -- the palette belongs to the client. An unknown value is
     # refused by the wire struct when the action is sent, not here.
     variant: Literal["default", "primary", "secondary", "chip"] = "default"
+    # Drawn faded and not pressable. For a button whose work has started: a
+    # second press would start it again. Set it and ``send`` the action again
+    # under the same id -- the client and the stored row replace it in place
+    # -- and a click that still gets through is refused by the engine.
+    disabled: bool = False
     # This should not be set manually, only used internally.
     forId: Optional[str] = None
     # The ID of the action

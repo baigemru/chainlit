@@ -25,4 +25,6 @@ export interface IAction {
    * this field resolves it, which is why it is not defaulted in `toAction`.
    */
   variant?: ActionVariant;
+  /** Faded and not pressable: the work it starts has started. */
+  disabled?: boolean;
 }

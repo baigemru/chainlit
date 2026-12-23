@@ -122,13 +122,16 @@ const ActionButton = ({ action }: ActionProps) => {
         VARIANT_CLASS[variant],
         // Stacked on a narrow screen, so a long label is clipped to the
         // message width instead of reaching past it.
-        stretched && 'w-full min-w-0 justify-start'
+        stretched && 'w-full min-w-0 justify-start',
+        // Its work has started: drained of colour, not just dimmed -- an
+        // accented button at half opacity still reads as the thing to press.
+        action.disabled && 'grayscale'
       )}
       // The turn, not the spinner: a `cl.run_in_background` run lights the
       // spinner and leaves the turn open, and its own buttons ("carry on in
       // the background", the commands under a partial result) are the ones
       // meant to be pressed while it runs. Absent means open.
-      disabled={accepting === false || isRunning}
+      disabled={!!action.disabled || accepting === false || isRunning}
       title={isMobile ? content : undefined}
     >
       {icon}

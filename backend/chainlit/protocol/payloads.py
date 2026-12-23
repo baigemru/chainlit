@@ -347,6 +347,8 @@ class Action(msgspec.Struct, rename="camel", omit_defaults=True):
     #: ``omit_defaults`` keeps ``"default"`` off the wire, so the client has
     #: to read a missing field as ``default``.
     variant: Literal["default", "primary", "secondary", "chip"] = "default"
+    #: Faded and not pressable: its work has started (``Action.disabled``).
+    disabled: bool = False
 
 
 # --------------------------------------------------------------------------

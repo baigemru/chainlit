@@ -347,6 +347,32 @@ def test_the_first_interaction_persists_the_thread(
     assert metadata["counter"] == 7
 
 
+def test_the_thread_row_is_readable_when_the_client_hears_of_it(
+    plugin: ChainlitPlugin, test_config: Any, auth: ChainlitAuth, db_url: str
+) -> None:
+    """The client answers ``thread.first_interaction`` by fetching its thread
+    list: the row must already be there, named and attributed, or the new
+    thread stays out of the history until a reload."""
+    seed_user(db_url, ALICE)
+
+    async def on_message(msg: cl.Message) -> None:
+        await cl.Message(content="ok").send()
+
+    test_config.code.on_message = on_message
+
+    with create_test_client(plugins=[plugin]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            handshake = open_session(ws)
+            ws.send_text(message("first words"))
+            read_until(ws, "thread.first_interaction")
+            detail = thread_detail(db_url, handshake[0]["threadId"])
+
+    assert detail is not None
+    assert detail.name == "first words"
+    assert detail.user_identifier == ALICE
+
+
 # --------------------------------------------------------------- 1a. device
 
 

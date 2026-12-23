@@ -441,6 +441,30 @@ class SessionWriter:
 
     # ------------------------------------------------------------------ fence
 
+    async def written(self, timeout: float = DRAIN_TIMEOUT) -> None:
+        """Wait until the rows queued so far are in the database.
+
+        A fence behind the queue and nothing more: unlike :meth:`drain` it
+        does not wait for uploads in flight. For a caller that must not
+        announce a row before it can be read back -- the thread list a
+        client fetches the moment it hears its thread exists. Bounded and
+        silent on failure, like :meth:`drain`.
+        """
+        if not self._gate_open or self._task is None or self._task.done():
+            return
+        fence = asyncio.get_running_loop().create_future()
+        self._queue.put_nowait(_Fence(fence))
+        try:
+            await asyncio.wait_for(asyncio.shield(fence), timeout)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.warning(
+                "Thread %s: rows not confirmed written within %ss; going on.",
+                self.thread_id,
+                timeout,
+            )
+
     async def drain(self, timeout: float = DRAIN_TIMEOUT) -> None:
         """Wait until everything issued so far has been written.
 

@@ -352,16 +352,18 @@ async def open_thread(session: "Session", name: str, *, announce: bool = True) -
     creates it -- steps queued before this moment are waiting for exactly
     that row. ``announce=False`` records the interaction without the frame,
     for the one caller that runs before ``session.ready`` may go out.
+
+    With a database the frame goes out only once the row is written: the
+    client answers it by fetching the thread list, and a frame ahead of the
+    row left the new thread out of the history until a reload.
     """
     from chainlit.emitter import Emitter
 
-    if announce:
-        Emitter(session).first_interaction(name)
-    else:
-        session.first_interaction = name
-
+    session.first_interaction = name
     writer = writer_of(session)
     if writer is None or not session.thread_id:
+        if announce:
+            Emitter(session).first_interaction(name)
         return
 
     user_id: Optional[str] = None
@@ -388,6 +390,9 @@ async def open_thread(session: "Session", name: str, *, announce: bool = True) -
             ),
         )
     )
+    if announce:
+        await writer.written()
+        Emitter(session).first_interaction(name)
 
 
 def thread_state(session: "Session") -> dict[str, Any]:

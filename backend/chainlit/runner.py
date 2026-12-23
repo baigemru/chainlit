@@ -999,12 +999,16 @@ class ApplicationRunner:
         # everything else.
         emitter.remember_step(step_dict)
 
-        if not session.first_interaction:
-            await persist.open_thread(session, user_message.content)
-
         files = [
             session.files[ref.id] for ref in file_references if ref.id in session.files
         ]
+        if not session.first_interaction:
+            await persist.open_thread(
+                session,
+                user_message.content.strip()
+                or ",".join(str(file["name"]) for file in files),
+            )
+
         if files:
             user_message.elements = [
                 ElementObject.from_dict(

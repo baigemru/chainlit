@@ -373,6 +373,33 @@ def test_the_thread_row_is_readable_when_the_client_hears_of_it(
     assert detail.user_identifier == ALICE
 
 
+def test_the_application_renames_the_thread_row(
+    plugin: ChainlitPlugin, test_config: Any, auth: ChainlitAuth, db_url: str
+) -> None:
+    """``cl.name_thread`` after the first interaction writes the row before
+    telling the client, which answers by fetching its history."""
+    seed_user(db_url, ALICE)
+
+    async def on_message(msg: cl.Message) -> None:
+        await cl.name_thread("Spoons and forks, 24 pcs")
+        await cl.Message(content="ok").send()
+
+    test_config.code.on_message = on_message
+
+    with create_test_client(plugins=[plugin]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            handshake = open_session(ws)
+            ws.send_text(message(""))
+            read_until(ws, "thread.first_interaction")
+            renamed = read_until(ws, "thread.first_interaction")
+            detail = thread_detail(db_url, handshake[0]["threadId"])
+
+    assert renamed[-1]["interaction"] == "Spoons and forks, 24 pcs"
+    assert detail is not None
+    assert detail.name == "Spoons and forks, 24 pcs"
+
+
 # --------------------------------------------------------------- 1a. device
 
 

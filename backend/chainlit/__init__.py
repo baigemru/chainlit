@@ -82,6 +82,7 @@ from chainlit.message import (
     ErrorMessage,
     Message,
 )
+from chainlit.persist import name_thread
 from chainlit.sidebar import Sidebar
 from chainlit.step import Step, step
 from chainlit.types import (
@@ -198,6 +199,7 @@ __all__ = [
     "is_offered",
     "logger",
     "matches_device",
+    "name_thread",
     "oauth_callback",
     "on_account_badge",
     "on_account_load",

@@ -853,6 +853,13 @@ every writer on a thread.
 is written from whatever record the upload returns, and a failed upload writes no row.
 `persist.open_thread` is the one seam between the two halves: it announces
 `thread.first_interaction` on the wire, looks up the user row id, then opens the writer gate.
+The name it writes is a guess -- the first message's words (its files' names when it has none),
+an ask's files, a first click's label -- and never empty: an empty name read as "not opened" and
+let the next click reopen the thread under that button's label (`persist.UNTITLED` instead).
+`cl.name_thread(name)` (`persist.name_thread`) is the application's word on it: the subject it
+knows. It opens a thread not opened yet, or patches the row's name, waits for the write and
+sends `thread.first_interaction` again -- the client refetches its history on every change of
+that value, so the new name shows without a reload.
 `persist.thread_state` is what gets stored as thread metadata (volatile keys such as
 `transit_message` are excluded) and it always carries the panel under `__sidebar`.
 

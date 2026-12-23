@@ -343,6 +343,11 @@ def patch_agent_runs(session: "Session") -> None:
     )
 
 
+#: The name of a thread whose first interaction said nothing in words (a
+#: photo on its own) until the application names it (``name_thread``).
+UNTITLED = "…"
+
+
 async def open_thread(session: "Session", name: str, *, announce: bool = True) -> None:
     """The thread's first interaction: name the row, then release the writes.
 
@@ -359,6 +364,10 @@ async def open_thread(session: "Session", name: str, *, announce: bool = True) -
     """
     from chainlit.emitter import Emitter
 
+    # An empty name would read as "not opened yet" (``first_interaction`` is
+    # tested for truth everywhere) and the client ignores it, so the thread
+    # would be opened again by the next click, under that button's label.
+    name = " ".join(name.split()) or UNTITLED
     session.first_interaction = name
     writer = writer_of(session)
     if writer is None or not session.thread_id:
@@ -393,6 +402,32 @@ async def open_thread(session: "Session", name: str, *, announce: bool = True) -
     if announce:
         await writer.written()
         Emitter(session).first_interaction(name)
+
+
+async def name_thread(name: str, session: Optional["Session"] = None) -> None:
+    """Name the thread by its subject: the application knows it, the engine
+    only guesses it from the first interaction.
+
+    A thread not opened yet is opened under this name. An opened one is
+    renamed: the row first, then ``thread.first_interaction`` again, which
+    is what makes the client refetch its history -- so the new name is in
+    the list without a reload. A blank name changes nothing.
+    """
+    from chainlit.emitter import Emitter
+
+    if session is None:
+        session = context.session
+    name = " ".join(name.split())
+    if not name:
+        return
+    if not session.first_interaction:
+        await open_thread(session, name)
+        return
+    writer = writer_of(session)
+    if writer is not None and session.thread_id:
+        writer.submit(PatchThread(session.thread_id, ThreadPatch(name=name)))
+        await writer.written()
+    Emitter(session).first_interaction(name)
 
 
 def thread_state(session: "Session") -> dict[str, Any]:

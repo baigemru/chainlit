@@ -107,10 +107,16 @@ class RunEntry(msgspec.Struct, rename="camel", omit_defaults=True):
 
 
 class FeedClick(msgspec.Struct, rename="camel", omit_defaults=True):
-    """A button the person pressed, waiting to be told to the graph."""
+    """A button the person pressed, waiting to be told to the graph.
+
+    ``id`` is the press's own, minted when it happened: one button pressed
+    twice is two things the person did, and the button's id (``action``)
+    would make the second one the first.
+    """
 
     id: str
     name: str
+    action: str = ""
     label: str = ""
     #: ``utc_now()`` of the click: the feed's clock.
     at: str = ""

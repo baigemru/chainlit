@@ -21,9 +21,12 @@ was started with (``RunEntry.said``), every line drawn in the turn of one
 of its runs while the run went (``turn``, ``started_at``..``ended_at``) --
 its replies and what its tools drew -- and every reply the engine drew for
 it anywhere (``AGENT_MARK``). Steps that are not conversation lines (tool
-steps, turns) are machinery and are never told.
+steps, turns) are machinery and are never told, and neither is an
+artifact's card: the graph reads its artifacts from the source, and the
+card's plain text (``A1 · … — 20 cards, ¥…``) is a rendering for readers
+that have no tree.
 
-Ids are ``feed:<step id>`` and ``click:<action id>``: the server's
+Ids are ``feed:<step id>`` and ``click:<press id>``: the server's
 ``add_messages`` replaces a message with the same id, so telling a line
 twice -- a run created again after a failure, a cursor lost with a crash
 -- is telling it once. The cursor (``GraphRuns.feed``) keeps the next run
@@ -136,7 +139,8 @@ def _cut(text: str, limit: int) -> str:
 
 
 def _is_line(step: "Step") -> bool:
-    return "message" in (step.type or "")
+    """A conversation line -- and not an artifact's card, which the graph reads itself."""
+    return "message" in (step.type or "") and not step.artifact
 
 
 def _under(step_id: str, turn: str, parents: Mapping[str, Optional[str]]) -> bool:

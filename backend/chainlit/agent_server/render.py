@@ -96,6 +96,18 @@ def messages_of_turn(values: Optional[Mapping[str, Any]]) -> List[Mapping[str, A
     return messages[last_human + 1 :]
 
 
+def _is_feed_line(message: Mapping[str, Any]) -> bool:
+    """A line the feed journal put in the history: it is on screen already.
+
+    Told to the graph as ``ai`` named ``app`` (``feed.FeedEntry``); a node
+    that re-emits the message list -- a summarization, a patch -- must not
+    draw the application's own line a second time as the graph's reply.
+    """
+    return message.get("name") == "app" and str(message.get("id") or "").startswith(
+        "feed:"
+    )
+
+
 class Renderer:
     """Draws one reading of a run into the conversation bound in the context."""
 
@@ -147,8 +159,10 @@ class Renderer:
         rebuilt from state shows what was said.
         """
         for message in messages_of_turn(values):
-            if message.get("type") in ("ai", "AIMessageChunk") and not message.get(
-                "tool_calls"
+            if (
+                message.get("type") in ("ai", "AIMessageChunk")
+                and not message.get("tool_calls")
+                and not _is_feed_line(message)
             ):
                 text = text_of(message.get("content"))
                 if text and message.get("id"):
@@ -157,6 +171,8 @@ class Renderer:
     # ------------------------------------------------------------ drawing
 
     async def message(self, message: Mapping[str, Any]) -> None:
+        if _is_feed_line(message):
+            return
         kind = message.get("type")
         if kind in ("ai", "AIMessageChunk"):
             calls = [

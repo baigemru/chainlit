@@ -1515,7 +1515,9 @@ def test_what_the_feed_showed_and_the_clicks_go_into_the_next_run_once(
         ("human", None, "by text then"),
     ]
     ids = [m.get("id") for m in first.body["input"]["messages"][:-1]]
-    assert ids[2] == "click:click-1"
+    # A press has an id of its own (the button's would merge two presses).
+    assert ids[2].startswith("click:")
+    assert ids[2] != "click:click-1"
     assert all(i.startswith("feed:") for i in ids[:2] + ids[3:])
     # The model's own reply is not told back; the app's line after the run is.
     assert told(second) == [("ai", "app", DONE), ("human", None, "and now")]
@@ -1582,3 +1584,43 @@ def test_the_application_rewords_or_drops_a_journal_line(
         "[нажал: «Shortlist»]",
         "go",
     ]
+
+
+def test_a_button_pressed_twice_is_told_twice(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+) -> None:
+    """«20 more» under one message, pressed, a turn, pressed again: both presses told."""
+    seed_user(db_url, ALICE)
+    graph = cl.AgentGraph("hello", recursion_limit=25, background=False)
+
+    async def on_message(msg: cl.Message) -> None:
+        await graph.run(human(msg.content))
+
+    async def more(action: cl.Action) -> None:
+        return None
+
+    cl.on_message(on_message)
+    test_config.code.action_callbacks["more"] = more
+    fake.script = lambda run: [Say("ok", id=f"m-{run.run_id}")]
+
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            ready = ready_of(open_session(ws))
+            press(client, ready["sessionId"], name="more", id="btn", label="20 more")
+            turn(ws, "one", until="ok")
+            press(client, ready["sessionId"], name="more", id="btn", label="20 more")
+            turn(ws, "two", until="ok")
+
+    first, second = fake.seen("POST", "/runs/stream")
+    assert [c for _, _, c in told(first)] == ["[clicked: «20 more»]", "one"]
+    assert [c for _, _, c in told(second)][-2:] == ["[clicked: «20 more»]", "two"]
+    ids = {
+        first.body["input"]["messages"][0]["id"],
+        second.body["input"]["messages"][-2]["id"],
+    }
+    assert len(ids) == 2

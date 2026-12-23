@@ -106,12 +106,13 @@ messages (`feed.py`, `engine.feed_input`):
 
 - an application line → `{"type": "ai", "name": "app", "content": text + "[buttons: «…»]", "id": "feed:<step id>"}`;
 - a message of the person's that started no run → `{"type": "human", "content": "[photo] text", "id": "feed:<step id>"}`;
-- a click → `{"type": "human", "content": "[clicked: «label»]", "id": "click:<action id>"}`.
+- a click → `{"type": "human", "content": "[clicked: «label»]", "id": "click:<press id>"}` — minted per press: one button pressed twice is two clicks.
 
 Left out as already seen: the message a run started with (`RunEntry.said`, the parent of the open
 turn), every line drawn in a run's turn between `started_at` and `ended_at` (its replies, what its
-operations drew), the graph's own replies anywhere (`AGENT_MARK` in step metadata), and steps that
-are not conversation lines (tool steps, turns). Clicks are recorded by `runner.call_action` before
+operations drew), the graph's own replies anywhere (`AGENT_MARK` in step metadata), steps that
+are not conversation lines (tool steps, turns), and artifact cards (the graph reads artifacts
+itself). The renderer never draws a journal line (`name="app"`, id `feed:…`) re-emitted by a node. Clicks are recorded by `runner.call_action` before
 the callback (`engine.record_click`) and held in `GraphRuns.clicks` (at most 50). The cursor
 (`GraphRuns.feed`: newest stamp + the ids of the `LAG` window) moves when the run exists — a run
 never created told nothing — and the server's `add_messages` replaces a message with the same id,

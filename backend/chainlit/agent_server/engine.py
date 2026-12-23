@@ -304,7 +304,8 @@ def record_click(session: "Session", action: Mapping[str, Any]) -> None:
     the session that saw it.
     """
     click = FeedClick(
-        id=str(action.get("id") or uuid.uuid4()),
+        id=uuid.uuid4().hex,
+        action=str(action.get("id") or ""),
         name=str(action.get("name") or ""),
         label=str(action.get("label") or ""),
         at=utc_now(),

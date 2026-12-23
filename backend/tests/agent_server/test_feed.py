@@ -351,3 +351,27 @@ def test_for_any_feed_nothing_goes_past_and_nothing_is_told_twice() -> None:
         assert sorted(whole) == expected, seed
         # Told across two runs: each line once, none left out.
         assert sorted(ids_1 + ids_2) == expected, seed
+
+
+def test_an_artifact_card_is_left_to_the_registry() -> None:
+    """A card's feed step is the artifact's plain text: the graph reads artifacts itself."""
+    card = line("card", 1, output="A1 · Photo search · phone — 20 cards, ¥10-49")
+    card = TranscriptEntry(
+        step=msgspec.structs.replace(card.step, artifact="A1"), actions=card.actions
+    )
+    ids, _ = told([card, line("found", 2)], now=5)
+    assert ids == ["feed:found"]
+
+
+def test_two_presses_of_one_button_are_two_clicks() -> None:
+    """«20 more» pressed twice: one button id, two things the person did."""
+    first = FeedClick(
+        id="p1", action="more-btn", name="more", label="20 more", at=iso(1)
+    )
+    again = FeedClick(
+        id="p2", action="more-btn", name="more", label="20 more", at=iso(3)
+    )
+    ids, cursor = told([], [first], now=2)
+    assert ids == ["click:p1"]
+    ids, _ = told([], [first, again], cursor=cursor, now=4)
+    assert ids == ["click:p2"]

@@ -205,7 +205,7 @@ export default {
     // box square whatever the photo is.
     {
       pattern:
-        /^(animate-spin|[hw]-px|aspect-(?:square|video|auto)|col-span-full|ring(?:-(?:0|1|2|4))?|ring-(?:primary|border)(?:\/(?:20|40|60))?|ring-offset-(?:0|1|2)|outline-(?:none|primary)|size-(?:1|1\.5|2|3|4|5|6|8|10|12|16|20|24|32))$/
+        /^(animate-spin|[hw]-px|aspect-(?:square|video|auto)|col-span-full|ring(?:-(?:0|1|2|4))?|ring-(?:primary|border|foreground|destructive)(?:\/(?:20|40|60|70))?|ring-offset-(?:0|1|2)|outline-(?:none|primary)|size-(?:1|1\.5|2|3|4|5|6|8|10|12|16|20|24|32))$/
     },
     // Arbitrary values cannot come from a pattern -- Tailwind matches those
     // against the classes the theme generates, and `[120px]` is not one of
@@ -236,6 +236,7 @@ export default {
     'border-primary/45',
     'bg-primary/5',
     'bg-card',
+    'bg-transparent',
     'transition-colors',
     // The live dot of a running research and the fact / partial colours of
     // its block (panda RunProgress, SupplierRows).
@@ -261,9 +262,13 @@ export default {
         /^(grid-cols-(?:[1-9]|1[0-2])|col-span-(?:[1-9]|1[0-2])|gap(?:-[xy])?-(?:0|1|2|3|4|5|6|8)|-?[mp][trblxy]?-(?:0|1|2|3|4|5|6|8)|[hw]-(?:0|4|6|8|10|12|16|20|24|32|40|48|64|full|auto|fit)|(?:min|max)-w-(?:0|full|xs|sm|md|lg|xl|none|fit)|text-(?:xs|sm|base|lg|xl|2xl|left|center|right)|(?:items|self)-(?:start|end|center|stretch|baseline)|justify-(?:start|end|center|between|around|evenly)|flex-(?:row|col|wrap|nowrap|1|auto|none)|hidden|block|inline-block|flex|inline-flex|grid|truncate|line-clamp-[1-6])$/,
       variants: ['sm', 'md']
     },
+    // The neutral vocabulary of panda's affordance rules: a chosen card,
+    // chip or row is framed in the text colour and filled with --accent, a
+    // control is outlined with --control-border; the accent colour is left
+    // to the one main action of a screen.
     {
       pattern:
-        /^(opacity-(?:0|10|20|30|40|50|60|70|80|90|100)|(?:border|text|bg)-(?:primary|muted|accent|destructive)(?:-foreground)?(?:\/(?:10|20|30|40|50|60|70|80|90))?)$/,
+        /^(opacity-(?:0|10|20|30|40|50|60|70|80|90|100)|(?:border|text|bg)-(?:primary|muted|accent|destructive|secondary|foreground|control)(?:-foreground)?(?:\/(?:10|20|30|40|50|60|70|80|90))?)$/,
       variants: ['hover', 'disabled']
     }
   ],

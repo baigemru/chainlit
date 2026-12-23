@@ -198,9 +198,21 @@ describe('ArtifactCard in the feed', () => {
     expect(typeLine.textContent).toBe('A1 · Поиск по фото · T1');
     expect(typeLine.getAttribute('title')).toBe('T1 · Смартфон Xiaomi');
     expect(card()!.textContent).toContain('Смартфон');
-    expect(card()!.textContent).toContain('20 карточек, ¥410–980, 8 фабрик');
+    expect(card()!.textContent).toContain('карточек 20');
     expect(document.querySelector('[data-test="message-content"]')).toBeNull();
     expect(document.body.textContent).not.toContain(OUTPUT);
+  });
+
+  it('says the summary only when the card has no facts of its own', () => {
+    // The facts are the card's short version of the summary; both at once
+    // say the same thing twice (owner, 23.12). The summary stays the node's
+    // line for the topic tab and the registry.
+    frame({ A1: ready });
+    renderStep();
+    expect(card()!.textContent).not.toContain('¥410–980');
+
+    act(() => frame({ A1: { ...ready, card: { ...ready.card!, facts: [] } } }));
+    expect(card()!.textContent).toContain('20 карточек, ¥410–980, 8 фабрик');
   });
 
   it('updates the same DOM node when a new frame lands', () => {

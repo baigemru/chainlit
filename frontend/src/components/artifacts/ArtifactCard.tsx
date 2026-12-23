@@ -163,7 +163,9 @@ export default function ArtifactCard({ aid, stepId, output }: Props) {
         </div>
       ) : null}
 
-      {node.summary ? (
+      {/* The facts are the card's short summary: with them the summary
+          would say the same twice. It stays the node's line elsewhere. */}
+      {node.summary && !facts.length ? (
         <p
           className={cn(
             'text-sm text-muted-foreground',

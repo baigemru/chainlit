@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils';
 import { SlidersHorizontal } from 'lucide-react';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { useConfig } from '@chainlit/react-client';
@@ -20,6 +20,37 @@ import {
   sectionHref
 } from './pages';
 import { CardHeading, PageTitle, cardClass } from './parts';
+
+/** How far under the top of the scroller a card's top counts as "on screen". */
+export const SPY_LINE = 96;
+/** A click's scroll is over once the scroller has been still this long. */
+const SETTLE_MS = 150;
+
+const cardOf = (name: string) =>
+  document.getElementById(`account-section-${name}`);
+
+/**
+ * The section the reader is on: the last card whose top has passed the line
+ * under the top of the scroller, the last one once the scroller is at its
+ * end (a short last card never reaches the line).
+ */
+export const spySection = (scroller: HTMLElement, names: string[]) => {
+  const cards = names
+    .map((name) => [name, cardOf(name)] as const)
+    .filter((pair): pair is readonly [string, HTMLElement] => !!pair[1]);
+  if (!cards.length) return undefined;
+  if (
+    scroller.scrollTop > 0 &&
+    scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2
+  )
+    return cards[cards.length - 1][0];
+  const line = scroller.getBoundingClientRect().top + SPY_LINE;
+  let on = cards[0][0];
+  for (const [name, card] of cards) {
+    if (card.getBoundingClientRect().top <= line) on = name;
+  }
+  return on;
+};
 
 /**
  * `x-layout: stack` -- every section of the group a card on one page, the
@@ -43,35 +74,111 @@ export default function StackLayout({
     [schema, page.group]
   );
 
-  // The address names a section: bring its card into view, on arrival and
-  // when the left list is clicked.
+  const navRef = useRef<HTMLElement>(null);
+  // The highlighted section follows the scroll; the address does not -- it
+  // moves only on a click, so reading the page does not rewrite history.
+  const [active, setActive] = useState(section.name);
+  // While a click's own scroll runs, the spy stays out of it: the cards it
+  // flies past are not where the reader is going.
+  const locked = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const unlockLater = () => {
+    if (locked.current) clearTimeout(locked.current);
+    locked.current = setTimeout(() => {
+      locked.current = null;
+    }, SETTLE_MS);
+  };
+
+  // The address names a section: bring its card into view on arrival.
   useEffect(() => {
+    setActive(section.name);
     if (section.name === page.sections[0]?.name) return;
-    document
-      .getElementById(`account-section-${section.name}`)
-      ?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    unlockLater();
+    cardOf(section.name)?.scrollIntoView({
+      block: 'start',
+      behavior: 'smooth'
+    });
   }, [section.name, page.sections]);
 
-  const go = (name: string) => navigate(sectionHref(name), { replace: true });
+  const names = useMemo(
+    () => page.sections.filter((tab) => !tab.soon).map((tab) => tab.name),
+    [page.sections]
+  );
+
+  useEffect(() => {
+    const scroller = navRef.current?.closest<HTMLElement>('#account-page');
+    if (!scroller) return;
+    let frame = 0;
+    const onScroll = () => {
+      if (locked.current) {
+        unlockLater();
+        return;
+      }
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const on = spySection(scroller, names);
+        if (on) setActive(on);
+      });
+    };
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      scroller.removeEventListener('scroll', onScroll);
+      cancelAnimationFrame(frame);
+      if (locked.current) clearTimeout(locked.current);
+    };
+  }, [names]);
+
+  // On a phone the list is a strip of chips that scrolls sideways: keep the
+  // highlighted one in it. `scrollTo` on the strip alone -- `scrollIntoView`
+  // would move the page as well.
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav || nav.scrollWidth <= nav.clientWidth) return;
+    const chip = [...nav.querySelectorAll<HTMLElement>('[data-section]')].find(
+      (el) => el.dataset.section === active
+    );
+    if (!chip) return;
+    const navBox = nav.getBoundingClientRect();
+    const chipBox = chip.getBoundingClientRect();
+    const left =
+      nav.scrollLeft +
+      (chipBox.left - navBox.left) -
+      (navBox.width - chipBox.width) / 2;
+    nav.scrollTo({ left: Math.max(0, left), behavior: 'smooth' });
+  }, [active]);
+
+  const go = (name: string) => {
+    setActive(name);
+    // Locked until the scroll it starts settles; a click on a card already
+    // in place starts none, hence the first timer.
+    unlockLater();
+    const scroller = navRef.current?.closest<HTMLElement>('#account-page');
+    if (name === page.sections[0]?.name && scroller)
+      scroller.scrollTo({ top: 0, behavior: 'smooth' });
+    else cardOf(name)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    navigate(sectionHref(name), { replace: true });
+  };
 
   return (
     <>
       <PageTitle title={page.group} />
       <div className="grid grid-cols-1 gap-6 md:grid-cols-[200px_minmax(0,1fr)]">
         <nav
+          ref={navRef}
           aria-label={page.group}
-          className="flex gap-1 overflow-x-auto max-md:-mx-4 max-md:px-4 md:sticky md:top-0 md:flex-col md:self-start"
+          className="sticky top-0 z-10 flex gap-1 overflow-x-auto max-md:-mx-4 max-md:bg-background max-md:px-4 max-md:py-2 md:flex-col md:self-start"
         >
           {page.sections.map((tab) => (
             <button
               key={tab.name}
               type="button"
+              data-section={tab.name}
               disabled={tab.soon}
               onClick={() => go(tab.name)}
-              aria-current={tab.name === section.name ? 'location' : undefined}
+              aria-current={tab.name === active ? 'location' : undefined}
               className={cn(
                 'flex shrink-0 items-center gap-2 rounded-[10px] px-3 py-2.5 text-left text-sm max-md:rounded-full max-md:border',
-                tab.name === section.name
+                tab.name === active
                   ? 'bg-accent font-semibold'
                   : 'hover:bg-accent/60',
                 tab.soon && 'text-muted-foreground'
@@ -112,7 +219,7 @@ function StackCard({ section }: { section: ResolvedTab }) {
   return (
     <section
       id={`account-section-${section.name}`}
-      className={cn(cardClass, 'scroll-mt-6')}
+      className={cn(cardClass, 'scroll-mt-20 md:scroll-mt-6')}
     >
       <CardHeading section={section} />
       <SchemaSection name={section.name} />

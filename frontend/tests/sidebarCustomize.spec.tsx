@@ -90,4 +90,19 @@ describe('SidebarCustomize', () => {
     fireEvent.click(screen.getByText('account.panel.reset'));
     await vi.waitFor(() => expect(reset).toHaveBeenCalled());
   });
+
+  it('wraps a long title instead of cutting it: the panel keeps its width', () => {
+    mount();
+    // The editor is drawn in the panel's own place, not over it: a title
+    // longer than the row goes on to a second line.
+    for (const title of ['Лента', 'Тренды', 'Мои категории']) {
+      const label = screen.getByText(title);
+      expect(label.className).not.toMatch(/\btruncate\b/);
+      expect(label.className).toMatch(/\bwhitespace-normal\b/);
+      expect(label.className).toMatch(/\bbreak-words\b/);
+    }
+    expect(screen.getByText('account.soon').className).not.toMatch(
+      /\btruncate\b/
+    );
+  });
 });

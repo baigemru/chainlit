@@ -75,9 +75,11 @@ function SectionRow({
         className="!size-[17px] shrink-0 text-muted-foreground"
       />
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-sm">{tab.title}</span>
+        <span className="whitespace-normal break-words text-sm leading-snug">
+          {tab.title}
+        </span>
         {note ? (
-          <span className="truncate text-[11px] text-muted-foreground">
+          <span className="whitespace-normal break-words text-[11px] text-muted-foreground">
             {note}
           </span>
         ) : null}

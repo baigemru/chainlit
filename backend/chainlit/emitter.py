@@ -107,6 +107,10 @@ class Emitter:
         else:
             entry.step = step
 
+    def remember_step(self, step: Mapping[str, Any]) -> None:
+        """Hold a step in the transcript without sending it: the client has it."""
+        self._remember(_as_step(step))
+
     # ----------------------------------------------------------------- steps
 
     def send_step(self, step: Mapping[str, Any]) -> None:

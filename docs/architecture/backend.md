@@ -454,6 +454,7 @@ sessions, as with the registry.
 | `agent_server/render.py`   | `updates`/`custom` frames → `cl.Message`/`cl.Step`/`cl.Artifacts`; reconcile from state                                   |
 | `agent_server/liveness.py` | `assess`: alive / slow / stream lost / silent / stuck / failed, from three clocks — pure                                  |
 | `agent_server/frames.py`   | the `{"chainlit": {...}}` engine frames; schema in `frames.schema.json` (`scripts/gen_agent_frames.py --check`)           |
+| `agent_server/feed.py`     | the feed journal: conversation lines the graph did not see and clicks, in front of the next run's `messages` — pure       |
 | `agent_server/grant.py`    | the run grant: mint and verify, stdlib only                                                                               |
 | `agent_server/client.py`   | the only importer of `langgraph_sdk`; retries, `cancel_run(taken=…)` through `params`                                     |
 | `agent_server/webhook.py`  | `POST [agent_server].webhook_path`, token-guarded, outside the app's auth                                                 |

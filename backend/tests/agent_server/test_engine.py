@@ -11,6 +11,7 @@ the transport cases against ``langgraph dev`` itself.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import threading
 import time
@@ -44,6 +45,7 @@ from tests.test_runner import (  # noqa: F401 - fixture re-export
     frontend_dir,
     open_session,
     read_until,
+    ready_of,
 )
 from tests.test_runner_persistence import (  # noqa: F401 - fixture re-export
     ALICE,
@@ -1418,3 +1420,165 @@ def test_a_resume_finishes_a_run_the_server_no_longer_has_as_failed(
     assert (run.run_id, run.status) == (run_id, "error")
     assert run.error == "the Agent Server no longer has this run"
     assert detail.metadata["__agent_runs"]["hello"]["runs"][run_id]["status"] == "error"
+
+
+# ------------------------------------------------------------ feed journal
+
+
+def press(client: Any, session_id: str, **action: Any) -> None:
+    response = client.post(
+        "/project/action", json={"sessionId": session_id, "action": action}
+    )
+    assert response.status_code == 200, response.text
+
+
+def told(request: Any) -> List[tuple]:
+    """A run's input as ``(type, name, content)``, the person's own message last."""
+    return [
+        (m.get("type"), m.get("name"), m.get("content"))
+        for m in request.body["input"]["messages"]
+    ]
+
+
+def test_what_the_feed_showed_and_the_clicks_go_into_the_next_run_once(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+) -> None:
+    """A search the app ran by itself, a click, an empty result: the model is told.
+
+    The thread 5ef2c8f7 in small: the person sends a photo, the app searches
+    without the model, the person presses «more» and the app answers that
+    there is nothing. Then the person writes. The model must know all of it,
+    and on the turn after must not be told it again -- across a cold resume
+    too, where the transcript is rebuilt from storage.
+    """
+    seed_user(db_url, ALICE)
+    ends = Ends()
+    graph = cl.AgentGraph("hello", recursion_limit=25, background=False)
+    graph.on_end(ends)
+
+    async def on_message(msg: cl.Message) -> None:
+        if msg.content == "photo":
+            await cl.Message(
+                content="found 20",
+                actions=[cl.Action(name="more", label="20 more", id=f"more-{msg.id}")],
+            ).send()
+            return
+        await graph.run(human(msg.content))
+        await cl.Message(content=DONE).send()
+
+    async def more(action: cl.Action) -> None:
+        await cl.Message(content="checked 20, nothing like it").send()
+
+    # Through the decorator: the turn it opens is what tells the engine
+    # which message a run was started with.
+    cl.on_message(on_message)
+    test_config.code.action_callbacks["more"] = more
+
+    async def on_chat_resume(thread: Dict[str, Any]) -> None:
+        return None
+
+    test_config.code.on_chat_resume = on_chat_resume
+    fake.script = lambda run: [Say(f"re: {run.input_text}", id=f"m-{run.run_id}")]
+
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            ready = ready_of(open_session(ws))
+            thread_id = ready["threadId"]
+            turn(ws, "photo", until="found 20")
+            press(
+                client, ready["sessionId"], name="more", id="click-1", label="20 more"
+            )
+            read_for(ws, lambda f: said(f, "checked 20, nothing like it"))
+            turn(ws, "by text then")
+            turn(ws, "and now")
+            reap_soon(app)
+        reaped(app, thread_id)
+        with client.websocket_connect("/ws") as ws:
+            ready = ready_of(open_session(ws, threadId=thread_id))
+            press(
+                client, ready["sessionId"], name="more", id="click-2", label="20 more"
+            )
+            read_for(ws, lambda f: said(f, "checked 20, nothing like it"))
+            turn(ws, "after the resume")
+
+    first, second, third = fake.seen("POST", "/runs/stream")
+    assert told(first) == [
+        ("human", None, "photo"),
+        ("ai", "app", "found 20\n[buttons: «20 more»]"),
+        ("human", None, "[clicked: «20 more»]"),
+        ("ai", "app", "checked 20, nothing like it"),
+        ("human", None, "by text then"),
+    ]
+    ids = [m.get("id") for m in first.body["input"]["messages"][:-1]]
+    assert ids[2] == "click:click-1"
+    assert all(i.startswith("feed:") for i in ids[:2] + ids[3:])
+    # The model's own reply is not told back; the app's line after the run is.
+    assert told(second) == [("ai", "app", DONE), ("human", None, "and now")]
+    # After a cold resume: the click held in storage, nothing old again.
+    assert told(third) == [
+        ("ai", "app", DONE),
+        ("human", None, "[clicked: «20 more»]"),
+        ("ai", "app", "checked 20, nothing like it"),
+        ("human", None, "after the resume"),
+    ]
+
+
+def test_the_application_rewords_or_drops_a_journal_line(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+) -> None:
+    seed_user(db_url, ALICE)
+    graph = cl.AgentGraph(
+        "hello",
+        recursion_limit=25,
+        background=False,
+        feed=cl.FeedLabels(clicked="[нажал: «{label}»]"),
+    )
+
+    @graph.feed_entry
+    async def _(entry: cl.FeedEntry) -> Any:
+        if entry.kind == "app" and entry.text.startswith("limit"):
+            return None
+        if entry.click is not None and not entry.click.label:
+            return dataclasses.replace(entry, text=f"[отметил: {entry.click.name}]")
+        return entry
+
+    async def on_message(msg: cl.Message) -> None:
+        if msg.content == "go":
+            await graph.run(human(msg.content))
+            return
+        await cl.Message(content=msg.content).send()
+
+    async def mark(action: cl.Action) -> None:
+        return None
+
+    # Through the decorator: the turn it opens is what tells the engine
+    # which message a run was started with.
+    cl.on_message(on_message)
+    test_config.code.action_callbacks["mark"] = mark
+    fake.script = lambda run: [Say("ok", id=f"m-{run.run_id}")]
+
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            ready = ready_of(open_session(ws))
+            turn(ws, "limit reached", until="limit reached")
+            press(client, ready["sessionId"], name="mark", id="m-1")
+            press(client, ready["sessionId"], name="mark", id="m-2", label="Shortlist")
+            turn(ws, "go", until="ok")
+
+    [request] = fake.seen("POST", "/runs/stream")
+    assert [c for _, _, c in told(request)] == [
+        "limit reached",
+        "[отметил: mark]",
+        "[нажал: «Shortlist»]",
+        "go",
+    ]

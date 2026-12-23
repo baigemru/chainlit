@@ -49,6 +49,7 @@ from typing import (
 
 import msgspec
 
+from chainlit.agent_server.feed import FeedEntry, FeedLabels
 from chainlit.agent_server.grant import PAY_MODES, PayMode
 from chainlit.logger import logger
 
@@ -208,6 +209,7 @@ InterruptHook = Callable[[List[AgentInterrupt]], Awaitable[Any]]
 CustomHook = Callable[[Any], Awaitable[None]]
 EndHook = Callable[[AgentRun, "ThreadScope"], Awaitable[None]]
 RetryHook = Callable[[AgentRun], Awaitable[Union[bool, str, None]]]
+FeedEntryHook = Callable[[FeedEntry], Awaitable[Optional[FeedEntry]]]
 
 _graphs: Dict[str, "AgentGraph"] = {}
 
@@ -250,6 +252,11 @@ class AgentGraph:
         auto_retries: Retries from the checkpoint the engine makes on its own
             when a run went silent or failed. ``max_retries`` bounds those and
             ``graph.retry()`` together.
+        feed: The feed journal (``agent_server.feed``): every conversation
+            line the graph did not see and every click since its last run go
+            in front of the next run's input ``messages``, worded by these
+            labels. ``None`` turns it off. A stateless graph has no history
+            to keep in step and never gets it.
     """
 
     def __init__(
@@ -269,6 +276,7 @@ class AgentGraph:
         auto_retries: int = 1,
         max_retries: int = 2,
         pay: PayMode = "per_op",
+        feed: Optional[FeedLabels] = FeedLabels(),
     ) -> None:
         if not name:
             raise ValueError("an AgentGraph needs a name")
@@ -309,12 +317,14 @@ class AgentGraph:
         #: Who pays for the run's operations, signed into its grant. The
         #: caller's declaration, never inferred by the receiving side.
         self.pay: PayMode = pay
+        self.feed: Optional[FeedLabels] = None if thread.kind == "stateless" else feed
 
         self._context: Optional[ContextHook] = None
         self._on_interrupt: Optional[InterruptHook] = None
         self._on_custom: Dict[Optional[str], CustomHook] = {}
         self._on_end: Optional[EndHook] = None
         self._on_retry: Optional[RetryHook] = None
+        self._feed_entry: Optional[FeedEntryHook] = None
         self._client: Optional["LangGraphClient"] = None
         self._client_key: Optional[tuple[str, Optional[str]]] = None
         self._ensured_threads: set[str] = set()
@@ -399,6 +409,17 @@ class AgentGraph:
         Consulted by automatic retries and ``graph.retry()`` alike.
         """
         self._on_retry = fn
+        return fn
+
+    def feed_entry(self, fn: FeedEntryHook) -> FeedEntryHook:
+        """``@graph.feed_entry``: change or drop a journal line before a run is told it.
+
+        Called with each ``FeedEntry`` the next run's input carries, in
+        order. Return it (or ``dataclasses.replace(entry, text=...)``) to
+        tell it, ``None`` to leave it out. A handler that raises is logged
+        and the line is told as it was.
+        """
+        self._feed_entry = fn
         return fn
 
     # -------------------------------------------------------------- driving

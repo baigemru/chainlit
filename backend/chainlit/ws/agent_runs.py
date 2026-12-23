@@ -22,7 +22,8 @@ truth; the truth is ``runs.get``.
 
 Shape (JSON, in thread metadata)::
 
-    {graph: {"serverThread": "...", "runs": {run_id: {...RunEntry...}}}}
+    {graph: {"serverThread": "...", "runs": {run_id: {...RunEntry...}},
+             "feed": {...FeedCursor...}, "clicks": [{...FeedClick...}]}
 """
 
 from __future__ import annotations
@@ -38,6 +39,8 @@ __all__ = [
     "ACTIVE_STATUSES",
     "AGENT_RUNS_META_KEY",
     "AgentRunsState",
+    "FeedClick",
+    "FeedCursor",
     "GraphRuns",
     "RunEntry",
     "RunStatus",
@@ -92,6 +95,38 @@ class RunEntry(msgspec.Struct, rename="camel", omit_defaults=True):
     #: one per run and deletes it with the run. ``None`` for every other
     #: graph, whose runs share ``GraphRuns.server_thread``.
     server_thread: Optional[str] = None
+    #: The turn the run answers -- the ``on_message`` step open when it was
+    #: started -- and the user's message that turn hangs under. ``None`` for
+    #: a run started by a click, a resume, a job. With ``ended_at`` they are
+    #: what the feed journal (``agent_server.feed``) tells the lines the
+    #: model saw from the lines it did not.
+    turn: Optional[str] = None
+    said: Optional[str] = None
+    #: When the run was finalized or superseded, ``time.time()``.
+    ended_at: Optional[float] = None
+
+
+class FeedClick(msgspec.Struct, rename="camel", omit_defaults=True):
+    """A button the person pressed, waiting to be told to the graph."""
+
+    id: str
+    name: str
+    label: str = ""
+    #: ``utc_now()`` of the click: the feed's clock.
+    at: str = ""
+    for_id: Optional[str] = None
+
+
+class FeedCursor(msgspec.Struct, rename="camel", omit_defaults=True):
+    """How far the graph's history has been told what the feed showed.
+
+    ``at`` is the newest line accounted for; ``seen`` the ids accounted for
+    in the window just before it (``feed.LAG``), so a line stamped a moment
+    before the cursor but sent a moment after it is not lost.
+    """
+
+    at: Optional[str] = None
+    seen: List[str] = []
 
 
 class GraphRuns(msgspec.Struct, rename="camel", omit_defaults=True):
@@ -100,6 +135,14 @@ class GraphRuns(msgspec.Struct, rename="camel", omit_defaults=True):
     #: ``None`` for a stateless graph: there is no server thread to rejoin.
     server_thread: Optional[str] = None
     runs: Dict[str, RunEntry] = {}
+    #: The feed journal's cursor for this graph; ``None`` until its first run.
+    feed: Optional[FeedCursor] = None
+    #: Clicks not yet told to this graph, oldest first, at most ``CLICKS_KEPT``.
+    clicks: List[FeedClick] = []
+
+
+#: Clicks a graph holds for its next run; older ones are dropped.
+CLICKS_KEPT = 50
 
 
 class AgentRunsState:
@@ -172,6 +215,8 @@ class AgentRunsState:
         origin: Optional[str] = None,
         retries: int = 0,
         now: Optional[float] = None,
+        turn: Optional[str] = None,
+        said: Optional[str] = None,
     ) -> RunEntry:
         """A run has started. The oldest runs past ``keep`` are forgotten.
 
@@ -192,6 +237,8 @@ class AgentRunsState:
                 started_at=time.time() if now is None else now,
                 origin=origin,
                 retries=retries,
+                turn=turn,
+                said=said,
             )
         self._prune(graph, keep)
         return entry
@@ -204,6 +251,11 @@ class AgentRunsState:
         for name, value in changes.items():
             setattr(entry, name, value)
         return entry
+
+    def add_click(self, graph: str, click: FeedClick) -> None:
+        """Hold a click for ``graph``'s next run."""
+        runs = self.graphs.setdefault(graph, GraphRuns(runs={}))
+        runs.clicks = [*runs.clicks, click][-CLICKS_KEPT:]
 
     def claim_final(self, graph: str, run_id: str) -> bool:
         """Mark the run finalized; ``True`` only for the caller that did it.
@@ -264,8 +316,11 @@ def agent_runs_from_meta(value: Any) -> AgentRunsState:
 
 def agent_runs_meta(state: AgentRunsState) -> Optional[Mapping[str, Any]]:
     """The record as stored; ``None`` (which deletes the key) when there is nothing."""
-    if not state:
+    kept = {
+        graph: runs
+        for graph, runs in state.graphs.items()
+        if runs.runs or runs.clicks or runs.feed is not None
+    }
+    if not kept:
         return None
-    return msgspec.to_builtins(
-        {graph: runs for graph, runs in state.graphs.items() if runs.runs}
-    )
+    return msgspec.to_builtins(kept)

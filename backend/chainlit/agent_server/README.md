@@ -96,6 +96,31 @@ GrantClaims | None` (`thread_id, user_identifier, graph, pay, ref, expires_at`).
   `stream_resumable=True` (the in-memory server only keeps event ids for resumable runs),
   `on_disconnect="continue"`, `webhook = [agent_server].webhook_url` if set.
 
+## The feed journal — what the person saw goes into the next run
+
+A graph's history holds what went through it: run inputs, its replies, its tools' answers. The
+conversation shows more — lines the application draws by itself (a search a button started, a
+result, a refusal), the person's messages that started no run, and clicks. A run whose `input`
+carries a `messages` list gets all of that since the graph's previous run **in front of** its own
+messages (`feed.py`, `engine.feed_input`):
+
+- an application line → `{"type": "ai", "name": "app", "content": text + "[buttons: «…»]", "id": "feed:<step id>"}`;
+- a message of the person's that started no run → `{"type": "human", "content": "[photo] text", "id": "feed:<step id>"}`;
+- a click → `{"type": "human", "content": "[clicked: «label»]", "id": "click:<action id>"}`.
+
+Left out as already seen: the message a run started with (`RunEntry.said`, the parent of the open
+turn), every line drawn in a run's turn between `started_at` and `ended_at` (its replies, what its
+operations drew), the graph's own replies anywhere (`AGENT_MARK` in step metadata), and steps that
+are not conversation lines (tool steps, turns). Clicks are recorded by `runner.call_action` before
+the callback (`engine.record_click`) and held in `GraphRuns.clicks` (at most 50). The cursor
+(`GraphRuns.feed`: newest stamp + the ids of the `LAG` window) moves when the run exists — a run
+never created told nothing — and the server's `add_messages` replaces a message with the same id,
+so telling a line twice is telling it once. A thread that ran the graph before it had a cursor is
+not caught up. Text is cut at `FeedLabels.limit` (600); the labels are the app's
+(`AgentGraph(..., feed=FeedLabels(...))`, `None` turns the journal off; a stateless graph never has
+one), and `@graph.feed_entry` may reword or drop a line (`None`). A command, a retry and an input
+without `messages` tell nothing; the journal waits for the next run that can carry it.
+
 ## What the stream becomes
 
 | frame                                   | drawn as                                                              |

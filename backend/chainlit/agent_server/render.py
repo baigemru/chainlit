@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Mapping, Optional
 
 import msgspec
 
+from chainlit.agent_server.feed import AGENT_MARK
 from chainlit.agent_server.frames import (
     ENGINE_FRAME_KEY,
     ArtifactProgressFrame,
@@ -173,8 +174,16 @@ class Renderer:
         elif kind == "tool" and self.graph.steps:
             await self._close_step(message)
 
-    async def say(self, key: str, text: str, *, author: Optional[str] = None) -> None:
-        """One assistant message under a stable id, unless it is already in the conversation."""
+    async def say(
+        self, key: str, text: str, *, author: Optional[str] = None, own: bool = True
+    ) -> None:
+        """One assistant message under a stable id, unless it is already in the conversation.
+
+        ``own``: the graph's own reply, read from its messages -- marked
+        (``feed.AGENT_MARK``) so the feed journal never tells the graph what
+        it said itself. A ``MessageFrame`` is not: the graph's code sent it,
+        not its history.
+        """
         from chainlit.config import config
         from chainlit.message import Message
 
@@ -187,6 +196,7 @@ class Renderer:
             id=step_id,
             content=text,
             author=author or self.graph.author or config.ui.name,
+            metadata={AGENT_MARK: self.graph.name} if own else None,
         ).send()
 
     async def _open_step(self, call: Mapping[str, Any]) -> None:
@@ -247,7 +257,9 @@ class Renderer:
             elif isinstance(frame, StepFrame):
                 await self._frame_step(frame)
             elif isinstance(frame, MessageFrame):
-                await self.say(f"frame:{frame.id}", frame.content, author=frame.author)
+                await self.say(
+                    f"frame:{frame.id}", frame.content, author=frame.author, own=False
+                )
         except ValueError as error:
             # The model refused it (no such topic, a card past its bounds,
             # a limit): the run goes on, the frame is a bug to see in the log.

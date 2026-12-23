@@ -55,7 +55,7 @@ from chainlit.ws.handshake import Arrival, ThreadStore, arrive, ready_frame, res
 from chainlit.ws.outbound import FORCE_CLOSE_GRACE
 from chainlit.ws.registry import SessionRegistry
 from chainlit.ws.session import Session
-from chainlit.ws.sidebar import apply_user_op, state_frame
+from chainlit.ws.sidebar import answer_frame, apply_user_op
 
 logger = logging.getLogger(__name__)
 
@@ -555,7 +555,7 @@ async def _dispatch(session: Session, message: ClientMsg) -> None:
         # No runner involved: the panel is session state, and what the user
         # did to it is true whether or not an application is listening.
         if apply_user_op(session, message):
-            session.send(state_frame(session.sidebar))
+            session.send(answer_frame(session, message))
         return
 
     if isinstance(message, SessionClear):

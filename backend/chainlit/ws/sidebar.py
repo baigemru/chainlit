@@ -668,6 +668,27 @@ def apply_user_op(session: "Session", message: "SidebarUser") -> bool:
     return True
 
 
+#: The user's moves that raise the panel: their own request to see it.
+USER_RAISES = frozenset({"show", "preview", "topic"})
+
+
+def answer_frame(session: "Session", message: "SidebarUser") -> SidebarStateFrame:
+    """The state frame that answers one ``sidebar.user`` (``apply_user_op``
+    said it is owed).
+
+    Forced when it answers the person's own request to see the panel: a
+    phone keeps a raise it did not ask for off the screen (the client's
+    ``hideOnMobile``), and without the mark this frame is indistinguishable
+    from the application's. A stale ``show`` -- an application frame got
+    there first, still saying "hidden" -- lands on a client that has just
+    been told the panel is put away, so to it the answer *is* a raise; it
+    must not be put away again. Nothing else is forced: an ``activate`` or
+    a ``hide`` answered for staleness restates the panel, it raises nothing.
+    """
+    sidebar = session.sidebar
+    return state_frame(sidebar, force=message.op in USER_RAISES and sidebar.visible)
+
+
 def release(session: "Session", element_ids: Sequence[str], *, rows: bool) -> None:
     """Let go of the panel's leavings -- off the client and out of the table.
 

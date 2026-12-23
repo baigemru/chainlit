@@ -1346,6 +1346,9 @@ async def test_live_a_reload_gets_the_element_panel_back(ws_impl: str) -> None:
             await second.send(json.dumps({"t": "sidebar.user", "op": "show", "rev": 0}))
             echoed = await read_live(second, "sidebar.state")
             assert echoed[-1]["visible"] is True
+            # The person's own "show": a phone must not put it away as a
+            # raise nobody asked for.
+            assert echoed[-1].get("force") is True
             await second.send(
                 json.dumps(
                     {

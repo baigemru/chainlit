@@ -25,6 +25,7 @@ from chainlit.protocol.server import ElementRemove, ElementUpsert, SidebarState
 from chainlit.sidebar import Sidebar
 from chainlit.ws.sidebar import (
     SIDEBAR_META_KEY,
+    answer_frame,
     apply_user_op,
     row_id,
     sidebar_meta,
@@ -407,6 +408,35 @@ class TestUserOps:
         stale = session.sidebar.rev - 1
         assert apply_user_op(session, op(op="show", rev=stale)) is True
         assert session.sidebar.rev > stale + 1
+
+    async def test_the_answer_to_the_users_own_open_is_forced(self, session, furnished):
+        """A phone keeps an unasked raise off the screen; the person's own
+        ``show`` is not one, even when an application frame got there first
+        and the answer has to come as a frame."""
+        session.sidebar.hide()  # the application's, its frame on the way
+        stale = op(op="show", rev=session.sidebar.rev - 1)
+        assert apply_user_op(session, stale) is True
+        frame = answer_frame(session, stale)
+        assert (frame.visible, frame.force) == (True, True)
+
+    async def test_an_answer_that_raises_nothing_is_not_forced(
+        self, session, furnished
+    ):
+        session.sidebar.show()
+        stale = op(op="activate", slot="cards", rev=0)
+        assert apply_user_op(session, stale) is True
+        frame = answer_frame(session, stale)
+        assert (frame.visible, frame.force) == (True, False)
+
+    async def test_the_users_preview_is_forced_like_their_show(self, session):
+        session.sidebar.hide()
+        element = text("a", eid("e1"))
+        session.find_element = lambda element_id: (  # type: ignore[method-assign]
+            element if element_id == element.id else None
+        )
+        preview = op(session, op="preview", element_id=element.id)
+        assert apply_user_op(session, preview) is True
+        assert answer_frame(session, preview).force is True
 
     async def test_the_frame_carries_the_revision_it_states(self, session):
         from chainlit.ws.sidebar import state_frame

@@ -23,7 +23,9 @@ const SIDEBAR_COOKIE_NAME = 'sidebar:state';
 // last state (`lib/sidebarState.ts`), and a last state that forgets itself
 // after a quiet week is a surprise, not a policy.
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
-const SIDEBAR_WIDTH = '16rem';
+// Холст «Главная» (Sidebar, SidebarCustomize): панель 300 px — в 16rem
+// подписи «Настроить разделы» рвались посреди слова («Исследовани-я»).
+const SIDEBAR_WIDTH = '300px';
 const SIDEBAR_WIDTH_MOBILE = '18rem';
 const SIDEBAR_WIDTH_ICON = '3rem';
 const SIDEBAR_KEYBOARD_SHORTCUT = 'b';

@@ -620,3 +620,21 @@ async def test_launch_background_keeps_the_launching_turn_until_it_closes(
     run = next(s for s in upserts if s.type == "run")
     by_text = {s.output: s.parent_id for s in upserts if s.type == "assistant_message"}
     assert by_text == {"while open": run.id, "after": None}
+
+
+async def test_a_turn_whose_first_frame_fails_is_not_left_open(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``__aexit__`` does not run for a failed ``__aenter__``."""
+
+    async def refuse(self: Any) -> None:
+        raise ConnectionError("gone")
+
+    monkeypatch.setattr(cl.Step, "send", refuse)
+    async with bind_context(session):
+        with pytest.raises(ConnectionError):
+            async with cl.Step(name="on_message", type="run"):
+                pass
+        assert cl.context.current_step is None
+
+    assert session.open_turns == {}

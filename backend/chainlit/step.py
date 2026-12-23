@@ -501,7 +501,15 @@ class Step:
                 self.parent_id = parent_step.id
         local_steps.set((*local_steps.get(), self))
         _open_turn(self)
-        await self.send()
+        try:
+            await self.send()
+        except BaseException:
+            # ``__aexit__`` never runs for a failed ``__aenter__``: the step
+            # leaves the chain and the session's open turns here, or a turn
+            # that never opened would be named open for the session's life.
+            local_steps.set(tuple(s for s in local_steps.get() if s is not self))
+            _close_turn(self)
+            raise
         return self
 
     async def __aexit__(self, exc_type, exc_val, exc_tb):

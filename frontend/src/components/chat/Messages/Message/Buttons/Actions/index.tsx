@@ -35,8 +35,6 @@ export default function MessageActions({ actions }: Props) {
   return (
     <>
       {chips.length ? (
-        // `w-full` inside the wrapping flex the message buttons live in:
-        // the chips are a line of their own, not the head of the commands.
         <div
           data-role="message-action-chips"
           className={cn(
@@ -57,7 +55,12 @@ export default function MessageActions({ actions }: Props) {
           className={cn(
             'gap-1',
             isMobile
-              ? 'grid grid-cols-2 items-stretch w-full'
+              ? cn(
+                  'grid items-stretch w-full',
+                  // One command is the message's whole offer: half a phone's
+                  // width cuts its label to an ellipsis.
+                  commands.length === 1 ? 'grid-cols-1' : 'grid-cols-2'
+                )
               : 'flex items-center flex-wrap'
           )}
         >

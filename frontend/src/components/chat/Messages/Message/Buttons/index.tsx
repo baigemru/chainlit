@@ -38,7 +38,8 @@ const MessageButtons = ({ message, actions, run, contentRef }: Props) => {
     return null;
   }
 
-  const showTools = showCopyButton || !!run || showDebugButton;
+  // Copy and debug both want the run: the icons are the scored answer's.
+  const showTools = !!run;
 
   // Two rows, never one: the app's buttons are the chat's next step, the
   // icons (copy, thumbs, debug) are about the message itself. Side by side a

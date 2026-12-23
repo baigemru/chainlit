@@ -85,7 +85,7 @@ describe('action variants', () => {
     const classes = classesOf('secondary');
     // Outlined with the control line (affordance rules: every button).
     expect(classes).toContain('border-control');
-    expect(classes).not.toContain('bg-primary');
+    expect(classes.split(/\s+/)).not.toContain('bg-primary');
   });
 
   it('sizes the commands by their text, the chip by its own classes', () => {
@@ -112,7 +112,7 @@ describe('action variants', () => {
     const classes = classesOf('chip');
     expect(classes).toContain('rounded-full');
     expect(classes).toContain('text-xs');
-    expect(classes).not.toContain('bg-primary');
+    expect(classes.split(/\s+/)).not.toContain('bg-primary');
   });
 
   it('outlines an action that names no variant, with a quieter label', () => {
@@ -124,7 +124,7 @@ describe('action variants', () => {
       // Every button is outlined (affordance rules): text-looking buttons
       // were not known to be buttons.
       expect(classes).toContain('border-control');
-      expect(classes).not.toContain('bg-primary');
+      expect(classes.split(/\s+/)).not.toContain('bg-primary');
       expect(classes).not.toContain('rounded-full');
     }
   });

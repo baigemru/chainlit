@@ -13,11 +13,11 @@ const buttonVariants = cva(
           'bg-destructive text-destructive-foreground hover:bg-destructive/90',
         // Every button is outlined (panda's affordance rules): a control
         // must look pressable at rest, not only on hover. --control-border is
-        // a step stronger than --border, which stays for surfaces.
+        // the accent at half strength; the hover is a light accent fill.
         outline:
-          'border border-control bg-background hover:border-foreground/70 hover:bg-accent hover:text-accent-foreground',
+          'border border-control bg-background hover:border-primary/80 hover:bg-primary/10 hover:text-foreground',
         secondary:
-          'border border-control bg-secondary text-secondary-foreground hover:border-foreground/70 hover:bg-accent',
+          'border border-control bg-secondary text-secondary-foreground hover:border-primary/80 hover:bg-primary/10',
         ghost: 'hover:bg-accent hover:text-accent-foreground',
         // A link reads as a link by its underline, not by the accent colour:
         // colour is for the one main action of a screen.

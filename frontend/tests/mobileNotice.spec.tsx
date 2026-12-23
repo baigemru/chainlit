@@ -129,9 +129,9 @@ describe('MobileNotice', () => {
       'bg-primary'
     );
     expect(screen.getByText(NOTICE.link_label).className).toContain('border');
-    expect(screen.getByText(NOTICE.link_label).className).not.toContain(
-      'bg-primary'
-    );
+    expect(
+      screen.getByText(NOTICE.link_label).className.split(/\s+/)
+    ).not.toContain('bg-primary');
   });
 
   it('uses the text as the heading when no title is configured', () => {

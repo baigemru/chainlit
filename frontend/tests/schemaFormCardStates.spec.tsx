@@ -206,10 +206,10 @@ describe('a card in a state', () => {
     expect(pay.className).not.toContain('border-control');
     // No variant is the outlined button every action had before the key.
     expect(renew.className).toContain('border-control');
-    expect(renew.className).not.toContain('bg-primary');
+    expect(renew.className.split(/\s+/)).not.toContain('bg-primary');
     expect(cancel.className).toContain('hover:bg-accent');
     expect(cancel.className).not.toContain('border-control');
-    expect(cancel.className).not.toContain('bg-primary');
+    expect(cancel.className.split(/\s+/)).not.toContain('bg-primary');
   });
 
   it('puts the status chip beside the title, in its label and tone', () => {

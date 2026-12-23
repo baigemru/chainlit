@@ -45,10 +45,15 @@ code {
     --border: 0 0% 90%;
     --input: 0 0% 90%;
     --ring: 340 92% 52%;
-    /* The outline of anything clickable: a step stronger than --border, which
-       stays for surfaces (cards, rules, tables). 54% grey is 3.5:1 on white
-       and 3.2:1 on --secondary -- WCAG 1.4.11's 3:1 for a control boundary. */
-    --control-border: 0 0% 54%;
+    /* The outline of anything clickable: the accent at half strength (the
+       owner's call, 23.12.2026: a crimson line marks a button at a glance).
+       --border stays for surfaces (cards, rules, tables). Carries its own
+       alpha, so it is used as hsl(var(--control-border)), never with /N. */
+    --control-border: 340 92% 52% / 0.5;
+    /* The offer under the composer (panda Home, .tline of the mockup): the one
+       tinted plaque of a screen. */
+    --offer-line: 340 92% 52% / 0.38;
+    --offer-soft: 340 92% 52% / 0.07;
     /* Warnings (quota running out, not enough credits): amber, so it reads as
        its own signal beside the crimson accent. */
     --warning: 32 95% 36%;
@@ -88,8 +93,9 @@ code {
     --border: 0 1% 26%;
     --input: 0 1% 26%;
     --ring: 340 92% 52%;
-    /* 48% grey: 3.8:1 on the background, 3.2:1 on a card. */
-    --control-border: 0 0% 48%;
+    --control-border: 340 92% 52% / 0.6;
+    --offer-line: 340 92% 52% / 0.45;
+    --offer-soft: 340 92% 52% / 0.14;
     --warning: 38 92% 60%;
     --chart-1: 220 70% 50%;
     --chart-2: 160 60% 45%;
@@ -125,6 +131,7 @@ code {
  *   cl-control-primary  -- the one filled main action of a screen
  *   cl-link             -- a link in text: always underlined, text colour
  *   cl-row              -- a menu row: no border, hover and [data-active] fill
+ *   cl-offer            -- the offer plaque under the composer: tinted
  */
 .cl-control {
   box-sizing: border-box;
@@ -137,8 +144,8 @@ code {
     border-color 0.12s;
 }
 .cl-control:hover:not([aria-disabled='true']):not(:disabled) {
-  background: hsl(var(--accent));
-  border-color: hsl(var(--foreground) / 0.7);
+  background: hsl(var(--primary) / 0.1);
+  border-color: hsl(var(--primary) / 0.85);
 }
 .cl-control-primary {
   border-color: hsl(var(--primary));
@@ -192,6 +199,11 @@ code {
 .cl-link:focus-visible {
   outline: 2px solid hsl(var(--ring));
   outline-offset: 2px;
+}
+
+.cl-offer {
+  border: 1px solid hsl(var(--offer-line));
+  background: hsl(var(--offer-soft));
 }
 
 @keyframes loading-shimmer {

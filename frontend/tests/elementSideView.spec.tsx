@@ -367,13 +367,13 @@ describe('the tab strip', () => {
       .querySelector(`#side-view-tabs [role="tab"][id$="-${id}"]`)!
       .closest('span.rounded-full') as HTMLElement;
 
-  it('draws each tab as an outlined pill, the active one filled, no accent', () => {
+  it('draws each tab as an outlined pill, the active one lightly tinted', () => {
     state = two();
 
     mount();
 
-    expect(pill('cards').className).toContain('bg-accent');
-    expect(pill('cards').className).toContain('border-foreground/60');
+    expect(pill('cards').className).toContain('bg-primary/10');
+    expect(pill('cards').className).toContain('border-control');
     expect(pill('report').className).toContain('border-control');
   });
 

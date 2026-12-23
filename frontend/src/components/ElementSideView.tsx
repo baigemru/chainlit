@@ -282,7 +282,7 @@ const Strip = ({
                 'has-[[role=tab]:focus-visible]:border-primary has-[[role=tab]:focus-visible]:ring-1 has-[[role=tab]:focus-visible]:ring-primary',
                 slot.closable ? 'pr-1' : 'pr-2.5',
                 isActive
-                  ? 'border-foreground/60 bg-accent text-foreground'
+                  ? 'border-control bg-primary/10 text-foreground'
                   : 'border-control text-muted-foreground hover:bg-accent hover:text-foreground'
               )}
             >

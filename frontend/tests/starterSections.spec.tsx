@@ -269,7 +269,7 @@ describe('the densities', () => {
     // A heavier border and label, not the accent; the fill and the full
     // width were the old geometry, and they threw the section's grid away.
     expect(button.className).toContain('border-foreground/60');
-    expect(button.className).not.toContain('bg-primary');
+    expect(button.className.split(/\s+/)).not.toContain('bg-primary');
     expect(button.className).not.toContain('w-full');
   });
 

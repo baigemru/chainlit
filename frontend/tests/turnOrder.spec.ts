@@ -8,9 +8,9 @@ import { nestMessages } from '../../libs/react-client/src/utils/message';
  *
  * Live, the client gets every step: the user's message, the `on_message`
  * run under it, and the turn's lines under the run -- the artifact's card
- * among them. A cold resume replays only messages, so the server re-hangs
- * each line on its nearest replayed ancestor (`_transcript_of`): the message
- * the turn answers. Both trees must read the same, top to bottom, or the
+ * among them -- plus tool steps. A cold resume replays the messages and the
+ * run, not the tool steps: a line that hung under one is re-hung on the run
+ * (`_transcript_of`). Both trees must read the same, top to bottom, or the
  * card that came first live comes second after a reload.
  */
 
@@ -43,18 +43,29 @@ describe('the order of a turn', () => {
       step('ask', 'user_message'),
       step('run', 'run', 'ask'),
       step('card', 'assistant_message', 'run', { artifact: 'A1' }),
+      step('tool', 'tool', 'run'),
+      step('in-tool', 'assistant_message', 'tool'),
       step('found', 'assistant_message', 'run'),
       step('later', 'assistant_message')
     ]);
     const resumed = nestMessages([
       step('ask', 'user_message'),
-      step('card', 'assistant_message', 'ask', { artifact: 'A1' }),
-      step('found', 'assistant_message', 'ask'),
+      step('run', 'run', 'ask'),
+      step('card', 'assistant_message', 'run', { artifact: 'A1' }),
+      step('in-tool', 'assistant_message', 'run'),
+      step('found', 'assistant_message', 'run'),
       step('later', 'assistant_message')
     ]);
 
-    expect(read(live)).toEqual(['ask', 'card', 'found', 'later']);
-    expect(read(resumed)).toEqual(read(live));
+    const lines = (ids: string[]) => ids.filter((id) => id !== 'tool');
+    expect(lines(read(live))).toEqual([
+      'ask',
+      'card',
+      'in-tool',
+      'found',
+      'later'
+    ]);
+    expect(read(resumed)).toEqual(lines(read(live)));
   });
 
   it('put a card born at the root below the reply that announced it', () => {

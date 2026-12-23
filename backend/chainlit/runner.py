@@ -35,7 +35,7 @@ import msgspec
 from chainlit import persist
 from chainlit.account import decode_stored
 from chainlit.account_badge import push_account_badge
-from chainlit.context import context_var, init_context, local_steps
+from chainlit.context import CL_RUN_NAMES, context_var, init_context, local_steps
 from chainlit.controllers.project import hide_resume_deleted
 from chainlit.emitter import Emitter
 from chainlit.logger import logger
@@ -1563,6 +1563,13 @@ def current_runner() -> ApplicationRunner:
 # ---------------------------------------------------------------- adapters
 
 
+def _replayed(record: StepRecord) -> bool:
+    """A conversation line, or a turn: what a screen rebuilt from storage shows."""
+    return "message" in record.type or (
+        record.type == "run" and record.name in CL_RUN_NAMES
+    )
+
+
 def _transcript_of(
     detail: ThreadDetail, cards: Optional[Mapping[str, str]] = None
 ) -> list[TranscriptEntry]:
@@ -1575,17 +1582,17 @@ def _transcript_of(
     """
     by_step: dict[str, TranscriptEntry] = {}
     entries: list[TranscriptEntry] = []
-    # A turn's lines hang under its run, and the run is not replayed: left
-    # pointing at it, they would land at the root, ordered by birth among
-    # whatever else is there -- not where the live feed drew them, inside
-    # the turn. Each line is re-hung on its nearest replayed ancestor (the
-    # message the turn answers), so a cold resume, and every F5 after it,
-    # draws the tree the live session drew.
+    # The feed's skeleton is replayed with it: the user's message and the
+    # turn (the ``on_message`` run) under it, so a reload draws the tree the
+    # live session drew -- the turn's lines inside it, ordered by birth,
+    # with the run's copy and feedback buttons. Tool calls and other
+    # machinery are not: they were shown once, when they happened. A line
+    # that hung under one is re-hung on its nearest replayed ancestor.
     parent_of = {
         record.id: record.parent_id if isinstance(record.parent_id, str) else None
         for record in detail.steps
     }
-    replayed = {record.id for record in detail.steps if "message" in record.type}
+    replayed = {record.id for record in detail.steps if _replayed(record)}
 
     def shown_parent(parent: Optional[str]) -> Optional[str]:
         seen: set[str] = set()
@@ -1595,10 +1602,7 @@ def _transcript_of(
         return parent if parent in replayed else None
 
     for record in detail.steps:
-        if "message" not in record.type:
-            # Only the conversation is replayed. Tool calls and other
-            # machinery were shown once, when they happened, and a screen
-            # rebuilt from storage shows what was said, not how.
+        if record.id not in replayed:
             continue
         # NULL columns come back as None, and the wire structs would rather
         # have the field absent than null -- absent means their default.

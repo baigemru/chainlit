@@ -533,35 +533,35 @@ def test_the_grant_names_the_turn_under_its_mac() -> None:
     assert claims.turn is None
 
 
-def test_a_cold_resume_hangs_the_turn_on_the_message_it_answers() -> None:
-    """The run is not replayed; its lines move up to the message, in order,
-    so the replay draws the tree the live session drew (``turnOrder.spec``)."""
+def test_a_cold_resume_replays_the_turn_and_its_lines_in_it() -> None:
+    """The turn (the ``on_message`` run) is replayed with its lines, a tool
+    step is not -- its line moves up to the turn -- so the replay draws the
+    tree the live session drew (``turnOrder.spec``), buttons included."""
     from chainlit.persistence.records import StepRecord, ThreadDetail
     from chainlit.runner import _transcript_of
 
-    def rec(id: str, type: str, parent: Any = None, at: str = "") -> StepRecord:
-        return StepRecord(
-            id=id, type=type, thread_id="t", parent_id=parent, created_at=at
-        )
+    def rec(id: str, type: str, parent: Any = None, name: str = "x") -> StepRecord:
+        return StepRecord(id=id, type=type, thread_id="t", parent_id=parent, name=name)
 
     detail = ThreadDetail(
         id="t",
         steps=[
-            rec("ask", "user_message", None, "1"),
-            rec("run", "run", "ask", "2"),
-            rec("card", "assistant_message", "run", "3"),
-            rec("tool", "tool", "run", "4"),
-            rec("in-tool", "assistant_message", "tool", "5"),
-            rec("found", "assistant_message", "run", "6"),
-            rec("later", "assistant_message", None, "7"),
+            rec("ask", "user_message"),
+            rec("run", "run", "ask", name="on_message"),
+            rec("card", "assistant_message", "run"),
+            rec("tool", "tool", "run"),
+            rec("in-tool", "assistant_message", "tool"),
+            rec("found", "assistant_message", "run"),
+            rec("later", "assistant_message"),
         ],
     )
     entries = _transcript_of(detail, {"card": "A1"})
     assert [(e.step.id, e.step.parent_id) for e in entries] == [
         ("ask", None),
-        ("card", "ask"),
-        ("in-tool", "ask"),
-        ("found", "ask"),
+        ("run", "ask"),
+        ("card", "run"),
+        ("in-tool", "run"),
+        ("found", "run"),
         ("later", None),
     ]
-    assert entries[1].step.artifact == "A1"
+    assert entries[2].step.artifact == "A1"

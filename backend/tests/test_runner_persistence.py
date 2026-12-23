@@ -400,6 +400,37 @@ def test_the_application_renames_the_thread_row(
     assert detail.name == "Spoons and forks, 24 pcs"
 
 
+def test_the_persons_own_name_is_never_overwritten(
+    plugin: ChainlitPlugin, test_config: Any, auth: ChainlitAuth, db_url: str
+) -> None:
+    """A rename from the history (``PUT /project/thread``) is the person's
+    word on the subject; the application's ``cl.name_thread`` after it --
+    a research that finished, say -- leaves it where it is."""
+    seed_user(db_url, ALICE)
+
+    async def on_message(msg: cl.Message) -> None:
+        await cl.name_thread(f"app: {msg.content}")
+        await cl.Message(content="ok").send()
+
+    test_config.code.on_message = on_message
+
+    with create_test_client(plugins=[plugin]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            handshake = open_session(ws)
+            thread_id = handshake[0]["threadId"]
+            send_and_read_reply(ws, "first")
+            renamed = client.put(
+                "/project/thread", json={"threadId": thread_id, "name": "My cups"}
+            )
+            assert renamed.status_code == 200
+            send_and_read_reply(ws, "second")
+            detail = thread_detail(db_url, thread_id)
+
+    assert detail is not None
+    assert detail.name == "My cups"
+
+
 # --------------------------------------------------------------- 1a. device
 
 

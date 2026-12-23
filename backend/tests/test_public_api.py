@@ -131,6 +131,7 @@ EXPECTED_EXPORTS = {
     "is_offered",
     "logger",
     "matches_device",
+    "name_thread",
     "oauth_callback",
     "on_account_badge",
     "on_account_load",

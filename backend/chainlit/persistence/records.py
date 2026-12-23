@@ -158,6 +158,12 @@ class ThreadDetail(ThreadRecord, rename="camel", omit_defaults=True, kw_only=Tru
     elements: List[ElementRecord] = []
 
 
+#: Thread metadata key, the engine's: the person named the thread from the
+#: history (``PUT /project/thread``), and ``cl.name_thread`` leaves that
+#: name alone from then on.
+USER_NAMED_META_KEY = "__user_named"
+
+
 class ThreadPatch(
     Struct, rename="camel", omit_defaults=True, kw_only=True, frozen=True
 ):

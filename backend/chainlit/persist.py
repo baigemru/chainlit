@@ -24,6 +24,7 @@ from chainlit.logger import logger
 from chainlit.persistence.records import (
     ARTIFACT_STEP_KEY,
     STEP_ACTIONS_KEY,
+    USER_NAMED_META_KEY,
     ElementRecord,
     StepRecord,
     ThreadPatch,
@@ -74,7 +75,13 @@ __all__ = [
 # takes them out before a resume hands the rest to the application, and the
 # share route keeps them off a public thread. One set, three readers.
 ENGINE_METADATA_KEYS = frozenset(
-    {SIDEBAR_META_KEY, COMPOSER_META_KEY, ARTIFACTS_META_KEY, AGENT_RUNS_META_KEY}
+    {
+        SIDEBAR_META_KEY,
+        COMPOSER_META_KEY,
+        ARTIFACTS_META_KEY,
+        AGENT_RUNS_META_KEY,
+        USER_NAMED_META_KEY,
+    }
 )
 
 # State keys that describe a live session, never a thread. ``transit`` is a
@@ -411,7 +418,9 @@ async def name_thread(name: str, session: Optional["Session"] = None) -> None:
     A thread not opened yet is opened under this name. An opened one is
     renamed: the row first, then ``thread.first_interaction`` again, which
     is what makes the client refetch its history -- so the new name is in
-    the list without a reload. A blank name changes nothing.
+    the list without a reload. A blank name changes nothing, and neither
+    does any name once the person has renamed the thread themselves
+    (``USER_NAMED_META_KEY``): their word on the subject wins.
     """
     from chainlit.emitter import Emitter
 
@@ -425,9 +434,24 @@ async def name_thread(name: str, session: Optional["Session"] = None) -> None:
         return
     writer = writer_of(session)
     if writer is not None and session.thread_id:
+        if await _named_by_user(writer, session.thread_id):
+            return
         writer.submit(PatchThread(session.thread_id, ThreadPatch(name=name)))
         await writer.written()
     Emitter(session).first_interaction(name)
+
+
+async def _named_by_user(writer: SessionWriter, thread_id: str) -> bool:
+    """Whether the person has renamed the thread themselves. Read from the
+    row, not the session: the rename is an HTTP call that reaches no
+    session, and a detached one is built from the row anyway."""
+    try:
+        async with writer.persistence.uow() as unit:
+            record = await unit.threads.fetch(thread_id)
+    except Exception:
+        logger.exception("Could not read thread %s before renaming it", thread_id)
+        return False
+    return bool(record is not None and record.metadata.get(USER_NAMED_META_KEY))
 
 
 def thread_state(session: "Session") -> dict[str, Any]:

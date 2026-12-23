@@ -859,7 +859,9 @@ let the next click reopen the thread under that button's label (`persist.UNTITLE
 `cl.name_thread(name)` (`persist.name_thread`) is the application's word on it: the subject it
 knows. It opens a thread not opened yet, or patches the row's name, waits for the write and
 sends `thread.first_interaction` again -- the client refetches its history on every change of
-that value, so the new name shows without a reload.
+that value, so the new name shows without a reload. A rename from the history
+(`PUT /project/thread`) marks the row (`__user_named`, an engine key): the person's word wins,
+and `name_thread` leaves the name alone from then on.
 `persist.thread_state` is what gets stored as thread metadata (volatile keys such as
 `transit_message` are excluded) and it always carries the panel under `__sidebar`.
 

@@ -223,6 +223,20 @@ describe('parseArtifactsMeta', () => {
     expect(state.active).toBeNull();
   });
 
+  it('keeps when an artifact was made -- the topic tab shows it', () => {
+    const state = parseArtifactsMeta({
+      topics: [{ id: 'T1', title: 'a' }],
+      artifacts: [
+        { ...node('A1', 'T1'), created: '2026-12-23T10:00:00Z' },
+        node('A2', 'T1')
+      ]
+    });
+    expect(state.artifacts.map((n) => n.created)).toEqual([
+      '2026-12-23T10:00:00Z',
+      undefined
+    ]);
+  });
+
   it('a frame is the same conversion plus its rev', () => {
     const frame = {
       topics: [{ id: 'T1', title: 'a' }],

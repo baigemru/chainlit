@@ -4,17 +4,17 @@
 
 No model reads anything here, and no engine API is touched, on purpose: the
 fork's prototype is about how many searches and artifacts *live* in one
-thread -- the chip, the registry, the tabs, the limit -- and a model would
+thread -- the registry, the topic's tab, the tabs, the limit -- and a model would
 only make the demo slower and its e2e flaky. The rules are the product
 document's ("Когда агент сам меняет активную тему", "К чему относится
 сообщение") cut down to what a regex can decide:
 
 * a photo is always a new search in a new topic;
 * an explicit operation ("ещё 20", "дешевле 600", "шорт-лист", "проверь
-  продавца") works on the artifact the chip points at;
+  продавца") works on the artifact the address points at;
 * a question about another topic is answered from that topic **without**
-  switching -- the chip is the user's, and a passing question does not move
-  it;
+  switching -- the address is the user's, and a passing question does not
+  move it;
 * the agent switches the topic itself only on a second message in a row
   about it, or on a verb of action plus its word ("собери шорт-лист по
   телефонам");

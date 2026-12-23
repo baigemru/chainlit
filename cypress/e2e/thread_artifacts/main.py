@@ -2,8 +2,8 @@
 # ruff: noqa: RUF001
 """One thread, many searches: the demo of ``cl.Artifacts``.
 
-The fork's prototype puts topics and artifacts into the engine -- the chip
-over the composer, the registry, the tree in the history, the limit bar, the
+The fork's prototype puts topics and artifacts into the engine -- the
+registry, a topic's tab, the tree in the history, the limit bar, the
 artifact card in the feed -- and this application is what drives them for
 the owner to look at and for Cypress to walk through. Everything a real
 product would ask a catalogue or a model for is faked here: ``fake.py`` is
@@ -113,7 +113,7 @@ def _child(root: str, kind: str) -> Optional[str]:
 
 
 def _target(address) -> Optional[str]:
-    """The search a message is about: the chip's artifact, or its topic's last."""
+    """The search a message is about: the address's artifact, or its topic's last."""
     if address is None:
         return None
     if address.aid and _node(address.aid) is not None:
@@ -561,7 +561,7 @@ async def supplier_check(root: str) -> None:
 
 
 async def about(tid: str) -> None:
-    """A question about another topic, answered without touching the chip."""
+    """A question about another topic, answered without moving the address."""
     root = _last_root(tid)
     if root is None:
         return
@@ -729,8 +729,8 @@ async def on_message(message: cl.Message) -> None:
             target = _last_root(turn.topic)
             if target is None:
                 return
-            # The agent's own switch: no message in the feed -- the chip
-            # flashing is the signal. The engine does not call the hook for
+            # The agent's own switch: no message in the feed -- the
+            # tab coming forward is the signal. The engine does not call the hook for
             # this, so the tab is the demo's to bring forward.
             await cl.Artifacts.select(turn.topic, target)
             await show_tab(target)

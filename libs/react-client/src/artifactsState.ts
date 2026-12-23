@@ -306,6 +306,7 @@ const toNode = (value: unknown): IArtifactNode | undefined => {
     summary: str(value.summary),
     ...maybe('slot', value.slot),
     ...maybe('badge', value.badge),
+    ...maybe('created', value.created),
     ...(card ? { card } : {}),
     ...maybe('cardStep', value.cardStep)
   };

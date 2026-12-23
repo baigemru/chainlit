@@ -107,7 +107,7 @@ gets all of that, since its previous run, **in front of** the `messages` of the 
 
 - an application line → `{"type": "ai", "name": "app", "content": text + "[buttons: «…»]", "id": "feed:<step id>@<version>"}`;
 - a message of the person's that started no run → `{"type": "human", "content": "[photo] text", "id": "feed:<step id>@<version>"}`;
-- a click → `{"type": "human", "name": "click", "content": "[clicked: «label»] ×N", "id": "click:<press id>"}` —
+- a click → `{"type": "human", "name": "click", "content": "[clicked: «label»] ×N", "id": "click:<first press>[+<told>]"}` —
   done already, not a request; what came of it is in the lines after it.
 
 Left out as already seen: the message a run started with (`RunEntry.said`, the parent of the open
@@ -118,19 +118,26 @@ turn it lands in), steps that are not conversation lines, artifact cards (the gr
 itself), lines marked `FEED_SKIP` (a placeholder removed later, a line a held click already says),
 and lines with nothing to read. The renderer never draws a journal line re-emitted by a node.
 
-The version in a line's id is its text's: a line redrawn with new text (`TranscriptEntry.changed_at`)
-is a new line, told where it now stands — not lost in the cursor's window, not swapped into its old
+The version in a line's id is its text's: a line redrawn with new text (`TranscriptEntry.changed_at`;
+`Message.update` writes the time into the row's metadata as `FEED_CHANGED`, so a cold resume keeps
+it) is a new line, told where it now stands — not lost in the cursor's window, not swapped into its old
 place by `add_messages` — while telling the same text twice is telling it once. At most
 `FeedLabels.max_lines` (60) go to one run, the newest, after one line counting the rest; text is cut
-at `limit` (600).
+at `limit` (600). A faded button (`Action.disabled`) is not listed under its line.
 
 Clicks are recorded by `runner.call_action` before the callback (`engine.record_click`), only for
 a graph that answers in the conversation (`@graph.feed_here`, or one that has run there), label
-cut at 80, and held in `GraphRuns.clicks` (at most 50); presses of one button held for one run are
-one click with a count. The cursor (`GraphRuns.feed`: newest stamp + the keys of the `LAG` window)
-moves on the run's first `updates` or its successful end — its input is checkpointed — not on its
-creation: a run that dies before that keeps nothing and the next run is told it all again, under the
-same ids. A thread that ran the graph before it had a cursor is not caught up. `@graph.feed_entry`
+cut at 80, and held in `GraphRuns.clicks` (at most 50). Presses of one button — name, label,
+message and the plain values of its payload (`click_key`: the card a per-card button is for, not a
+set re-sent with every toggle) — are one click with a count, under the first press's id and place.
+A run told `n` presses of it subtracts `n` (`AgentRunsState.told_clicks`): a press that came after
+its input was made is told to the next run, as `+<told>`, from that press's time. The cursor
+(`GraphRuns.feed`: newest stamp + the keys of the `LAG` window) moves on the run's first `updates`
+or its successful end — its input is checkpointed — not on its creation: a run that dies before
+that keeps nothing and the next run is told it all again, under the same ids. What a run told and
+has not applied is kept on its `RunEntry` (`feed`, `feedClicks`) and goes with its retry or resume,
+which applies it on an `updates` of its own (a retry that continues nothing has a bare end, and
+applies nothing); a rejoined or settled run applies it as its own. A thread that ran the graph before it had a cursor is not caught up. `@graph.feed_entry`
 may reword or drop a line (`None`). A command, a retry and an input without `messages` tell
 nothing; the journal waits for the next run that can carry it.
 

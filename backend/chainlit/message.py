@@ -28,7 +28,7 @@ from chainlit.types import (
     FileDict,
 )
 from chainlit.utils import utc_now
-from chainlit.ws.agent_runs import AGENT_MARK
+from chainlit.ws.agent_runs import AGENT_MARK, FEED_CHANGED
 
 # The step-metadata flag a resume of a dead session reads. ``"delete"`` marks
 # a step -- and the elements under it -- as not surviving that resume. The
@@ -216,6 +216,7 @@ class MessageBase(ABC):
             self.streaming = False
 
         self._mark_drawn_for()
+        self._mark_changed()
         step_dict = self.to_dict()
         chat_context.add(self)
         persist.save_step(step_dict)
@@ -252,6 +253,14 @@ class MessageBase(ABC):
         graph = drawn_for.get()
         if graph and self.type != "user_message":
             self.metadata = {**(self.metadata or {}), AGENT_MARK: graph}
+
+    def _mark_changed(self) -> None:
+        """A redraw with new text says when, in the row it is written with
+        (``FEED_CHANGED``): the feed journal tells it where it now stands,
+        after a cold resume too."""
+        shown = context.emitter.output_of(self.id)
+        if shown is not None and shown != self.content:
+            self.metadata = {**(self.metadata or {}), FEED_CHANGED: utc_now()}
 
     async def _create(self):
         """Queue the row once. Returns the dict the wire gets."""

@@ -19,12 +19,20 @@ import msgspec
 from chainlit.agent_server.feed import (
     AGENT_MARK,
     FEED_SKIP,
+    LAG,
     FeedLabels,
     journal,
     stamp,
 )
 from chainlit.protocol.payloads import Action, ImageElement, Step
-from chainlit.ws.agent_runs import FeedClick, FeedCursor, RunEntry
+from chainlit.ws.agent_runs import (
+    FEED_CHANGED,
+    AgentRunsState,
+    FeedClick,
+    FeedCursor,
+    RunEntry,
+    click_key,
+)
 from chainlit.ws.session import TranscriptEntry
 
 LABELS = FeedLabels()
@@ -457,8 +465,116 @@ def test_repeated_presses_held_for_one_run_are_one_line_with_a_count() -> None:
         state.add_click("thread", press)
     held = state.graphs["thread"].clicks
     assert len(held) == 1
-    assert (held[0].count, held[0].id) == (3, "p2")
+    # The first press's id and place, the count of all three.
+    assert (held[0].count, held[0].id, held[0].at) == (3, "p0", iso(0))
     entries, _ = journal(
         [], held, [], graph="thread", cursor=START, labels=LABELS, now=iso(5)
     )
     assert entries[0].text == "[clicked: «in report»] \u00d73"
+
+
+# ------------------------------------------- re-check 24.12 (Fable)
+
+
+def press_at(
+    id: str, at: float, *, name: str = "new", payload: object = None
+) -> FeedClick:
+    return FeedClick(
+        id=id,
+        name=name,
+        label="New search · 5 credits",
+        at=iso(at),
+        last=iso(at),
+        for_id="m1",
+        key=click_key(payload),
+    )
+
+
+def test_a_press_after_the_run_was_told_is_told_to_the_next_one_once() -> None:
+    """c1 told to run 1; c2 pressed before run 1's first checkpoint merges into
+    c1. Run 1 subtracts the one press it was told: run 2 is told c2 alone --
+    under an id of its own, so run 1's line in the history stays as it was,
+    and after the cursor's floor though c1 was pressed long before it."""
+    state = AgentRunsState()
+    state.add_click("thread", press_at("c1", 0))
+    held = state.graphs["thread"].clicks
+    first, cursor = journal(
+        [], held, [], graph="thread", cursor=START, labels=LABELS, now=iso(LAG + 300)
+    )
+    told_1 = {c.id: c.count for c in held}
+    state.add_click("thread", press_at("c2", LAG + 301))
+    state.told_clicks("thread", told_1)
+    second, _ = journal(
+        [],
+        state.graphs["thread"].clicks,
+        [],
+        graph="thread",
+        cursor=cursor,
+        labels=LABELS,
+        now=iso(LAG + 400),
+    )
+    assert [e.id for e in first] == ["click:c1"]
+    assert [(e.id, e.text) for e in second] == [
+        ("click:c1+1", "[clicked: «New search · 5 credits»]")
+    ]
+    assert second[0].click is not None
+    assert second[0].click.count == 1
+    # Told all: nothing held.
+    state.told_clicks("thread", {"c1": 2})
+    assert state.graphs["thread"].clicks == []
+
+
+def test_one_button_under_three_cards_is_three_clicks() -> None:
+    """«Check the seller» for three cards: the card is in the payload. A set
+    re-sent on every toggle is state, not which button: one click."""
+    state = AgentRunsState()
+    for i, card in enumerate(["a", "b", "c"]):
+        state.add_click(
+            "thread", press_at(f"s{i}", i, name="supplier", payload={"item_id": card})
+        )
+    for i in range(3):
+        state.add_click(
+            "thread",
+            press_at(f"t{i}", 10 + i, name="mark", payload={"ids": list(range(i))}),
+        )
+    held = state.graphs["thread"].clicks
+    assert [(c.id, c.count) for c in held] == [
+        ("s0", 1),
+        ("s1", 1),
+        ("s2", 1),
+        ("t0", 3),
+    ]
+
+
+def test_a_faded_button_is_not_offered() -> None:
+    entry = line("found", 1, buttons=["Analyse", "20 more"])
+    entry.actions[0] = msgspec.structs.replace(entry.actions[0], disabled=True)
+    entries, _ = journal(
+        [entry], [], [], graph="thread", cursor=START, labels=LABELS, now=iso(2)
+    )
+    assert entries[0].buttons == ("20 more",)
+    assert "Analyse" not in entries[0].text
+
+
+def test_a_redraw_rebuilt_from_its_row_is_told_where_it_now_stands() -> None:
+    """After a cold resume the transcript has no ``changed_at``: the time of
+    the redraw comes with the row's metadata, and the cursor's floor does
+    not swallow the new text."""
+    first = line("result", 10, output="Checked 20 - none")
+    _, cursor = told([first], now=11)
+    rebuilt = line(
+        "result",
+        10,
+        output="Checked 40 - none",
+        metadata={FEED_CHANGED: iso(LAG + 500)},
+    )
+    entries, _ = journal(
+        [rebuilt],
+        [],
+        [],
+        graph="thread",
+        cursor=FeedCursor(at=iso(LAG + 400), seen=cursor.seen),
+        labels=LABELS,
+        now=iso(LAG + 501),
+    )
+    assert [e.text for e in entries] == ["Checked 40 - none"]

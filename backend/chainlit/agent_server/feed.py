@@ -29,11 +29,13 @@ card's plain text (``A1 · … — 20 cards, ¥…``) is a rendering for readers
 that have no tree. A line marked ``FEED_SKIP`` and a line with nothing to
 read are not told either.
 
-Ids are ``feed:<step id>@<version>`` and ``click:<press id>``, the version
+Ids are ``feed:<step id>@<version>`` and ``click:<press id>`` (presses
+of it after a run was told it: ``+<told>``), the version
 being the text's: the server's ``add_messages`` replaces a message with the
 same id, so telling a line twice -- a run created again after a failure, a
 cursor lost with a crash -- is telling it once, while a line redrawn with
-new text is a new line, told where it now stands (``changed_at``), not
+new text is a new line, told where it now stands (``changed_at``, kept
+in the step's metadata as ``FEED_CHANGED``), not
 swapped into its old place. The cursor (``GraphRuns.feed``) keeps the next
 run from telling it again at all. At most ``FeedLabels.max_lines`` are told
 to one run, the newest, under one line counting the rest.
@@ -60,9 +62,12 @@ from typing import (
     Tuple,
 )
 
+import msgspec
+
 from chainlit.protocol.payloads import ImageElement
 from chainlit.ws.agent_runs import (
     AGENT_MARK,
+    FEED_CHANGED,
     FEED_SKIP,
     FeedClick,
     FeedCursor,
@@ -221,7 +226,8 @@ def _entry_of(
                 marks.append(mark)
         text = " ".join([*marks, _cut(step.output or "", labels.limit)]).strip()
         return FeedEntry(id=key, kind="user", text=text, at=at, step=step)
-    buttons = tuple(a.label for a in item.actions if a.label)
+    # A faded button (``disabled``) cannot be pressed: not one to offer.
+    buttons = tuple(a.label for a in item.actions if a.label and not a.disabled)
     text = _cut(step.output or "", labels.limit)
     if buttons:
         tail = labels.buttons.format(labels=", ".join(f"«{b}»" for b in buttons))
@@ -236,9 +242,17 @@ def _entry_of(
     )
 
 
-def _click_entry(click: FeedClick, labels: FeedLabels) -> FeedEntry:
+def _click_key(click: FeedClick) -> str:
+    """``click:<first press>``; the presses after the ones told, ``+<told>``:
+    the line told before stays as it was in the history."""
+    return f"click:{click.id}" + (f"+{click.told}" if click.told else "")
+
+
+def _click_entry(held: FeedClick, labels: FeedLabels) -> FeedEntry:
+    """The presses of ``held`` not told yet; ``click.count`` is how many."""
+    click = msgspec.structs.replace(held, count=held.count - held.told)
     return FeedEntry(
-        id=f"click:{click.id}",
+        id=_click_key(held),
         kind="click",
         text=labels.clicked.format(label=click.label or click.name)
         + (labels.times.format(n=click.count) if click.count > 1 else ""),
@@ -283,12 +297,20 @@ def journal(
     rows: List[_Row] = []
     for item in items:
         if _is_line(item.step):
-            created = item.changed_at or item.step.created_at or item.step.start or now
+            created = (
+                item.changed_at
+                or (item.step.metadata or {}).get(FEED_CHANGED)
+                or item.step.created_at
+                or item.step.start
+                or now
+            )
             key = f"feed:{item.step.id}@{_version(item.step)}"
             rows.append(_Row(stamp(created), created, key, item=item))
     for held in clicks:
+        if held.count <= held.told:
+            continue
         at = held.at or now
-        rows.append(_Row(stamp(at), at, f"click:{held.id}", click=held))
+        rows.append(_Row(stamp(at), at, _click_key(held), click=held))
     # Stable: lines keep their send order among equal stamps.
     rows.sort(key=lambda row: row.at)
 

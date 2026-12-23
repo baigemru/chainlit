@@ -28,6 +28,7 @@ Shape (JSON, in thread metadata)::
 
 from __future__ import annotations
 
+import hashlib
 import time
 from typing import Any, Dict, Iterator, List, Literal, Mapping, Optional, Tuple
 
@@ -46,6 +47,7 @@ __all__ = [
     "RunStatus",
     "agent_runs_from_meta",
     "agent_runs_meta",
+    "click_key",
 ]
 
 AGENT_RUNS_META_KEY = "__agent_runs"
@@ -104,6 +106,12 @@ class RunEntry(msgspec.Struct, rename="camel", omit_defaults=True):
     said: Optional[str] = None
     #: When the run was finalized or superseded, ``time.time()``.
     ended_at: Optional[float] = None
+    #: What the run's input told, not applied yet: the cursor after it and
+    #: the presses told per click id (``engine._apply_feed``). Kept here so a
+    #: retry, a rejoin or a resume of this run applies it once the run has a
+    #: checkpoint; cleared when applied.
+    feed: Optional[FeedCursor] = None
+    feed_clicks: Dict[str, int] = {}
 
 
 #: Step-metadata key of a line drawn for a graph -- its reply, or what an
@@ -115,6 +123,11 @@ AGENT_MARK = "agentGraph"
 #: application removes later, or a line a click it already holds says.
 FEED_SKIP = "feedSkip"
 
+#: Step-metadata key of when a message's text last changed (``utc_now()``),
+#: written with the new text: a redraw is told where it now stands, in this
+#: session and after a cold resume rebuilt the conversation from its rows.
+FEED_CHANGED = "feedChangedAt"
+
 #: Characters of a click's label kept: a button's label is short, and the
 #: label of a ``callAction`` from a custom element may be free text.
 CLICK_LABEL_MAX = 80
@@ -123,20 +136,49 @@ CLICK_LABEL_MAX = 80
 class FeedClick(msgspec.Struct, rename="camel", omit_defaults=True):
     """A button the person pressed, waiting to be told to the graph.
 
-    ``id`` is the press's own, minted when it happened: one button pressed
-    twice is two things the person did, and the button's id (``action``)
-    would make the second one the first. Presses of one button held for one
-    run are one click with a ``count`` (``AgentRunsState.add_click``).
+    ``id`` is the first press's own, minted when it happened: one button
+    pressed twice is two things the person did, and the button's id
+    (``action``) would make the second one the first. Later presses of the
+    same button (``key``) held at once are counted on the first
+    (``AgentRunsState.add_click``); ``told`` of them a run has been told
+    already, and only the rest are told to the next one.
     """
 
     id: str
     name: str
     action: str = ""
     label: str = ""
-    #: ``utc_now()`` of the click: the feed's clock.
+    #: ``utc_now()`` of the first press not told yet: the feed's clock.
     at: str = ""
     for_id: Optional[str] = None
     count: int = 1
+    told: int = 0
+    #: ``utc_now()`` of the latest press.
+    last: str = ""
+    #: Digest of the payload's plain values (``click_key``): "check the
+    #: seller" under three cards is three clicks, a set re-sent on every
+    #: toggle is one.
+    key: str = ""
+
+
+def click_key(payload: Any) -> str:
+    """What tells presses of one button apart: its payload's plain values.
+
+    A button repeated under every card (``{"item_id": …}``) is pressed for
+    a different card each time -- a different click. A list or an object in
+    the payload is state sent along (the set after a toggle), not which
+    button it was: left out, so the toggles of one mark stay one click.
+    """
+    if not isinstance(payload, Mapping):
+        return ""
+    plain = sorted(
+        (str(name), repr(value))
+        for name, value in payload.items()
+        if isinstance(value, (str, int, float, bool)) or value is None
+    )
+    if not plain:
+        return ""
+    return hashlib.sha1(repr(plain).encode()).hexdigest()[:8]
 
 
 class FeedCursor(msgspec.Struct, rename="camel", omit_defaults=True):
@@ -277,22 +319,45 @@ class AgentRunsState:
     def add_click(self, graph: str, click: FeedClick) -> None:
         """Hold a click for ``graph``'s next run.
 
-        A press of a button already held (same name, label and message) is
-        not a new line: the held one moves to this press -- its id, its time
-        -- and counts it, so fifty toggles of one mark are one line, not
-        fifty that push the click that mattered out of ``CLICKS_KEPT``.
+        A press of a button already held (same name, label, message and
+        ``key``) is not a new line: the held click counts it and keeps its
+        id and place -- the first press's -- so fifty toggles of one mark are
+        one line, not fifty that push the click that mattered out of
+        ``CLICKS_KEPT``, and a run that was told the first press subtracts
+        just what it was told (``engine._apply_feed``).
         """
         runs = self.graphs.setdefault(graph, GraphRuns(runs={}))
-        same = (click.name, click.label, click.for_id)
+        same = (click.name, click.label, click.for_id, click.key)
+        for index, held in enumerate(runs.clicks):
+            if (held.name, held.label, held.for_id, held.key) == same:
+                runs.clicks[index] = msgspec.structs.replace(
+                    held,
+                    count=held.count + click.count,
+                    last=click.last or click.at or held.last,
+                )
+                return
+        runs.clicks = [*runs.clicks, click][-CLICKS_KEPT:]
+
+    def told_clicks(self, graph: str, told: Mapping[str, int]) -> None:
+        """A run was told ``told[id]`` presses of these clicks: the rest stay held.
+
+        A click pressed again after the run's input was made keeps the
+        presses not told, from the latest one on (``at``): told the next
+        time under an id of their own.
+        """
+        runs = self.graphs.get(graph)
+        if runs is None or not told:
+            return
         kept: List[FeedClick] = []
-        count = click.count
         for held in runs.clicks:
-            if (held.name, held.label, held.for_id) == same:
-                count += held.count
-            else:
+            done = told.get(held.id)
+            if done is None:
                 kept.append(held)
-        merged = msgspec.structs.replace(click, count=count)
-        runs.clicks = [*kept, merged][-CLICKS_KEPT:]
+            elif held.count > done:
+                kept.append(
+                    msgspec.structs.replace(held, told=done, at=held.last or held.at)
+                )
+        runs.clicks = kept
 
     def claim_final(self, graph: str, run_id: str) -> bool:
         """Mark the run finalized; ``True`` only for the caller that did it.

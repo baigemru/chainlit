@@ -100,6 +100,11 @@ class Emitter:
                 return entry
         return None
 
+    def output_of(self, step_id: str) -> Optional[str]:
+        """The text of a step the session is holding; ``None`` if it holds none."""
+        entry = self._entry(step_id)
+        return entry.step.output if entry is not None else None
+
     def _remember(self, step: Step) -> None:
         """Upsert the step in the transcript, keeping its attachments."""
         entry = self._entry(step.id)

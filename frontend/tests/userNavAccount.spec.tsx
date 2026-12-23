@@ -44,6 +44,13 @@ vi.mock('react-router-dom', () => ({
   useInRouterContext: () => true
 }));
 
+// «Лимиты» behind the chip are `walletLimits.spec.tsx`'s; here the config
+// names no sections, so the chip opens the menu.
+vi.mock('@/components/header/WalletLimits', () => ({
+  default: () => null,
+  useWalletSections: () => []
+}));
+
 vi.mock('@/components/i18n/Translator', () => ({
   default: ({ path }: { path: string }) => <span>{path}</span>,
   useTranslation: () => ({ t: (path: string) => path })

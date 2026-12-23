@@ -224,6 +224,11 @@ export interface IChainlitConfig {
       topup_url?: string;
       topup_target: '_blank' | '_self' | '_parent' | '_top';
       topup_label: string;
+      /**
+       * Account sections the chip opens as «Лимиты» (a popover, a bottom
+       * sheet on a phone). Empty: the chip opens the user menu.
+       */
+      sections?: string[];
     };
   };
   features: {

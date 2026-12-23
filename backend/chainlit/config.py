@@ -307,6 +307,8 @@ default_avatar_file_url = ""
 #     topup_url = "/billing/buy"     # Optional. Without it the menu has no top-up button.
 #     topup_target = "_blank"        # Optional: "_self", "_parent", "_top".
 #     topup_label = ""               # Optional. Empty uses the UI translation.
+#     sections = ["plan", "money"]   # Optional. Account sections the chip opens as «Limits»;
+#                                    # empty: the chip opens the user menu.
 
 # The LangGraph Agent Server behind `cl.AgentGraph` (pip extra `agent-server`).
 # Secrets are named by the environment variable holding them, never written here.
@@ -489,6 +491,11 @@ class WalletSection(Settings):
     topup_target: Literal["_blank", "_self", "_parent", "_top"] = "_blank"
     # Empty falls back to the client's translation.
     topup_label: str = ""
+    # The account sections (field names of the ``@cl.account`` Struct) the
+    # chip opens as «Limits»: a popover, a bottom sheet on a phone, drawn by
+    # the account's own form from the account's own page. Empty keeps the
+    # chip a second way into the user menu.
+    sections: List[str] = []
 
 
 class MobileNotice(Settings):

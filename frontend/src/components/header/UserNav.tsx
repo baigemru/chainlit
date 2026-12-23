@@ -27,6 +27,11 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu';
 import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger
+} from '@/components/ui/popover';
+import {
   Sheet,
   SheetContent,
   SheetDescription,
@@ -37,6 +42,8 @@ import { useTranslation } from 'components/i18n/Translator';
 
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useOpenHref } from '@/hooks/useOpenHref';
+
+import WalletLimits, { useWalletSections } from './WalletLimits';
 
 /**
  * Everything about the person and their money, behind the avatar.
@@ -373,17 +380,35 @@ function MenuBody({ inMenu, onDone }: BodyProps) {
   );
 }
 
-/** «257 кр.» beside the avatar; a click opens the same menu. */
+/**
+ * «257 кр.» beside the avatar. With `[UI.wallet] sections` a click opens
+ * «Лимиты» -- a popover under the chip, a bottom sheet on a phone; without
+ * them it opens the user menu, which has the same balance.
+ */
 function WalletChip({ onOpen }: { onOpen: () => void }) {
-  const { label } = useWallet();
+  const { label, refresh } = useWallet();
+  const sections = useWalletSections();
+  const isMobile = useIsMobile();
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
   if (!label) return null;
-  return (
+
+  const limits = sections.length > 0;
+  const show = (next: boolean) => {
+    if (next) refresh();
+    setOpen(next);
+  };
+
+  const chip = (
     <Button
       id="wallet-chip"
       variant="outline"
       size="sm"
       data-tone={label.tone || 'ok'}
-      onClick={onOpen}
+      aria-haspopup={limits ? 'dialog' : undefined}
+      // The popover's trigger opens it itself; the sheet and the menu are
+      // opened from here.
+      onClick={!limits ? onOpen : isMobile ? () => show(true) : undefined}
       className={cn(
         'h-9 whitespace-nowrap rounded-[12px] bg-secondary px-3 text-sm font-semibold max-md:px-2.5',
         label.tone === 'debt' && 'border-destructive/50 text-destructive'
@@ -391,6 +416,46 @@ function WalletChip({ onOpen }: { onOpen: () => void }) {
     >
       {label.short || label.label}
     </Button>
+  );
+
+  if (!limits) return chip;
+
+  const body = <WalletLimits sections={sections} onDone={() => show(false)} />;
+
+  if (isMobile) {
+    return (
+      <>
+        {chip}
+        <Sheet open={open} onOpenChange={show}>
+          <SheetContent
+            side="bottom"
+            className="max-h-[85svh] overflow-y-auto rounded-t-xl px-4 pb-6 pt-8"
+            data-wallet-sheet=""
+          >
+            <SheetTitle className="sr-only">
+              {t('account.limits.title')}
+            </SheetTitle>
+            <SheetDescription className="sr-only">
+              {label.label}
+            </SheetDescription>
+            {body}
+          </SheetContent>
+        </Sheet>
+      </>
+    );
+  }
+
+  return (
+    <Popover open={open} onOpenChange={show}>
+      <PopoverTrigger asChild>{chip}</PopoverTrigger>
+      <PopoverContent
+        align="end"
+        data-wallet-popover=""
+        className="max-h-[min(80vh,640px)] w-[380px] overflow-y-auto p-4"
+      >
+        {body}
+      </PopoverContent>
+    </Popover>
   );
 }
 

@@ -293,6 +293,46 @@ class TestLoadSettings:
         assert wallet.topup_url is None
         assert wallet.topup_target == "_blank"
 
+    def test_the_wallet_names_the_account_sections_its_chip_opens(self):
+        """``sections``: which account sections the chip's «Лимиты» shows.
+
+        The engine knows nothing about money -- the application names its
+        own sections, the client draws them with the account's form. None
+        by default: the chip then opens the user menu, as before.
+        """
+        toml = {
+            "UI": {
+                "name": "x",
+                "wallet": {
+                    "label_url": "/billing/balance",
+                    "sections": ["plan", "money"],
+                },
+            },
+            "meta": {"generated_by": "9.9.9"},
+        }
+        ui = chainlit_config.decode_settings(toml)["ui"]
+        assert ui.wallet.sections == ["plan", "money"]
+        assert msgspec.to_builtins(ui)["wallet"]["sections"] == ["plan", "money"]
+
+        bare = chainlit_config.decode_settings(
+            {
+                "UI": {"name": "x", "wallet": {"label_url": "/b"}},
+                "meta": {"generated_by": "9.9.9"},
+            }
+        )["ui"].wallet
+        assert bare.sections == []
+
+    def test_a_wallet_section_list_must_be_names(self):
+        toml = {
+            "UI": {
+                "name": "x",
+                "wallet": {"label_url": "/b", "sections": "plan"},
+            },
+            "meta": {"generated_by": "9.9.9"},
+        }
+        with pytest.raises(msgspec.ValidationError, match="sections"):
+            chainlit_config.decode_settings(toml)
+
     def test_a_wallet_without_its_endpoint_is_refused(self):
         toml = {
             "UI": {"name": "x", "wallet": {"topup_url": "/buy"}},

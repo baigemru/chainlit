@@ -1,15 +1,6 @@
-import { type MutableRefObject, useContext, useEffect, useMemo } from 'react';
-import { toast } from 'sonner';
+import { type MutableRefObject, useEffect, useMemo } from 'react';
 
-import {
-  ChainlitContext,
-  type IAccountActionResponse,
-  type IAccountPage,
-  type IAccountSave,
-  cloneClient,
-  useApi,
-  useConfig
-} from '@chainlit/react-client';
+import { useConfig } from '@chainlit/react-client';
 
 import Alert from '@/components/Alert';
 import SchemaForm, {
@@ -19,13 +10,11 @@ import SchemaForm, {
 import { useTranslation } from '@/components/i18n/Translator';
 import { Skeleton } from '@/components/ui/skeleton';
 
-import { useOpenHref } from '@/hooks/useOpenHref';
-import { useSessionHandoff } from '@/hooks/useSessionHandoff';
-
 import ListLayout from './ListLayout';
 import SinglePage from './SinglePage';
 import StackLayout from './StackLayout';
 import { pageOf } from './pages';
+import { useAccountPage } from './useAccountPage';
 
 interface AccountPageProps {
   /** The section the layer's address names (`''` -- the first page). */
@@ -38,9 +27,7 @@ interface AccountPageProps {
  * The account's contents, inside the layer (`Layer.tsx`).
  *
  * The page of the section's group, drawn the way the group's `x-layout` says
- * (see `pages.ts`). The section on screen travels with every request as
- * `?tab=`: "the feed was opened" is news to the application only if it hears
- * it when it happens.
+ * (see `pages.ts`), from the page `useAccountPage` reads.
  */
 export default function AccountPage({
   section: wanted,
@@ -87,88 +74,10 @@ function AccountBody({
 }: NonNullable<ReturnType<typeof pageOf>> & {
   dirty: MutableRefObject<boolean>;
 }) {
-  const apiClient = useContext(ChainlitContext);
   const { t } = useTranslation();
-  const handoff = useSessionHandoff();
-  const openHref = useOpenHref();
-
-  const query = `?tab=${encodeURIComponent(section.name)}`;
-  // `keepPreviousData`: while the next section's page is in flight the form
-  // stays on the one it has, rather than remounting -- which would take a
-  // draft with it.
-  const { data, error, isLoading, mutate } = useApi<IAccountPage>(
-    `/project/account${query}`,
-    { keepPreviousData: true }
+  const { data, error, isLoading, status, onSubmit, onAction } = useAccountPage(
+    section.name
   );
-
-  // The save and the buttons toast the server's own `detail`, so they go out
-  // through a copy of the client with its generic error toast off.
-  const saveClient = useMemo(() => {
-    const copy = cloneClient(apiClient);
-    copy.onError = undefined;
-    return copy;
-  }, [apiClient]);
-
-  const status = (error as { status?: number } | undefined)?.status;
-
-  const onSubmit = async (
-    values: Record<string, unknown>,
-    base: Record<string, unknown>
-  ) => {
-    try {
-      // Both halves: the engine stores the difference between them, so a
-      // value the application wrote while the page was open survives.
-      const save: IAccountSave = { values, base };
-      const res = await saveClient.put(`/project/account${query}`, save);
-      const next = (await res.json()) as IAccountPage;
-      mutate(next, false);
-      toast.success(next.message || t('account.saved'));
-      return next.values;
-    } catch (err) {
-      const failure = err as { detail?: string; message?: string };
-      toast.error(failure.detail || failure.message);
-      throw err;
-    }
-  };
-
-  const onAction = async (name: string, path: string, item: unknown | null) => {
-    try {
-      const res = await saveClient.post(
-        `/project/account/actions/${name}${query}`,
-        { path, item }
-      );
-      const { outcome } = (await res.json()) as IAccountActionResponse;
-      switch (outcome.t) {
-        case 'toast':
-          toast.success(outcome.message);
-          break;
-        case 'page':
-          mutate(outcome.page, false);
-          if (outcome.message) toast.success(outcome.message);
-          break;
-        case 'open_thread':
-          // The path a `session.handoff` frame takes: the server has minted
-          // the successor thread already.
-          handoff({
-            t: 'session.handoff',
-            chatProfile: outcome.chat_profile,
-            nextThreadId: outcome.thread_id ?? undefined,
-            keepTranscript: false,
-            hasTransitMessage: outcome.has_transit_message
-          });
-          break;
-        case 'open_url':
-          if (outcome.message) toast.success(outcome.message);
-          // In this tab: a `window.open` this late after the click is a
-          // popup Safari blocks.
-          openHref(outcome.url);
-          break;
-      }
-    } catch (err) {
-      const failure = err as { detail?: string; message?: string };
-      toast.error(failure.detail || failure.message);
-    }
-  };
 
   if (isLoading && !data) return <Loading />;
   if (status === 404) {

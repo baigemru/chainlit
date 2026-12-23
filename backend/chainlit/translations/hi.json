@@ -298,6 +298,10 @@
         "stay": "Stay",
         "leave": "Discard and close"
       }
+    },
+    "limits": {
+      "title": "Limits",
+      "open": "Open in account"
     }
   },
   "alerts": {

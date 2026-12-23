@@ -1,0 +1,379 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { createContext, useContext } from 'react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { IJsonSchema } from '@chainlit/react-client';
+
+import UserNav from '@/components/header/UserNav';
+
+/**
+ * The header's credits chip opens «Лимиты»: the account sections the
+ * application named in `[UI.wallet] sections`, drawn by the account's own
+ * form from the account's own page (`GET /project/account?tab=<first>`) --
+ * a popover under the chip, a bottom sheet on a phone. Without the key the
+ * chip stays a second way into the user menu.
+ */
+
+const mockUseAuth = vi.fn();
+const mockUseConfig = vi.fn();
+const mockUseApi = vi.fn();
+const mockMobile = vi.fn();
+
+vi.mock('@chainlit/react-client', async () => {
+  const { createContext: make } = await import('react');
+  return {
+    useAuth: () => mockUseAuth(),
+    useConfig: () => mockUseConfig(),
+    useApi: (key: string | null) => mockUseApi(key),
+    accountBadgeState: { key: 'AccountBadge' },
+    ChainlitContext: make({}),
+    cloneClient: (client: object) => ({ ...client })
+  };
+});
+
+vi.mock('recoil', () => ({
+  useRecoilValue: () => undefined,
+  useSetRecoilState: () => vi.fn()
+}));
+
+vi.mock('@/hooks/useSessionHandoff', () => ({
+  useSessionHandoff: () => vi.fn()
+}));
+
+vi.mock('@/components/i18n', () => ({
+  Translator: ({ path }: { path: string }) => <span>{path}</span>
+}));
+
+vi.mock('@/components/i18n/Translator', () => ({
+  default: ({ path }: { path: string }) => <span>{path}</span>,
+  useTranslation: () => ({
+    t: (key: string, options?: Record<string, unknown>) =>
+      options ? `${key}(${options.left}/${options.total})` : key
+  })
+}));
+
+vi.mock('@/components/ThemeProvider', () => ({
+  useTheme: () => ({ theme: 'system', setTheme: vi.fn() })
+}));
+
+vi.mock('@/hooks/use-mobile', () => ({
+  useIsMobile: () => mockMobile()
+}));
+
+// A runtime element is the application's code; here only its place counts.
+vi.mock('@/components/AppElement', () => ({
+  default: ({ name }: { name: string }) => (
+    <div data-testid={`element-${name}`} />
+  )
+}));
+
+// Radix menus, popovers and sheets portal on pointer events and want a
+// `ResizeObserver`. Stand-ins that keep the one thing under test: what is
+// open, and what is inside it.
+const Open = createContext<{
+  open: boolean;
+  set?: (open: boolean) => void;
+}>({ open: false });
+
+vi.mock('@/components/ui/dropdown-menu', () => ({
+  DropdownMenu: ({ children, open, onOpenChange }: any) => (
+    <Open.Provider value={{ open, set: onOpenChange }}>
+      {children}
+    </Open.Provider>
+  ),
+  DropdownMenuTrigger: ({ children }: any) => {
+    const { set } = useContext(Open);
+    return <div onClick={() => set?.(true)}>{children}</div>;
+  },
+  DropdownMenuContent: ({ children }: any) =>
+    useContext(Open).open ? <div data-testid="menu">{children}</div> : null,
+  DropdownMenuSeparator: () => <hr />,
+  DropdownMenuItem: ({ children, onSelect, asChild }: any) =>
+    asChild ? children : <div onClick={() => onSelect?.()}>{children}</div>
+}));
+
+vi.mock('@/components/ui/popover', () => ({
+  Popover: ({ children, open, onOpenChange }: any) => (
+    <Open.Provider value={{ open, set: onOpenChange }}>
+      {children}
+    </Open.Provider>
+  ),
+  PopoverTrigger: ({ children }: any) => {
+    const { open, set } = useContext(Open);
+    return <div onClick={() => set?.(!open)}>{children}</div>;
+  },
+  PopoverContent: ({ children }: any) =>
+    useContext(Open).open ? <div data-testid="popover">{children}</div> : null
+}));
+
+vi.mock('@/components/ui/sheet', () => ({
+  Sheet: ({ children, open }: any) =>
+    open ? <div data-testid="sheet">{children}</div> : null,
+  SheetContent: ({ children }: any) => <div>{children}</div>,
+  SheetTitle: ({ children }: any) => <h2>{children}</h2>,
+  SheetDescription: () => null
+}));
+
+/** `msgspec.json.schema` of the two sections the chip shows, and one it does not. */
+const SCHEMA: IJsonSchema = {
+  $ref: '#/$defs/Account',
+  $defs: {
+    Account: {
+      title: 'Account',
+      type: 'object',
+      properties: {
+        profile: {
+          title: 'Профиль',
+          'x-group': 'Личный кабинет',
+          $ref: '#/$defs/Profile'
+        },
+        money: {
+          title: 'Баланс и пополнение',
+          'x-group': 'Личный кабинет',
+          $ref: '#/$defs/Money'
+        },
+        plan: {
+          title: 'Тариф',
+          'x-group': 'Личный кабинет',
+          $ref: '#/$defs/Plan'
+        }
+      },
+      required: []
+    },
+    Profile: {
+      title: 'Profile',
+      type: 'object',
+      properties: { name: { title: 'Имя', type: 'string', default: '' } },
+      required: []
+    },
+    Money: {
+      title: 'Money',
+      type: 'object',
+      properties: {
+        topup: {
+          readOnly: true,
+          'x-widget': 'element',
+          'x-element': 'TopUp',
+          type: 'string',
+          default: ''
+        }
+      },
+      required: []
+    },
+    Plan: {
+      title: 'Plan',
+      type: 'object',
+      properties: {
+        name: {
+          readOnly: true,
+          'x-widget': 'markdown',
+          type: 'string',
+          default: ''
+        },
+        quotas: {
+          title: 'Осталось в этом периоде',
+          readOnly: true,
+          'x-widget': 'quota',
+          type: 'array',
+          items: { $ref: '#/$defs/QuotaRow' },
+          default: []
+        }
+      },
+      required: []
+    },
+    QuotaRow: {
+      title: 'QuotaRow',
+      type: 'object',
+      properties: {
+        label: { type: 'string', default: '' },
+        left: { anyOf: [{ type: 'integer' }, { type: 'null' }] },
+        total: { anyOf: [{ type: 'integer' }, { type: 'null' }] },
+        text: { type: 'string', default: '' },
+        note: { type: 'string', default: '' },
+        badge: { type: 'string', default: '' }
+      },
+      required: []
+    }
+  }
+};
+
+const PAGE = {
+  schema: SCHEMA,
+  values: {
+    profile: { name: 'B1' },
+    money: { topup: '' },
+    plan: {
+      name: '**Free**',
+      quotas: [
+        {
+          label: 'Быстрые поиски',
+          left: 1,
+          total: 2,
+          text: '',
+          note: '',
+          badge: ''
+        }
+      ]
+    }
+  },
+  readonly: false
+};
+
+const WALLET = {
+  label_url: '/billing/balance',
+  refresh_interval: 60,
+  topup_target: '_blank',
+  topup_label: ''
+};
+
+const someone = { id: 'u-1', identifier: 'b1@x', display_name: 'B1' };
+
+let where = '';
+function Probe() {
+  const location = useLocation();
+  where = `${location.pathname}${location.hash}`;
+  return null;
+}
+
+const configure = (wallet: Record<string, unknown>, account = true) =>
+  mockUseConfig.mockReturnValue({
+    config: {
+      ui: {
+        wallet,
+        account: account ? { enabled: true, title: '', schema: SCHEMA } : null
+      },
+      chatProfiles: []
+    }
+  });
+
+const mount = () =>
+  render(
+    <MemoryRouter initialEntries={['/thread/t1']}>
+      <UserNav />
+      <Probe />
+    </MemoryRouter>
+  );
+
+const chip = () => document.querySelector<HTMLElement>('#wallet-chip')!;
+const limits = () => document.querySelector('[data-wallet-limits]');
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  where = '';
+  mockMobile.mockReturnValue(false);
+  mockUseAuth.mockReturnValue({ user: someone, logout: vi.fn() });
+  mockUseApi.mockImplementation((key: string | null) => {
+    if (key === '/billing/balance')
+      return { data: { label: '0 кредитов', short: '0 кр.' }, mutate: vi.fn() };
+    if (key?.startsWith('/project/account'))
+      return { data: PAGE, isLoading: false, mutate: vi.fn() };
+    return { data: undefined, mutate: vi.fn() };
+  });
+});
+
+describe('the credits chip with [UI.wallet] sections', () => {
+  it('opens «Лимиты» under the chip, not the user menu', () => {
+    configure({ ...WALLET, sections: ['plan', 'money'] });
+    mount();
+
+    fireEvent.click(chip());
+
+    expect(screen.getByTestId('popover')).toBeInTheDocument();
+    expect(screen.queryByTestId('menu')).toBeNull();
+    expect(limits()).not.toBeNull();
+    expect(screen.getByText('account.limits.title')).toBeInTheDocument();
+  });
+
+  it('draws the named sections in their order with the account form', () => {
+    configure({ ...WALLET, sections: ['plan', 'money'] });
+    mount();
+    fireEvent.click(chip());
+
+    const titles = Array.from(
+      document.querySelectorAll('[data-wallet-section]')
+    ).map((el) => el.getAttribute('data-wallet-section'));
+    expect(titles).toEqual(['plan', 'money']);
+    expect(screen.getByText('Тариф')).toBeInTheDocument();
+    // The quota bars are the account's own widget.
+    expect(screen.getByText('Быстрые поиски')).toBeInTheDocument();
+    expect(screen.getByText('account.quota.of(1/2)')).toBeInTheDocument();
+    expect(screen.getByTestId('element-TopUp')).toBeInTheDocument();
+    // Nothing the application did not name.
+    expect(screen.queryByText('Имя')).toBeNull();
+  });
+
+  it('reads the account page the cabinet reads, opened on the first section', () => {
+    configure({ ...WALLET, sections: ['plan', 'money'] });
+    mount();
+    expect(mockUseApi).not.toHaveBeenCalledWith(
+      expect.stringMatching(/^\/project\/account/)
+    );
+
+    fireEvent.click(chip());
+
+    expect(mockUseApi).toHaveBeenCalledWith('/project/account?tab=plan');
+  });
+
+  it('leads from a section to its place in the cabinet and closes', () => {
+    configure({ ...WALLET, sections: ['plan', 'money'] });
+    mount();
+    fireEvent.click(chip());
+
+    const open = document.querySelector<HTMLElement>(
+      '[data-wallet-section="plan"] [data-wallet-open]'
+    )!;
+    expect(open.textContent).toContain('account.limits.open');
+    fireEvent.click(open);
+
+    expect(where).toBe('/thread/t1#account/plan');
+    expect(screen.queryByTestId('popover')).toBeNull();
+  });
+
+  it('skips a name the account does not have', () => {
+    configure({ ...WALLET, sections: ['gone', 'plan'] });
+    mount();
+    fireEvent.click(chip());
+
+    expect(
+      Array.from(document.querySelectorAll('[data-wallet-section]')).map((el) =>
+        el.getAttribute('data-wallet-section')
+      )
+    ).toEqual(['plan']);
+    expect(mockUseApi).toHaveBeenCalledWith('/project/account?tab=plan');
+  });
+
+  it('opens a bottom sheet on a phone', () => {
+    mockMobile.mockReturnValue(true);
+    configure({ ...WALLET, sections: ['plan', 'money'] });
+    mount();
+
+    fireEvent.click(chip());
+
+    expect(screen.getByTestId('sheet')).toBeInTheDocument();
+    expect(limits()).not.toBeNull();
+    expect(document.querySelector('[data-user-menu]')).toBeNull();
+  });
+});
+
+describe('the credits chip without sections', () => {
+  it('still opens the user menu', () => {
+    configure(WALLET);
+    mount();
+
+    fireEvent.click(chip());
+
+    expect(screen.getByTestId('menu')).toBeInTheDocument();
+    expect(limits()).toBeNull();
+  });
+
+  it('opens the menu when the account is off, sections or not', () => {
+    configure({ ...WALLET, sections: ['plan'] }, false);
+    mount();
+
+    fireEvent.click(chip());
+
+    expect(screen.getByTestId('menu')).toBeInTheDocument();
+    expect(limits()).toBeNull();
+  });
+});

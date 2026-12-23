@@ -14,6 +14,7 @@ import {
 
 import Wordmark from '../Wordmark';
 import NewChatButton from '../header/NewChat';
+import PanelSettings from './PanelSettings';
 import PinnedAccount from './PinnedAccount';
 import SearchChats, { HISTORY_HASH } from './Search';
 import SidebarCustomize from './SidebarCustomize';
@@ -85,6 +86,7 @@ export default function LeftSidebar({
             </div>
             <NewChatButton navigate={navigate} wide />
             <SearchChats />
+            <PanelSettings />
           </SidebarHeader>
           {/* Outside `ThreadHistory`'s `SidebarContent`, and deliberately: that
           one is the scrolling region, and a pinned destination that scrolls

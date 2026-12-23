@@ -27,14 +27,18 @@ vi.mock('@/hooks/use-mobile', () => ({
 vi.mock('@/components/LeftSidebar/ThreadHistory', () => ({
   ThreadHistory: () => null
 }));
+// Markers, not `null`: where each block lands in the panel is asserted below.
 vi.mock('@/components/LeftSidebar/PinnedAccount', () => ({
-  default: () => null
+  default: () => <span data-block="pinned" />
+}));
+vi.mock('@/components/LeftSidebar/PanelSettings', () => ({
+  default: () => <span data-block="settings" />
 }));
 vi.mock('@/components/LeftSidebar/SidebarCustomize', () => ({
   default: () => null
 }));
 vi.mock('@/components/LeftSidebar/Search', () => ({
-  default: () => null,
+  default: () => <span data-block="search" />,
   HISTORY_HASH: '#history'
 }));
 vi.mock('@/components/header/NewChat', () => ({ default: () => null }));
@@ -115,5 +119,25 @@ describe('LeftSidebar, on a phone', () => {
     act(() => rerender(tree('/thread/a')));
 
     expect(probe.openMobile).toBe(true);
+  });
+});
+
+describe('LeftSidebar, its header', () => {
+  it('puts «Настройки модулей» right under «Поиск по чатам», above «Разделы»', () => {
+    // Owner 23.12: a place the panel leads to, like the search -- not one of
+    // the pinned sections where the user's work lives.
+    mount('/thread/a');
+    act(() => probe.setOpenMobile(true));
+
+    const blocks = Array.from(document.querySelectorAll('[data-block]'));
+    expect(blocks.map((b) => b.getAttribute('data-block'))).toEqual([
+      'search',
+      'settings',
+      'pinned'
+    ]);
+    const header = document.querySelector('[data-sidebar="header"]')!;
+    expect(header.contains(blocks[1])).toBe(true);
+    expect(header.contains(blocks[2])).toBe(false);
+    expect(blocks[0].nextElementSibling).toBe(blocks[1]);
   });
 });

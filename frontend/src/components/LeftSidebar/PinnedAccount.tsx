@@ -6,7 +6,6 @@ import { useRecoilValue } from 'recoil';
 
 import { accountBadgeState } from '@chainlit/react-client';
 
-import { firstOpen } from '@/components/AccountPage/pages';
 import Icon from '@/components/Icon';
 import type { ResolvedTab } from '@/components/SchemaForm/resolve';
 import SoonChip from '@/components/SoonChip';
@@ -85,7 +84,8 @@ function Row({ tab, active }: { tab: ResolvedTab; active?: string }) {
  * caption's line, not a row of its own.
  *
  * Settings pages the application placed in the panel (`x-place: "panel"`,
- * e.g. «Настройки модулей») follow as rows of their own.
+ * e.g. «Настройки модулей») are not here: they sit in the panel's header,
+ * under «Поиск по чатам» (`PanelSettings`).
  *
  * A section marked `x-soon` keeps its row with a "soon" chip and opens
  * nothing.
@@ -95,10 +95,9 @@ export default function PinnedAccount({
 }: {
   onCustomize?: () => void;
 }) {
-  const { enabled, customizable, group, shown, more, settings } =
-    usePinnedSections();
+  const { enabled, customizable, group, shown, more } = usePinnedSections();
   // The section the account layer has open over the page, if any.
-  const { section: active, link } = useAccountLayer();
+  const { section: active } = useAccountLayer();
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const expanded = open || more.some((tab) => tab.name === active);
@@ -158,24 +157,6 @@ export default function PinnedAccount({
             ) : null}
           </SidebarMenuItem>
         ) : null}
-        {settings.map((page) => (
-          <SidebarMenuItem key={page.group}>
-            <SidebarMenuButton
-              asChild
-              className="h-9"
-              data-panel-settings=""
-              isActive={page.sections.some((tab) => tab.name === active)}
-            >
-              <Link {...link(firstOpen(page))}>
-                <Icon
-                  name="settings-2"
-                  className="!size-[17px] text-muted-foreground"
-                />
-                <span className="truncate">{page.group}</span>
-              </Link>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        ))}
       </SidebarMenu>
     </SidebarGroup>
   );

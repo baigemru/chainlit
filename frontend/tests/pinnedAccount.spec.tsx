@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type IJsonSchema, accountBadgeState } from '@chainlit/react-client';
 
+import PanelSettings from '@/components/LeftSidebar/PanelSettings';
 import PinnedAccount from '@/components/LeftSidebar/PinnedAccount';
 import { arrange, toStore } from '@/components/LeftSidebar/usePinnedSections';
 import type { ResolvedTab } from '@/components/SchemaForm/resolve';
@@ -455,5 +456,90 @@ describe('arrange: a soon section waits under «Ещё»', () => {
 
   it('changes nothing without a layout to keep', () => {
     expect(names(arrange(TABS, undefined).shown)).toEqual(names(TABS));
+  });
+});
+
+/**
+ * «Настройки модулей» (`x-place: "panel"`): a page of settings the panel
+ * leads to, drawn in the header under «Поиск по чатам» (owner 23.12) and no
+ * longer after the pinned sections.
+ */
+describe('the settings pages placed in the panel', () => {
+  /** The pinned sections plus one page of settings with two sections. */
+  const WITH_SETTINGS = {
+    ...SCHEMA,
+    $defs: {
+      ...SCHEMA.$defs,
+      Account: {
+        ...SCHEMA.$defs!.Account,
+        properties: {
+          ...(SCHEMA.$defs!.Account as IJsonSchema).properties,
+          search: {
+            ...section('Поиск'),
+            'x-group': 'Настройки модулей',
+            'x-place': 'panel'
+          },
+          calc: { ...section('Расчёт'), 'x-group': 'Настройки модулей' }
+        }
+      }
+    }
+  } as IJsonSchema;
+
+  const mountSettings = (at = '/') =>
+    render(
+      <MemoryRouter initialEntries={[at]}>
+        <SidebarProvider>
+          <PanelSettings />
+        </SidebarProvider>
+      </MemoryRouter>
+    );
+
+  const settingsRow = () =>
+    document.querySelector<HTMLAnchorElement>('[data-panel-settings]');
+
+  it('are not a row of the pinned block any more', () => {
+    configure({ enabled: true, title: '', schema: WITH_SETTINGS });
+    mount();
+
+    expect(document.querySelector('[data-panel-settings]')).toBeNull();
+    expect(rows().map((row) => row.textContent)).toEqual([
+      'Мои товары',
+      'Лента'
+    ]);
+  });
+
+  it('are one row per page, opening its first section over the page', () => {
+    configure({ enabled: true, title: '', schema: WITH_SETTINGS });
+    mountSettings('/thread/a');
+
+    expect(settingsRow()!.textContent).toBe('Настройки модулей');
+    expect(settingsRow()!.getAttribute('href')).toBe(
+      '/thread/a#account/search'
+    );
+    expect(settingsRow()!.getAttribute('data-active')).toBe('false');
+  });
+
+  it('is the active row while one of its sections is open', () => {
+    configure({ enabled: true, title: '', schema: WITH_SETTINGS });
+    mountSettings('/thread/a#account/calc');
+
+    expect(settingsRow()!.getAttribute('data-active')).toBe('true');
+  });
+
+  it('is nothing without such a page, without the account page or a user', () => {
+    configure({ enabled: true, title: '', schema: SCHEMA });
+    mountSettings();
+    expect(settingsRow()).toBeNull();
+
+    document.body.innerHTML = '';
+    configure({ enabled: false, title: '', schema: WITH_SETTINGS });
+    mountSettings();
+    expect(settingsRow()).toBeNull();
+
+    document.body.innerHTML = '';
+    configure({ enabled: true, title: '', schema: WITH_SETTINGS });
+    mockUseAuth.mockReturnValue({ user: null });
+    mountSettings();
+    expect(settingsRow()).toBeNull();
   });
 });

@@ -8,7 +8,6 @@ import {
   useConfig
 } from '@chainlit/react-client';
 
-import { panelPages } from '@/components/AccountPage/pages';
 import { type ResolvedTab, resolveForm } from '@/components/SchemaForm/resolve';
 
 const PANEL = '/project/account/panel';
@@ -63,6 +62,24 @@ export const toStore = (
 });
 
 /**
+ * The account form the panel draws from, read off `ui.account.schema`, which
+ * `/project/settings` carries -- not off `GET /project/account`: that route is
+ * the occasion on which the application marks things seen, and the panel
+ * draws on every page. `undefined` while the account page is off or there is
+ * no user.
+ */
+export function useAccountForm() {
+  const { config } = useConfig();
+  const { user } = useAuth();
+  const account = config?.ui?.account;
+  const form = useMemo(
+    () => (account?.schema ? resolveForm(account.schema) : undefined),
+    [account?.schema]
+  );
+  return account?.enabled && user ? form : undefined;
+}
+
+/**
  * The pinned sections (`x-pinned`) as the user laid them out.
  *
  * The schema comes with the settings (`ui.account.schema`); the layout from
@@ -71,21 +88,13 @@ export const toStore = (
  * every pinned section stays in the panel, in declaration order.
  */
 export function usePinnedSections() {
-  const { config } = useConfig();
-  const { user } = useAuth();
   const apiClient = useContext(ChainlitContext);
-
-  const account = config?.ui?.account;
-  const form = useMemo(
-    () => (account?.schema ? resolveForm(account.schema) : undefined),
-    [account?.schema]
-  );
+  const form = useAccountForm();
   const tabs = useMemo(
     () => form?.tabs.filter((tab) => tab.pinned) ?? [],
     [form]
   );
-  const customizable =
-    !!account?.enabled && !!form?.panel && !!user && tabs.length > 0;
+  const customizable = !!form?.panel && tabs.length > 0;
 
   const { data: layout, mutate } = useApi<IPanelLayout>(
     customizable ? PANEL : null
@@ -110,17 +119,14 @@ export function usePinnedSections() {
     () => arrange(tabs, layout),
     [tabs, layout]
   );
-  const settings = useMemo(() => (form ? panelPages(form) : []), [form]);
 
   return {
-    enabled:
-      !!account?.enabled && !!account?.schema && !!user && tabs.length > 0,
+    enabled: tabs.length > 0,
     customizable,
     group: tabs[0]?.group,
     shown,
     more,
     auto,
-    settings,
     save,
     reset
   };

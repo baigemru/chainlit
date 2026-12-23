@@ -836,6 +836,14 @@ wherever the application pinned no sections, and this is the only place that kno
 whether there are any. `frontend/tests/pinnedAccount.spec.tsx` pins all of it against a
 real router.
 
+**Settings pages placed in the panel** (`x-place: "panel"`, «Настройки модулей») are not
+pinned sections: `components/LeftSidebar/PanelSettings.tsx` draws one row per such page
+(`panelPages`) **in `SidebarHeader`, right under «Поиск по чатам»** (owner 23.12) — a
+place the panel leads to, like the search, not one of «Разделы». The row opens the page's
+first open section in the account layer and is active while any of its sections is open.
+Both blocks read the form through one hook, `useAccountForm` (`usePinnedSections.ts`), with
+the same three conditions (account enabled, a schema, a user).
+
 **No account row at the foot of the panel**: the user menu has it. The pinned sections above the history stay — they are
 destinations inside the account, not a second door to it.
 

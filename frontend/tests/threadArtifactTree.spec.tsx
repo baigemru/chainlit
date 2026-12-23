@@ -208,7 +208,7 @@ describe('the tree under a thread in the history', () => {
     expect(ids('[data-tree-artifact]')).toEqual(['A1', 'A1.1', 'A1.2', 'A2']);
     expect(
       document.querySelector('[data-tree-artifact="A2"]')!.className
-    ).toContain('ring-primary/40');
+    ).toContain('bg-sidebar-accent');
   });
 
   it('in the current thread a topic chooses and an artifact opens', () => {

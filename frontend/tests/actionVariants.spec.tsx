@@ -83,8 +83,8 @@ describe('action variants', () => {
     renderActions([action('secondary', 'secondary')]);
 
     const classes = classesOf('secondary');
-    // Outlined, with the line the text-sized step gives an outline.
-    expect(classes).toContain('border-muted-foreground/40');
+    // Outlined with the control line (affordance rules: every button).
+    expect(classes).toContain('border-control');
     expect(classes).not.toContain('bg-primary');
   });
 

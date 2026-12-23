@@ -82,8 +82,8 @@ export default function SidebarHandle({ className }: { className?: string }) {
             'transition-opacity duration-150 hover:opacity-100 focus-visible:opacity-100',
             'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary',
             news.hot
-              ? 'border-primary/45 opacity-100'
-              : 'border-border opacity-45',
+              ? 'border-control opacity-100'
+              : 'border-control opacity-45',
             className
           )}
         >

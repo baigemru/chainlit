@@ -282,8 +282,8 @@ const Strip = ({
                 'has-[[role=tab]:focus-visible]:border-primary has-[[role=tab]:focus-visible]:ring-1 has-[[role=tab]:focus-visible]:ring-primary',
                 slot.closable ? 'pr-1' : 'pr-2.5',
                 isActive
-                  ? 'border-primary/45 bg-background text-foreground'
-                  : 'border-border text-muted-foreground hover:text-foreground'
+                  ? 'border-foreground/60 bg-accent text-foreground'
+                  : 'border-control text-muted-foreground hover:bg-accent hover:text-foreground'
               )}
             >
               <TabsTrigger

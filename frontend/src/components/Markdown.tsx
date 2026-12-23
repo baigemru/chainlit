@@ -162,7 +162,7 @@ const Markdown = ({
             return (
               <a
                 {...props}
-                className="text-primary hover:underline"
+                className="underline underline-offset-4 hover:decoration-2"
                 target="_blank"
               >
                 {children}

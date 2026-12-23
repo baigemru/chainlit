@@ -8,7 +8,7 @@ export default function SoonChip({ className }: { className?: string }) {
     <span
       data-soon-chip=""
       className={cn(
-        'shrink-0 rounded-full border border-border px-2 text-[11px] font-medium leading-[18px] text-muted-foreground',
+        'shrink-0 text-[11px] font-medium leading-[18px] text-muted-foreground',
         className
       )}
     >

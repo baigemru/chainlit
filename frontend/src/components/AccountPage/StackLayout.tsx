@@ -208,7 +208,7 @@ export default function StackLayout({
                 <Link
                   key={other.group}
                   {...link(firstOpen(other))}
-                  className="flex items-center gap-2 rounded-[10px] px-3 py-2 text-sm text-brand hover:bg-accent/60"
+                  className="flex items-center gap-2 rounded-[10px] px-3 py-2 text-sm hover:bg-accent/60"
                 >
                   <SlidersHorizontal className="size-4" />
                   {other.group}

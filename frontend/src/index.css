@@ -45,6 +45,13 @@ code {
     --border: 0 0% 90%;
     --input: 0 0% 90%;
     --ring: 340 92% 52%;
+    /* The outline of anything clickable: a step stronger than --border, which
+       stays for surfaces (cards, rules, tables). 54% grey is 3.5:1 on white
+       and 3.2:1 on --secondary -- WCAG 1.4.11's 3:1 for a control boundary. */
+    --control-border: 0 0% 54%;
+    /* Warnings (quota running out, not enough credits): amber, so it reads as
+       its own signal beside the crimson accent. */
+    --warning: 32 95% 36%;
     --chart-1: 12 76% 61%;
     --chart-2: 173 58% 39%;
     --chart-3: 197 37% 24%;
@@ -81,6 +88,9 @@ code {
     --border: 0 1% 26%;
     --input: 0 1% 26%;
     --ring: 340 92% 52%;
+    /* 48% grey: 3.8:1 on the background, 3.2:1 on a card. */
+    --control-border: 0 0% 48%;
+    --warning: 38 92% 60%;
     --chart-1: 220 70% 50%;
     --chart-2: 160 60% 45%;
     --chart-3: 30 80% 55%;
@@ -104,6 +114,84 @@ code {
   body {
     @apply bg-background text-foreground;
   }
+}
+
+/*
+ * Affordance classes for runtime custom elements (public/elements/*.jsx).
+ * Their Tailwind classes are not compiled, and inline styles cannot do
+ * :hover, so an element that wants "this is a button" takes one of these
+ * instead of restyling it locally. Plain CSS outside @layer: purge keeps it.
+ *   cl-control          -- outlined button / chip: border, hover, pointer
+ *   cl-control-primary  -- the one filled main action of a screen
+ *   cl-link             -- a link in text: always underlined, text colour
+ *   cl-row              -- a menu row: no border, hover and [data-active] fill
+ */
+.cl-control {
+  box-sizing: border-box;
+  border: 1px solid hsl(var(--control-border));
+  background: hsl(var(--card));
+  color: hsl(var(--foreground));
+  cursor: pointer;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s;
+}
+.cl-control:hover:not([aria-disabled='true']):not(:disabled) {
+  background: hsl(var(--accent));
+  border-color: hsl(var(--foreground) / 0.7);
+}
+.cl-control-primary {
+  border-color: hsl(var(--primary));
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  font-weight: 600;
+}
+.cl-control-primary:hover:not([aria-disabled='true']):not(:disabled) {
+  background: hsl(var(--primary) / 0.88);
+  border-color: hsl(var(--primary) / 0.88);
+}
+.cl-control[aria-disabled='true'],
+.cl-control:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.cl-link {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.cl-link:hover {
+  text-decoration-thickness: 2px;
+}
+.cl-row {
+  box-sizing: border-box;
+  border: 0;
+  background: transparent;
+  color: hsl(var(--foreground));
+  cursor: pointer;
+  transition: background-color 0.12s;
+}
+.cl-row:hover:not([aria-disabled='true']),
+.cl-row[data-active='true'] {
+  background: hsl(var(--accent));
+}
+.cl-row[data-active='true'] {
+  font-weight: 600;
+}
+.cl-row[aria-disabled='true'] {
+  cursor: default;
+  color: hsl(var(--muted-foreground));
+}
+.cl-control:focus-visible,
+.cl-row:focus-visible,
+.cl-link:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
 }
 
 @keyframes loading-shimmer {

@@ -79,7 +79,7 @@ export default function AddressChip({ className }: { className?: string }) {
         className={cn(
           'relative inline-flex h-7 min-w-0 max-w-full items-center rounded-full border text-xs',
           label
-            ? 'border-primary/40 bg-primary/10 font-medium text-primary'
+            ? 'border-border bg-secondary font-medium text-foreground'
             : 'border-border bg-transparent text-muted-foreground'
         )}
       >

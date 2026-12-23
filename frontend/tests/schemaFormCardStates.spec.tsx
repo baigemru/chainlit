@@ -203,12 +203,12 @@ describe('a card in a state', () => {
     const cancel = screen.getByRole('button', { name: 'Отменить' });
 
     expect(pay.className).toContain('bg-primary');
-    expect(pay.className).not.toContain('border-input');
+    expect(pay.className).not.toContain('border-control');
     // No variant is the outlined button every action had before the key.
-    expect(renew.className).toContain('border-input');
+    expect(renew.className).toContain('border-control');
     expect(renew.className).not.toContain('bg-primary');
     expect(cancel.className).toContain('hover:bg-accent');
-    expect(cancel.className).not.toContain('border-input');
+    expect(cancel.className).not.toContain('border-control');
     expect(cancel.className).not.toContain('bg-primary');
   });
 

@@ -52,9 +52,10 @@ export default function ListLayout({
                 aria-current={active ? 'page' : undefined}
                 className={cn(
                   'flex shrink-0 gap-3 rounded-[12px] border p-3 text-left max-md:items-center max-md:rounded-full max-md:px-3 max-md:py-2',
-                  active
-                    ? 'border-primary/60 bg-primary/10'
-                    : 'border-transparent hover:bg-accent/60',
+                  // A menu row: no outline, the chosen one is a fill, not the
+                  // accent colour (panda's affordance rules).
+                  'border-transparent',
+                  active ? 'bg-accent' : 'hover:bg-accent/60',
                   tab.soon && 'cursor-default text-muted-foreground'
                 )}
               >
@@ -62,7 +63,7 @@ export default function ListLayout({
                   name={tab.icon || 'settings-2'}
                   className={cn(
                     'mt-0.5 size-4 shrink-0 text-muted-foreground',
-                    active && 'text-brand'
+                    active && 'text-foreground'
                   )}
                 />
                 <span className="flex min-w-0 flex-1 flex-col gap-1">

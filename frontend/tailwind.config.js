@@ -54,6 +54,7 @@ export default {
         },
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
+        control: 'hsl(var(--control-border))',
         ring: 'hsl(var(--ring))',
         chart: {
           1: 'hsl(var(--chart-1))',

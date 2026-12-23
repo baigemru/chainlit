@@ -45,16 +45,17 @@ describe('button sizes', () => {
     expect(c).not.toContain('text-sm');
   });
 
-  it('gives the outline a visible line at the text-sized steps only', () => {
-    for (const size of ['compact', 'xs'] as const) {
-      const c = classes({ size, variant: 'outline' });
-      expect(c).toContain('border-muted-foreground/40');
-      expect(c).not.toContain('border-input');
+  it('outlines every outline and secondary button with the control line', () => {
+    for (const size of ['compact', 'xs', 'sm', 'default'] as const) {
+      for (const variant of ['outline', 'secondary'] as const) {
+        const c = classes({ size, variant });
+        expect(c).toContain('border-control');
+        expect(c).not.toContain('border-input');
+      }
     }
-    // shadcn's sizes keep shadcn's outline.
-    expect(classes({ size: 'sm', variant: 'outline' })).toContain(
-      'border-input'
-    );
+    // A link is underlined at rest and is not the accent colour.
+    expect(classes({ variant: 'link' })).toContain('underline');
+    expect(classes({ variant: 'link' })).not.toContain('text-primary');
   });
 
   it('weights the accented button at the text-sized steps only', () => {

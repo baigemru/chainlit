@@ -55,7 +55,7 @@ export function StatusBadge({ status }: { status: IArtifactStatus }) {
       className={cn(
         'shrink-0 rounded-full border px-1.5 text-[10.5px] leading-4',
         status === 'ready' && 'border-success/40 text-success',
-        status === 'running' && 'border-primary/40 text-primary',
+        status === 'running' && 'border-border text-foreground',
         status === 'partial' && 'border-warning/40 text-warning',
         status === 'failed' && 'border-destructive/50 text-destructive'
       )}
@@ -105,7 +105,7 @@ export default function ArtifactRegistry({
         className={cn(
           'flex min-w-0 items-center gap-1 rounded-lg border bg-card',
           INDENT[Math.min(depth, INDENT.length - 1)],
-          on ? 'border-primary/45 bg-primary/5' : 'border-border'
+          on ? 'border-foreground/40 bg-accent' : 'border-border'
         )}
       >
         <button
@@ -175,10 +175,10 @@ export default function ArtifactRegistry({
               onClick={() => onSelect(topic.id)}
               className={cn(
                 'flex min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm font-semibold hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary',
-                on && 'bg-primary/5 text-primary'
+                on && 'bg-accent'
               )}
             >
-              <span className="shrink-0 rounded bg-primary/10 px-1 font-mono text-[10.5px] text-primary">
+              <span className="shrink-0 rounded bg-muted px-1 font-mono text-[10.5px] text-foreground">
                 {topic.id}
               </span>
               <span className="truncate">{topic.title}</span>

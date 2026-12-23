@@ -367,14 +367,14 @@ describe('the tab strip', () => {
       .querySelector(`#side-view-tabs [role="tab"][id$="-${id}"]`)!
       .closest('span.rounded-full') as HTMLElement;
 
-  it('draws each tab as a pill, the active one outlined in the accent', () => {
+  it('draws each tab as an outlined pill, the active one filled, no accent', () => {
     state = two();
 
     mount();
 
-    expect(pill('cards').className).toContain('border-primary/45');
-    expect(pill('report').className).not.toContain('border-primary/45');
-    expect(pill('report').className).toContain('border-border');
+    expect(pill('cards').className).toContain('bg-accent');
+    expect(pill('cards').className).toContain('border-foreground/60');
+    expect(pill('report').className).toContain('border-control');
   });
 
   it('puts the close button inside the pill, beside the trigger', () => {

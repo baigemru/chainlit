@@ -52,13 +52,14 @@ export const starterVariants = cva('', {
   },
   compoundVariants: [
     // A highlighted tile is the one the section wants pressed, not a banner:
-    // it says so with the accent on its border and its label. Filling it —
+    // it says so with a heavier border and label, not the accent colour
+    // (the accent is for the one filled main action of a screen). Filling it —
     // which it used to do, at full width and one to a line — made two equal
     // offers into one advertisement and threw the section's grid away.
     {
       layout: 'tiles',
       highlight: true,
-      class: 'border-primary/60 text-primary hover:text-primary'
+      class: 'border-foreground/60 font-semibold'
     },
     {
       layout: 'plates',

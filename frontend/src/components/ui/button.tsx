@@ -11,12 +11,17 @@ const buttonVariants = cva(
         default: 'bg-primary text-primary-foreground hover:bg-primary/90',
         destructive:
           'bg-destructive text-destructive-foreground hover:bg-destructive/90',
+        // Every button is outlined (panda's affordance rules): a control
+        // must look pressable at rest, not only on hover. --control-border is
+        // a step stronger than --border, which stays for surfaces.
         outline:
-          'border border-input bg-background hover:bg-accent hover:text-accent-foreground',
+          'border border-control bg-background hover:border-foreground/70 hover:bg-accent hover:text-accent-foreground',
         secondary:
-          'bg-secondary text-secondary-foreground hover:bg-secondary/80',
+          'border border-control bg-secondary text-secondary-foreground hover:border-foreground/70 hover:bg-accent',
         ghost: 'hover:bg-accent hover:text-accent-foreground',
-        link: 'text-primary underline-offset-4 hover:underline'
+        // A link reads as a link by its underline, not by the accent colour:
+        // colour is for the one main action of a screen.
+        link: 'text-foreground underline underline-offset-4 hover:decoration-2'
       },
       size: {
         default: 'h-10 px-4 py-2',
@@ -43,16 +48,7 @@ const buttonVariants = cva(
         xs: 'h-auto gap-1 rounded-[7px] px-2 py-[3px] text-[11px] leading-4 [&_svg]:size-3'
       }
     },
-    // At the text-sized steps the outline's `border-input` is the colour of
-    // the surface it sits on, and a secondary button reads as loose text.
-    // The mockup's secondary has a line a step stronger than the fill; the
-    // accented one is a step heavier. The shadcn sizes keep shadcn's look.
     compoundVariants: [
-      {
-        variant: 'outline',
-        size: ['compact', 'xs'],
-        className: 'border-muted-foreground/40'
-      },
       {
         variant: 'default',
         size: ['compact', 'xs'],

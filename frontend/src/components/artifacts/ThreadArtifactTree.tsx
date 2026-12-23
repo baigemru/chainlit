@@ -110,14 +110,14 @@ export function ThreadArtifactTreeView({
         title={item.node.summary || undefined}
         className={cn(
           'ml-2.5 flex min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-left text-[11px] text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
-          on && 'bg-primary/10 text-primary ring-1 ring-inset ring-primary/40'
+          on && 'bg-sidebar-accent font-semibold text-sidebar-accent-foreground'
         )}
       >
         <span className="min-w-0 flex-1 truncate">
           <span
             className={cn(
               'mr-1 font-mono text-[10px] font-bold',
-              on ? 'text-primary' : 'text-sidebar-foreground'
+              on ? 'text-sidebar-accent-foreground' : 'text-sidebar-foreground'
             )}
           >
             {item.node.id}
@@ -161,8 +161,7 @@ export function ThreadArtifactTreeView({
               onClick={() => onTopic(topic.id)}
               className={cn(
                 'flex min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-left text-[11px] font-semibold text-sidebar-foreground hover:bg-sidebar-accent',
-                on &&
-                  'bg-primary/10 text-primary ring-1 ring-inset ring-primary/40'
+                on && 'bg-sidebar-accent text-sidebar-accent-foreground'
               )}
             >
               <span className="min-w-0 flex-1 truncate">

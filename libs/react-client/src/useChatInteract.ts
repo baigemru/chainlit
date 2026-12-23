@@ -22,7 +22,8 @@ import {
   sessionDescriptorState,
   sessionIdState,
   tasklistState,
-  threadIdToResumeState
+  threadIdToResumeState,
+  threadResumedState
 } from 'src/state';
 import { IFileRef, IStep } from 'src/types';
 import { addMessage } from 'src/utils/message';
@@ -77,6 +78,7 @@ const useChatInteract = () => {
   const setSessionId = useSetRecoilState(sessionIdState);
 
   const setFirstUserInteraction = useSetRecoilState(firstUserInteraction);
+  const setThreadResumed = useSetRecoilState(threadResumedState);
   const setLoading = useSetRecoilState(loadingState);
   const setAccepting = useSetRecoilState(acceptingState);
   const setMessages = useSetRecoilState(messagesState);
@@ -126,6 +128,7 @@ const useChatInteract = () => {
       // (and possibly an awaitingReply lock) forever.
       setAskUser(undefined);
       setFirstUserInteraction(undefined);
+      setThreadResumed(false);
       setProtocolError(undefined);
       setMessages([]);
       setElements([]);
@@ -155,6 +158,7 @@ const useChatInteract = () => {
       setSessionId,
       setAskUser,
       setFirstUserInteraction,
+      setThreadResumed,
       setProtocolError,
       setMessages,
       setElements,

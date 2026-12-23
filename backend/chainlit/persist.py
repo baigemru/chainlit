@@ -433,12 +433,30 @@ async def name_thread(name: str, session: Optional["Session"] = None) -> None:
         await open_thread(session, name)
         return
     writer = writer_of(session)
+    if writer is None and _has_database():
+        # A database and no writer: the session was torn down (a new chat,
+        # a closed detached scope) under a task that outlived it. Say so --
+        # silence here once lost names for good; the caller should enter
+        # the thread anew (``cl.host.in_thread``) from a fresh context.
+        logger.warning(
+            "name_thread: session %s has no writer for thread %s; name %r dropped",
+            session.id,
+            session.thread_id,
+            name,
+        )
+        return
     if writer is not None and session.thread_id:
         if await _named_by_user(writer, session.thread_id):
             return
         writer.submit(PatchThread(session.thread_id, ThreadPatch(name=name)))
         await writer.written()
     Emitter(session).thread_renamed(name)
+
+
+def _has_database() -> bool:
+    from chainlit.runner import _current
+
+    return _current is not None and _current.persistence is not None
 
 
 async def _named_by_user(writer: SessionWriter, thread_id: str) -> bool:

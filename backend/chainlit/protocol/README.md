@@ -1,7 +1,7 @@
 # `chainlit.protocol`
 
 The typed wire protocol for the Litestar rebuild: **52 socket.io event names
-with opaque dict payloads → two `msgspec` tagged unions**, 26 server tags and
+with opaque dict payloads → two `msgspec` tagged unions**, 27 server tags and
 8 client tags, both discriminated on `t`.
 
 The counts used to be 36 and 17 — one tag per old event. The consumer audit
@@ -25,7 +25,7 @@ payloads.py   Step, StepPatch, Wait, Element (union), Action,
               Feedback, SidebarSlotRef, ArtifactAddress, ArtifactTopic,
               ArtifactNode, ArtifactCard, ArtifactFact, ArtifactThumb,
               ArtifactLimits, ArtifactCount
-server.py     ServerMsg  — 26 branches, tag_field="t"
+server.py     ServerMsg  — 27 branches, tag_field="t"
 client.py     ClientMsg  — 8 branches, tag_field="t"
 codec.py      encode/decode, CloseCode, ErrorCode
 ```
@@ -39,7 +39,7 @@ and download were already HTTP, so nothing left on this wire carries
 
 ## Server → client
 
-37 old events → 26 tags (four collapsed pairs, six new messages,
+37 old events → 27 tags (four collapsed pairs, seven new messages,
 fourteen names retired with the features behind them).
 
 | Old event              | New tag                             | Note                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |

@@ -766,7 +766,7 @@ conversation is not, and the queue is kept for the reconnect.
 
 ## 4. Wire protocol
 
-Full map in **`backend/chainlit/protocol/README.md`**. 26 server tags, 8 client tags, msgspec
+Full map in **`backend/chainlit/protocol/README.md`**. 27 server tags, 8 client tags, msgspec
 tagged unions discriminated on `t`, JSON text frames only (no binary branch — audio is gone,
 files are HTTP).
 

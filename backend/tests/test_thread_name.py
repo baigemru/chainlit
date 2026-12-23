@@ -183,3 +183,28 @@ def test_a_thread_called_resume_is_not_a_resume(
     [opened] = [f for f in frames if f["t"] == "thread.first_interaction"]
     assert opened["interaction"] == "resume"
     assert not opened.get("resume")
+
+
+async def test_a_torn_down_session_says_the_name_was_dropped(
+    caplog: Any, monkeypatch: Any
+) -> None:
+    """Fable 24.12: a background task outliving its session (a new chat, a
+    closed detached scope) named the thread into the void without a word,
+    and the frame went to nobody. Now it says so and sends nothing."""
+    from types import SimpleNamespace
+
+    from chainlit import persist
+
+    sent: List[Any] = []
+    gone = SimpleNamespace(
+        id="s-gone",
+        thread_id="t-1",
+        first_interaction="Wooden toys",
+        writer=None,
+        send=sent.append,
+    )
+    monkeypatch.setattr(persist, "_has_database", lambda: True)
+    with caplog.at_level("WARNING"):
+        await persist.name_thread("Wooden rainbow stacker", gone)  # type: ignore[arg-type]
+    assert sent == []
+    assert "name 'Wooden rainbow stacker' dropped" in caplog.text

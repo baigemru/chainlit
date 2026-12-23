@@ -474,6 +474,9 @@ describe('the balance lives in «Лимиты» when the chip has sections', () 
     // … and still a button: the item's own px-2 / p-0 must not win.
     expect(topup.className).toMatch(/\bpx-3\b/);
     expect(topup.className).not.toMatch(/\bpx-2\b|\bp-0\b/);
+    // A link, not a row of text: the pointer the rest of the buttons show.
+    expect(topup.className).toMatch(/\bcursor-pointer\b/);
+    expect(topup.className).not.toMatch(/\bcursor-default\b/);
   });
 
   it('leads the top-up to the cabinet layer in the same window', () => {

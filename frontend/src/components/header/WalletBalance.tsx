@@ -43,7 +43,7 @@ export default function WalletBalance({
     button && inMenu ? (
       <DropdownMenuItem
         asChild
-        className="h-9 rounded-md px-3 py-0 focus:bg-primary/90 focus:text-primary-foreground"
+        className="h-9 cursor-pointer rounded-md px-3 py-0 focus:bg-primary/90 focus:text-primary-foreground"
       >
         {button}
       </DropdownMenuItem>

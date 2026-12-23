@@ -375,12 +375,38 @@ class TestUserOps:
         assert apply_user_op(session, op(session, op="hide")) is False
         assert since(session, furnished) == []
 
-    async def test_every_mutation_moves_the_revision(self, session):
+    async def test_a_silent_scalar_leaves_the_revision_where_the_client_has_it(
+        self, session
+    ):
+        """The client does not move its revision for its own move, so neither
+        does the server: a structural move, answered with a frame, does."""
         before = session.sidebar.rev
         apply_user_op(session, op(session, op="hide"))
-        assert session.sidebar.rev == before + 1
+        assert session.sidebar.rev == before
         apply_user_op(session, op(session, op="close", slot="cards"))
-        assert session.sidebar.rev == before + 2
+        assert session.sidebar.rev == before + 1
+
+    async def test_open_is_two_scalars_on_one_revision_and_both_are_silent(
+        self, session, furnished
+    ):
+        """A tap on an artifact's title: ``activate`` then ``show``, both
+        quoting the screen the tap was made on. On a phone the panel had just
+        been put away by the client itself (``hide``, also silent)."""
+        rev = session.sidebar.rev
+        assert apply_user_op(session, op(op="hide", rev=rev)) is False
+        assert apply_user_op(session, op(op="activate", slot="cards", rev=rev)) is False
+        assert apply_user_op(session, op(op="show", rev=rev)) is False
+        assert since(session, furnished) == []
+        assert session.sidebar.visible is True
+        assert session.sidebar.active == "cards"
+
+    async def test_a_stale_scalar_moves_the_revision_past_the_frame_in_flight(
+        self, session
+    ):
+        session.sidebar.hide()  # the application's, with its frame on the way
+        stale = session.sidebar.rev - 1
+        assert apply_user_op(session, op(op="show", rev=stale)) is True
+        assert session.sidebar.rev > stale + 1
 
     async def test_the_frame_carries_the_revision_it_states(self, session):
         from chainlit.ws.sidebar import state_frame

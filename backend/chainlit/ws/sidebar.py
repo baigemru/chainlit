@@ -599,16 +599,26 @@ def apply_user_op(session: "Session", message: "SidebarUser") -> bool:
     # Read before the mutation: what the client knew when it acted.
     current = message.rev == sidebar.rev
 
-    if op == "hide":
-        sidebar.hide()
+    if op in ("hide", "show", "activate"):
+        if op == "hide":
+            sidebar.hide()
+        elif op == "show":
+            sidebar.show()
+        elif not sidebar.activate(message.slot or ""):
+            # A refusal, not silence: the slot the client thinks it is on
+            # does not exist, so it is showing something the server is not.
+            return True
+        if current:
+            # Silent, and so at the same number: the client has made this
+            # move itself and does not move its own revision for it. A bump
+            # here would make its *next* move look stale -- "open" is an
+            # ``activate`` and a ``show`` quoting one revision -- and answer
+            # it with the whole state, the middle of which (still hidden)
+            # lands first; a phone then reads the frame after it as the
+            # server raising the panel and puts it away again
+            # (``ws/artifacts.apply_user_op`` keeps its address the same way).
+            sidebar.rev = message.rev
         return not current
-    if op == "show":
-        sidebar.show()
-        return not current
-    if op == "activate":
-        # A refusal, not silence: the slot the client thinks it is on does
-        # not exist, so it is showing something the server is not.
-        return not sidebar.activate(message.slot or "") or not current
 
     if op == "close":
         slot = sidebar.slot(message.slot or "")

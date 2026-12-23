@@ -28,6 +28,10 @@ class Feed(msgspec.Struct):
     note: str = ""
 
 
+class Store(msgspec.Struct):
+    seen: int = 0
+
+
 class Account(msgspec.Struct):
     plan: Annotated[Plan, Meta(extra_json_schema={"x-group": "Кабинет"})] = (
         msgspec.field(default_factory=Plan)
@@ -38,6 +42,9 @@ class Account(msgspec.Struct):
     feed: Annotated[
         Feed, Meta(extra_json_schema={"x-group": "Кабинет", "x-soon": True})
     ] = msgspec.field(default_factory=Feed)
+    store: Annotated[Store, Meta(extra_json_schema={"x-widget": "hidden"})] = (
+        msgspec.field(default_factory=Store)
+    )
 
 
 def ui(sections, account=True):
@@ -59,6 +66,11 @@ def test_a_typo_is_named():
 def test_a_section_marked_soon_counts_as_unknown():
     """The client draws no ``x-soon`` section in «Лимиты» either."""
     assert unknown_wallet_sections(ui(["plan", "feed"]), Account) == ["feed"]
+
+
+def test_a_hidden_struct_counts_as_unknown():
+    """A hidden Struct is the application's storage, not a section."""
+    assert unknown_wallet_sections(ui(["plan", "store"]), Account) == ["store"]
 
 
 def test_every_name_is_unknown_without_an_account():

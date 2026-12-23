@@ -2,6 +2,7 @@ import { cn } from '@/lib/utils';
 
 import { Translator } from '@/components/i18n';
 import { Button } from '@/components/ui/button';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 
 import { useWallet } from '@/hooks/useWallet';
 
@@ -9,13 +10,46 @@ import { useWallet } from '@/hooks/useWallet';
  * «Баланс / 112 кредитов / [Пополнить]»: the one drawing of the balance,
  * in the user menu or at the top of «Лимиты», whichever the app chose.
  *
- * The top-up is a plain button, not a menu item: `DropdownMenuItem asChild`
- * hands its own classes down through the Slot, and tailwind-merge let its
- * `p-0` win over the button's `px-3` -- the label ran edge to edge.
+ * In a dropdown (`inMenu`) the top-up is a menu item, so the arrow keys
+ * reach it like every other row. `DropdownMenuItem asChild` hands the item's
+ * classes down through the Slot, where tailwind-merge lets them win over the
+ * button's: its `px-2 py-2.5` (or an earlier `p-0`) ran the label edge to
+ * edge. So the item is given the button's own box back explicitly. In
+ * «Лимиты» and the phone sheet it is a plain button.
  */
-export default function WalletBalance({ onDone }: { onDone: () => void }) {
+export default function WalletBalance({
+  onDone,
+  inMenu = false
+}: {
+  onDone: () => void;
+  inMenu?: boolean;
+}) {
   const { wallet, label } = useWallet();
   if (!wallet) return null;
+
+  const button = wallet.topup_url ? (
+    <Button asChild size="sm" className="shrink-0" data-user-menu-topup="">
+      <a
+        href={wallet.topup_url}
+        target={wallet.topup_target}
+        rel="noopener noreferrer"
+        onClick={() => onDone()}
+      >
+        {wallet.topup_label || <Translator path="navigation.user.menu.topup" />}
+      </a>
+    </Button>
+  ) : null;
+  const topup =
+    button && inMenu ? (
+      <DropdownMenuItem
+        asChild
+        className="h-9 rounded-md px-3 py-0 focus:bg-primary/90 focus:text-primary-foreground"
+      >
+        {button}
+      </DropdownMenuItem>
+    ) : (
+      button
+    );
 
   return (
     <div
@@ -40,20 +74,7 @@ export default function WalletBalance({ onDone }: { onDone: () => void }) {
           <span className="text-xs text-muted-foreground">{label.note}</span>
         ) : null}
       </div>
-      {wallet.topup_url ? (
-        <Button asChild size="sm" className="shrink-0" data-user-menu-topup="">
-          <a
-            href={wallet.topup_url}
-            target={wallet.topup_target}
-            rel="noopener noreferrer"
-            onClick={() => onDone()}
-          >
-            {wallet.topup_label || (
-              <Translator path="navigation.user.menu.topup" />
-            )}
-          </a>
-        </Button>
-      ) : null}
+      {topup}
     </div>
   );
 }

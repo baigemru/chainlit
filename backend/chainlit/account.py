@@ -604,7 +604,7 @@ def unknown_wallet_sections(ui: Any, cls: Optional[Type[msgspec.Struct]]) -> Lis
     opens the user menu as before. But a typo would otherwise pass unseen,
     so startup logs what this returns. With no account to show -- none
     registered, or ``[UI.account]`` absent or off -- every name is unknown;
-    so is a section marked ``x-soon``.
+    so is a section marked ``x-soon`` and a hidden Struct.
     """
     wallet = getattr(ui, "wallet", None)
     names = list(getattr(wallet, "sections", None) or [])
@@ -613,17 +613,20 @@ def unknown_wallet_sections(ui: Any, cls: Optional[Type[msgspec.Struct]]) -> Lis
     account = getattr(ui, "account", None)
     if cls is None or account is None or not account.enabled:
         return names
-    # The client drops an ``x-soon`` section from «Лимиты» as well, so for
-    # the chip it is as absent as a typo. The mark sits on the property,
-    # layered over the ``$ref`` (``schema_of`` -- what the client reads).
+    # The client drops an ``x-soon`` section from «Лимиты» as well, and a
+    # hidden Struct is no section at all, so for the chip either is as absent
+    # as a typo. The marks sit on the property, layered over the ``$ref``
+    # (``schema_of`` -- what the client reads).
     schema = schema_of(cls)
     ref = str(schema.get("$ref", "")).rsplit("/", 1)[-1]
     root = schema.get("$defs", {}).get(ref, schema)
     properties = root.get("properties", {})
+
+    def drawn(prop: Dict[str, Any]) -> bool:
+        return prop.get("x-soon") is not True and prop.get("x-widget") != "hidden"
+
     return [
-        name
-        for name in names
-        if name not in properties or properties[name].get("x-soon") is True
+        name for name in names if name not in properties or not drawn(properties[name])
     ]
 
 

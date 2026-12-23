@@ -133,16 +133,20 @@ interface BodyProps {
   /** Rows are dropdown items (keyboard, close on pick) or plain buttons (sheet). */
   inMenu: boolean;
   onDone: () => void;
+  /** The header's overflow menu: no chip there, so no «Лимиты» either. */
+  collapsed?: boolean;
 }
 
-function MenuBody({ inMenu, onDone }: BodyProps) {
+function MenuBody({ inMenu, onDone, collapsed = false }: BodyProps) {
   const { user, logout } = useAuth();
   const { config } = useConfig();
   const navigate = useNavigate();
   const openHref = useOpenHref();
   const badge = useRecoilValue(accountBadgeState);
   const { label } = useWallet();
-  const limits = useWalletSections().length > 0;
+  // The balance and the plan move to «Лимиты» behind the chip -- unless
+  // there is no chip to reach them by.
+  const limits = useWalletSections().length > 0 && !collapsed;
 
   if (!user) return null;
   const displayName = user.display_name || user.identifier;
@@ -206,7 +210,7 @@ function MenuBody({ inMenu, onDone }: BodyProps) {
 
       {/* With `[UI.wallet] sections` the balance and the plan live in
           «Лимиты» behind the credits chip; here they would be said twice. */}
-      {!limits ? <WalletBalance onDone={onDone} /> : null}
+      {!limits ? <WalletBalance inMenu={inMenu} onDone={onDone} /> : null}
 
       {label?.plan && !limits
         ? row(
@@ -394,7 +398,7 @@ function WalletChip({ onOpen }: { onOpen: () => void }) {
         align="end"
         data-wallet-popover=""
         aria-label={t('account.limits.title')}
-        className="max-h-[calc(100svh-5rem)] w-[380px] overflow-y-auto p-4"
+        className="max-h-[var(--radix-popover-content-available-height)] w-[380px] overflow-y-auto p-4"
       >
         {body()}
       </PopoverContent>
@@ -419,7 +423,7 @@ export default function UserNav({ collapsed }: Props) {
   };
 
   if (collapsed) {
-    return <MenuBody inMenu onDone={() => undefined} />;
+    return <MenuBody inMenu collapsed onDone={() => undefined} />;
   }
 
   const avatar = (

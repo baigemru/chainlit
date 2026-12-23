@@ -80,6 +80,12 @@ const Open = createContext<{
   set?: (open: boolean) => void;
 }>({ open: false });
 
+const { ItemSlot, itemClasses } = await vi.hoisted(async () => {
+  const slot = await vi.importActual<any>('@radix-ui/react-slot');
+  const utils = await vi.importActual<any>('@/lib/utils');
+  return { ItemSlot: slot.Slot, itemClasses: utils.cn };
+});
+
 vi.mock('@/components/ui/dropdown-menu', () => ({
   DropdownMenu: ({ children, open, onOpenChange }: any) => (
     <Open.Provider value={{ open, set: onOpenChange }}>
@@ -93,6 +99,8 @@ vi.mock('@/components/ui/dropdown-menu', () => ({
   DropdownMenuContent: ({ children }: any) =>
     useContext(Open).open ? <div data-testid="menu">{children}</div> : null,
   DropdownMenuSeparator: () => <hr />,
+  // `asChild` the way radix does it: the item's classes, its own base first,
+  // go down through a Slot onto the child, where the child merges them.
   DropdownMenuItem: ({
     children,
     onSelect,
@@ -101,7 +109,13 @@ vi.mock('@/components/ui/dropdown-menu', () => ({
     ...rest
   }: any) =>
     asChild ? (
-      children
+      <ItemSlot
+        data-menu-item=""
+        className={itemClasses('px-2 py-2.5 rounded-sm', className)}
+        {...rest}
+      >
+        {children}
+      </ItemSlot>
     ) : (
       <div {...rest} onClick={() => onSelect?.()}>
         {children}
@@ -448,20 +462,62 @@ describe('the balance lives in «Лимиты» when the chip has sections', () 
     expect(menu.querySelector('[data-user-menu-row="plan"]')).not.toBeNull();
   });
 
+  it('keeps the top-up a menu item in the avatar menu, its padding kept', () => {
+    configure(WALLET);
+    mount();
+    fireEvent.click(document.querySelector('#user-nav-button')!);
+    const topup = screen
+      .getByTestId('menu')
+      .querySelector<HTMLAnchorElement>('[data-user-menu-topup]')!;
+    // Reachable by the arrow keys like every other row of the menu …
+    expect(topup.hasAttribute('data-menu-item')).toBe(true);
+    // … and still a button: the item's own px-2 / p-0 must not win.
+    expect(topup.className).toMatch(/\bpx-3\b/);
+    expect(topup.className).not.toMatch(/\bpx-2\b|\bp-0\b/);
+  });
+
+  it('keeps the top-up a plain button in «Лимиты»', () => {
+    configure({ ...WALLET, sections: ['plan'] });
+    mount();
+    fireEvent.click(chip());
+    const topup = limits()!.querySelector('[data-user-menu-topup]')!;
+    expect(topup.hasAttribute('data-menu-item')).toBe(false);
+  });
+
+  it('keeps the balance and the plan row in the collapsed header menu', () => {
+    configure({ ...WALLET, sections: ['plan'] });
+    render(
+      <MemoryRouter initialEntries={['/thread/t1']}>
+        <UserNav collapsed />
+      </MemoryRouter>
+    );
+    // The collapsed header has no chip: the overflow menu is the only way.
+    expect(document.querySelector('[data-user-menu-wallet]')).not.toBeNull();
+    expect(
+      document.querySelector('[data-user-menu-row="plan"]')
+    ).not.toBeNull();
+  });
+
   it('draws one balance block, the same in both places', () => {
     configure(WALLET);
     const { unmount } = mount();
     fireEvent.click(document.querySelector('#user-nav-button')!);
-    const inMenu = document.querySelector('[data-user-menu-wallet]')!.outerHTML;
+    // The top-up differs on purpose (a menu item in the menu); the rest of
+    // the block is the one drawing.
+    const block = () => {
+      const copy = document
+        .querySelector('[data-user-menu-wallet]')!
+        .cloneNode(true) as HTMLElement;
+      copy.querySelector('[data-user-menu-topup]')!.remove();
+      return copy.outerHTML;
+    };
+    const inMenu = block();
     unmount();
 
     configure({ ...WALLET, sections: ['plan'] });
     mount();
     fireEvent.click(chip());
-    const inLimits = document.querySelector(
-      '[data-user-menu-wallet]'
-    )!.outerHTML;
-    expect(inLimits).toBe(inMenu);
+    expect(block()).toBe(inMenu);
   });
 });
 

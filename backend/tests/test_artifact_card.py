@@ -638,3 +638,24 @@ async def test_a_turn_whose_first_frame_fails_is_not_left_open(
         assert cl.context.current_step is None
 
     assert session.open_turns == {}
+
+
+async def test_with_no_turn_the_card_stands_beside_the_lines_of_the_open_step(
+    ctx: Any, session: Session
+) -> None:
+    """No turn (a button's callback): the card has no turn to climb to, so it
+    takes the open step, the one the callback's messages take -- card and
+    reply stay siblings, in the order they were made."""
+    async with cl.Step(name="search", type="tool") as tool:
+        await cl.Artifacts.upsert("A1", topic="T1", kind="k", title="x", card=RUNNING)
+        await cl.Message(content="Found").send()
+
+    lines = [
+        f.step
+        for f in wire(session)
+        if isinstance(f, StepUpsert) and f.step.type == "assistant_message"
+    ]
+    assert [(s.artifact, s.parent_id) for s in lines] == [
+        ("A1", tool.id),
+        (None, tool.id),
+    ]

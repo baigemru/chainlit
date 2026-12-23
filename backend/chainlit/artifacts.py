@@ -353,8 +353,10 @@ def _send_card_step(node: ArtifactNode) -> None:
     """Put the card in the feed: a step that names the artifact and nothing more.
 
     After the state frame, which is what the client draws it from. Placed
-    by the same chain as ``cl.Message`` (``chainlit.context.local_steps``),
-    but not one: a message would be fed to ``chat_context``. The row carries the
+    off the same chain as ``cl.Message`` (``chainlit.context.local_steps``),
+    one level higher: under the open turn rather than a tool step inside it
+    (the open step when there is no turn). Not a message: that would be fed
+    to ``chat_context``. The row carries the
     mark in its metadata, the wire carries ``artifact``; neither carries the
     card.
     """

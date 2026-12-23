@@ -317,8 +317,10 @@ class Session:
         self.current_task: Optional["asyncio.Task[Any]"] = None
         self.thread_ready_task: Optional["asyncio.Task[Any]"] = None
 
-        #: The ``on_message`` runs answering a message right now, by step id.
-        #: More than one when a message arrives beside a background turn.
+        #: The turns open right now -- ``on_message``/``on_chat_start`` runs,
+        #: by step id; ``Step`` registers each as it opens and drops it as
+        #: it closes. More than one when a message arrives beside a
+        #: background turn.
         #: Read only by ``in_thread(turn=...)``: code outside the turn's own
         #: task -- an operation the agent called over HTTP, the run's
         #: webhook -- names the turn it belongs to, and draws into it while

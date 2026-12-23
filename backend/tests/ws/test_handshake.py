@@ -551,3 +551,35 @@ async def test_a_live_memory_is_not_overwritten_by_storage() -> None:
     await restore(session, thread_store=store)
 
     assert [item.step.id for item in queued(session, StepUpsert)] == ["live"]
+
+
+async def test_a_snapshot_draws_the_transcript_not_the_stored_rows() -> None:
+    """One builder for a reload: the snapshot's steps are the transcript's
+    (the turn and its lines, no tool machinery, re-hung by
+    ``_transcript_of``), so the first screen of a cold resume and every F5
+    after it draw one tree."""
+    from chainlit.protocol.server import ThreadResume
+
+    session = make("s1")
+    session.transcript = [
+        TranscriptEntry(step=StepPayload(id="ask", type="user_message")),
+        TranscriptEntry(step=StepPayload(id="run", type="run", parent_id="ask")),
+        TranscriptEntry(step=StepPayload(id="line", parent_id="run")),
+    ]
+    stored = [
+        {"id": "ask", "type": "user_message"},
+        {"id": "run", "type": "run", "parentId": "ask"},
+        {"id": "tool", "type": "tool", "parentId": "run"},
+        {"id": "line", "type": "assistant_message", "parentId": "tool"},
+    ]
+
+    await restore(session, resumed_thread={"id": "t1", "steps": stored})
+
+    [frame] = [
+        f for f in session.outbound.pending_frames if isinstance(f, ThreadResume)
+    ]
+    assert [(s.id, s.parent_id) for s in frame.thread.steps] == [
+        ("ask", None),
+        ("run", "ask"),
+        ("line", "run"),
+    ]

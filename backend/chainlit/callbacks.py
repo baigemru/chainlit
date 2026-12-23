@@ -28,7 +28,6 @@ from msgspec import Struct
 from chainlit.account import AccountActionResult, register as register_account
 from chainlit.action import Action
 from chainlit.config import config
-from chainlit.context import context
 from chainlit.message import Message
 from chainlit.oauth_providers import get_configured_oauth_providers
 from chainlit.protocol.payloads import ArtifactAddress
@@ -166,17 +165,10 @@ def on_message(func: Callable) -> Callable:
     async def with_parent_id(message: Message):
         async with Step(name="on_message", type="run", parent_id=message.id) as s:
             s.input = message.content
-            # Open for ``in_thread(turn=s.id)`` -- what this turn draws from
-            # outside its own task -- until it is answered or stopped.
-            turns = context.session.open_turns
-            turns[s.id] = s
-            try:
-                if len(inspect.signature(func).parameters) > 0:
-                    await func(message)
-                else:
-                    await func()
-            finally:
-                turns.pop(s.id, None)
+            if len(inspect.signature(func).parameters) > 0:
+                await func(message)
+            else:
+                await func()
 
     config.code.on_message = wrap_user_function(with_parent_id)
     return func

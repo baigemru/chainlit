@@ -265,7 +265,15 @@ async def restore(
         # is whatever it had before: a snapshot *replaces* it, the way the
         # client understands ``thread.resume``. The transcript replay below
         # would say the same thing one step at a time.
-        session.send(resume_frame(msgspec.convert(snapshot, ThreadPayload)))
+        # Its steps are the transcript's, not the stored rows': one builder
+        # (``_transcript_of``) decides what a reload shows and where -- the
+        # turn and its lines, no tool machinery -- so the first screen of a
+        # resume and every F5 after it draw the same tree.
+        payload = msgspec.convert(snapshot, ThreadPayload)
+        payload = msgspec.structs.replace(
+            payload, steps=[entry.step for entry in entries]
+        )
+        session.send(resume_frame(payload))
         # The snapshot carries no buttons -- a step's are taken out of its
         # metadata before the snapshot is built -- so they follow it, the
         # same rows the transcript was loaded with.

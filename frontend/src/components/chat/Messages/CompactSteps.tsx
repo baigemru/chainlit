@@ -58,7 +58,9 @@ const CompactSteps = memo(
       const check = (items: IStep[]): boolean =>
         items.some(
           (s) =>
-            s.type === 'assistant_message' || (s.steps ? check(s.steps) : false)
+            // An artifact's card is born when the work starts: not an answer.
+            (s.type === 'assistant_message' && !s.artifact) ||
+            (s.steps ? check(s.steps) : false)
         );
       return check(steps);
     }, [steps]);

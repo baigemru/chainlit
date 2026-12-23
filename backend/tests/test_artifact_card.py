@@ -565,3 +565,58 @@ def test_a_cold_resume_replays_the_turn_and_its_lines_in_it() -> None:
         ("later", None),
     ]
     assert entries[2].step.artifact == "A1"
+
+
+async def test_a_turn_opened_by_on_chat_start_is_open_by_name_too(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A run started from ``on_chat_start`` names that turn in its grant; the
+    turn has to be findable, or its operations' lines fall to the root."""
+    from chainlit.config import config
+
+    monkeypatch.setattr(config.code, "on_chat_start", None)
+    seen: List[Any] = []
+
+    @cl.on_chat_start
+    async def start() -> None:
+        run = cl.context.current_run
+        seen.append((run, dict(session.open_turns)))
+
+    async with bind_context(session):
+        await config.code.on_chat_start()
+
+    [(run, open_then)] = seen
+    assert run is not None
+    assert open_then == {run.id: run}
+    assert session.open_turns == {}
+
+
+async def test_launch_background_keeps_the_launching_turn_until_it_closes(
+    session: Session, on_message: Any
+) -> None:
+    """The engine's own background road, not a bare task: the chain is the
+    launcher's, fixed at launch; the turn is left when it is answered."""
+    app = runner()
+    session.runner = app  # type: ignore[assignment]
+    go_on = asyncio.Event()
+    tasks: List[asyncio.Task[Any]] = []
+
+    async def work() -> None:
+        await cl.Message(content="while open").send()
+        await go_on.wait()
+        await cl.Message(content="after").send()
+
+    async def handler(message: cl.Message) -> None:
+        tasks.append(app.launch_background(session, work()))
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+
+    wrapped = on_message(handler)
+    await _run_turn(session, wrapped)
+    go_on.set()
+    await tasks[0]
+
+    upserts = [f.step for f in wire(session) if isinstance(f, StepUpsert)]
+    run = next(s for s in upserts if s.type == "run")
+    by_text = {s.output: s.parent_id for s in upserts if s.type == "assistant_message"}
+    assert by_text == {"while open": run.id, "after": None}

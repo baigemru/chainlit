@@ -50,6 +50,26 @@ def _spawn(coro: "Coroutine[Any, Any, Any]") -> "asyncio.Task[Any]":
     return task
 
 
+def _is_turn(step: "Step") -> bool:
+    return step.name in CL_RUN_NAMES and step.type == "run"
+
+
+def _open_turn(step: "Step") -> None:
+    """A turn (``on_message``/``on_chat_start`` run) is open in its session.
+
+    Registered where every run opens, so ``in_thread(turn=...)`` finds a
+    turn whichever hook opened it: what the turn's run draws from outside
+    its task -- an agent's operation, the run's webhook -- names it by id.
+    """
+    if _is_turn(step):
+        context.session.open_turns[step.id] = step
+
+
+def _close_turn(step: "Step") -> None:
+    if _is_turn(step):
+        context.session.open_turns.pop(step.id, None)
+
+
 def check_add_step_in_cot(step: "Step"):
     is_message = step.type in [
         "user_message",
@@ -480,6 +500,7 @@ class Step:
             if parent_step:
                 self.parent_id = parent_step.id
         local_steps.set((*local_steps.get(), self))
+        _open_turn(self)
         await self.send()
         return self
 
@@ -491,6 +512,7 @@ class Step:
             self.is_error = True
 
         local_steps.set(tuple(s for s in local_steps.get() if s is not self))
+        _close_turn(self)
 
         await self.update()
 
@@ -503,6 +525,7 @@ class Step:
             if parent_step:
                 self.parent_id = parent_step.id
         local_steps.set((*local_steps.get(), self))
+        _open_turn(self)
 
         _spawn(self.send())
         return self
@@ -515,5 +538,6 @@ class Step:
             self.is_error = True
 
         local_steps.set(tuple(s for s in local_steps.get() if s is not self))
+        _close_turn(self)
 
         _spawn(self.update())

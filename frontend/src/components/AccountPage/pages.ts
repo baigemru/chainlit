@@ -39,7 +39,7 @@ export const accountGroups = (form: ResolvedForm): AccountPageGroup[] => {
 };
 
 /**
- * The page an address `/account/<section>` opens, and the section on it.
+ * The page the layer's address `#account/<section>` opens, and the section on it.
  *
  * An unknown or absent name, or one the application marked `x-soon`, opens
  * the first page: a link someone kept from before a rename still lands on
@@ -64,10 +64,6 @@ export const pageOf = (
 /** The section a page opens on: its first one that is served. */
 export const firstOpen = (page: AccountPageGroup) =>
   (page.sections.find((tab) => !tab.soon) ?? page.sections[0]).name;
-
-/** Where a section lives: `/account/<name>`. */
-export const sectionHref = (name: string) =>
-  `/account/${encodeURIComponent(name)}`;
 
 /**
  * The pages the avatar menu offers: every group that is a page of settings

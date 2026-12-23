@@ -40,6 +40,7 @@ vi.mock('recoil', () => ({
 
 vi.mock('react-router-dom', () => ({
   useNavigate: () => mockNavigate,
+  useLocation: () => ({ pathname: '/thread/t1', search: '', hash: '' }),
   useInRouterContext: () => true
 }));
 
@@ -166,14 +167,17 @@ describe('the user menu', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('sends the row to the account page and nowhere else', () => {
+  it('opens the account as a layer over the page, in one history entry', () => {
     configure({ account: { enabled: true, title: '' } });
 
     render(<UserNav />);
     fireEvent.click(screen.getByText('navigation.user.menu.account'));
 
     expect(mockNavigate).toHaveBeenCalledTimes(1);
-    expect(mockNavigate).toHaveBeenCalledWith('/account');
+    expect(mockNavigate).toHaveBeenCalledWith(
+      { pathname: '/thread/t1', search: '', hash: '#account' },
+      { state: { accountLayer: true } }
+    );
   });
 
   it('renders the same rows in the phone overflow menu', () => {
@@ -288,7 +292,10 @@ describe('the wallet', () => {
     render(<UserNav />);
     fireEvent.click(screen.getByText('Тариф: оплата по факту'));
 
-    expect(mockNavigate).toHaveBeenCalledWith('/account?tab=subscriptions');
+    expect(mockNavigate).toHaveBeenCalledWith(
+      { pathname: '/thread/t1', search: '', hash: '#account/subscriptions' },
+      { state: { accountLayer: true } }
+    );
   });
 
   it('asks for the balance only with a user to ask about', () => {

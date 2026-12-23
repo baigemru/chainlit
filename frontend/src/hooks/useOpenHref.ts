@@ -1,5 +1,6 @@
+import { accountSectionOf, openLayer } from '@/lib/accountLayer';
 import { useCallback } from 'react';
-import { useInRouterContext, useNavigate } from 'react-router-dom';
+import { useInRouterContext, useLocation, useNavigate } from 'react-router-dom';
 
 /** The client's own routes; any other path is the server's (a redirect, a file). */
 const ROUTES = [/^\/$/, /^\/thread\//, /^\/share\//, /^\/account(\/|$)/];
@@ -30,15 +31,27 @@ export const isAppPath = (href: string): boolean => {
   );
 };
 
-/** Open `href` the way it has to be opened: the router or the browser. */
+/**
+ * Open `href` the way it has to be opened: the router or the browser.
+ *
+ * An account address (`/account/<section>`, `#account/<section>`) opens the
+ * account as a layer over the page the user is on, not as a page of its own:
+ * the chat under it stays mounted and closing the layer returns to it.
+ */
 export const useOpenHref = () => {
   // Constant for a mounted tree: an element is inside the router or not.
-  const navigate = useInRouterContext() ? useNavigate() : null;
+  const inRouter = useInRouterContext();
+  const navigate = inRouter ? useNavigate() : null;
+  const location = inRouter ? useLocation() : null;
   return useCallback(
     (href: string) => {
-      if (navigate && isAppPath(href)) navigate(href);
+      const section = accountSectionOf(href);
+      if (navigate && location && section !== undefined) {
+        const { to, options } = openLayer(location, section);
+        navigate(to, options);
+      } else if (navigate && isAppPath(href)) navigate(href);
       else window.location.assign(href);
     },
-    [navigate]
+    [navigate, location]
   );
 };

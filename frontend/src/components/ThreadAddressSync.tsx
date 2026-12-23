@@ -1,3 +1,4 @@
+import { layerSection } from '@/lib/accountLayer';
 import { threadAddressFor, threadIdFromLocation } from '@/lib/threadAddress';
 import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -151,6 +152,8 @@ export default function ThreadAddressSync() {
   // it.
   const pathnameRef = useRef(location.pathname);
   pathnameRef.current = location.pathname;
+  const locationRef = useRef(location);
+  locationRef.current = location;
   const resumableRef = useRef(resumable);
   resumableRef.current = resumable;
 
@@ -176,7 +179,16 @@ export default function ThreadAddressSync() {
       if (!target) return;
       // Replace, not push: this is the same conversation the user is already
       // looking at being named, so Back must still lead where they came from.
-      navigateRef.current(target, { replace: true });
+      // The account layer open over it stays open, with its history mark:
+      // an `/account/<section>` link lands at `/#account/<section>`, and the
+      // session naming its thread a moment later must not close it.
+      const { hash, state } = locationRef.current;
+      if (layerSection(hash) !== undefined)
+        navigateRef.current(
+          { pathname: target, hash },
+          { replace: true, state }
+        );
+      else navigateRef.current(target, { replace: true });
     });
   }, [transport]);
 

@@ -38,6 +38,7 @@ vi.mock('recoil', () => ({
 
 vi.mock('react-router-dom', () => ({
   useNavigate: () => mockNavigate,
+  useLocation: () => ({ pathname: '/thread/t1', search: '', hash: '' }),
   useInRouterContext: () => true
 }));
 

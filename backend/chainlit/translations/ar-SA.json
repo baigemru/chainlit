@@ -284,6 +284,19 @@
       "done": "Done",
       "reset": "Default",
       "close": "Close"
+    },
+    "layer": {
+      "back": {
+        "chat": "Back to chat",
+        "home": "Home",
+        "close": "Close"
+      },
+      "discard": {
+        "title": "Close without saving?",
+        "description": "The account has unsaved changes. Closing it now discards them.",
+        "stay": "Stay",
+        "leave": "Discard and close"
+      }
     }
   },
   "alerts": {

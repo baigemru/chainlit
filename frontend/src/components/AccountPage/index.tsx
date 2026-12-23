@@ -1,5 +1,4 @@
-import { useContext, useMemo } from 'react';
-import { Navigate, useParams, useSearchParams } from 'react-router-dom';
+import { type MutableRefObject, useContext, useEffect, useMemo } from 'react';
 import { toast } from 'sonner';
 
 import {
@@ -13,7 +12,10 @@ import {
 } from '@chainlit/react-client';
 
 import Alert from '@/components/Alert';
-import SchemaForm, { resolveForm } from '@/components/SchemaForm';
+import SchemaForm, {
+  resolveForm,
+  useSchemaForm
+} from '@/components/SchemaForm';
 import { useTranslation } from '@/components/i18n/Translator';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -23,34 +25,49 @@ import { useSessionHandoff } from '@/hooks/useSessionHandoff';
 import ListLayout from './ListLayout';
 import SinglePage from './SinglePage';
 import StackLayout from './StackLayout';
-import { pageOf, sectionHref } from './pages';
+import { pageOf } from './pages';
+
+interface AccountPageProps {
+  /** The section the layer's address names (`''` -- the first page). */
+  section: string;
+  /** Kept up to date with "a draft is open in the form", for the layer. */
+  dirty: MutableRefObject<boolean>;
+}
 
 /**
- * The account, as pages of the app: `/account/<section>`.
+ * The account's contents, inside the layer (`Layer.tsx`).
  *
- * The header and the left panel stay where they are; the work area is the
- * page of the section's group, drawn the way the group's `x-layout` says
+ * The page of the section's group, drawn the way the group's `x-layout` says
  * (see `pages.ts`). The section on screen travels with every request as
  * `?tab=`: "the feed was opened" is news to the application only if it hears
  * it when it happens.
  */
-export default function AccountPage() {
+export default function AccountPage({
+  section: wanted,
+  dirty
+}: AccountPageProps) {
   const { config } = useConfig();
-  const { section: wanted } = useParams();
-  const [searchParams] = useSearchParams();
 
   const schema = config?.ui?.account?.schema;
   const form = useMemo(() => (schema ? resolveForm(schema) : null), [schema]);
 
-  // `?tab=` is how the dialog this page replaced was addressed, and links
-  // to it live on in messages already sent.
-  const legacy = searchParams.get('tab');
-  if (!wanted && legacy) return <Navigate replace to={sectionHref(legacy)} />;
-
   if (!form) return <Loading />;
   const where = pageOf(form, wanted);
   if (!where) return null;
-  return <AccountBody key={where.page.group} {...where} />;
+  return <AccountBody key={where.page.group} {...where} dirty={dirty} />;
+}
+
+/** Writes the form's dirty state where the layer reads it, and clears it on the way out. */
+function ReportDirty({ into }: { into: MutableRefObject<boolean> }) {
+  const { isDirty } = useSchemaForm();
+  into.current = isDirty;
+  useEffect(
+    () => () => {
+      into.current = false;
+    },
+    [into]
+  );
+  return null;
 }
 
 function Loading() {
@@ -65,8 +82,11 @@ function Loading() {
 
 function AccountBody({
   page,
-  section
-}: NonNullable<ReturnType<typeof pageOf>>) {
+  section,
+  dirty
+}: NonNullable<ReturnType<typeof pageOf>> & {
+  dirty: MutableRefObject<boolean>;
+}) {
   const apiClient = useContext(ChainlitContext);
   const { t } = useTranslation();
   const handoff = useSessionHandoff();
@@ -186,6 +206,7 @@ function AccountBody({
         onAction={onAction}
         className="mx-auto flex w-full max-w-[1112px] flex-col gap-6 px-4 pb-16 pt-6 md:px-8 md:pt-9"
       >
+        <ReportDirty into={dirty} />
         <Layout page={page} section={section} />
       </SchemaForm>
     </div>

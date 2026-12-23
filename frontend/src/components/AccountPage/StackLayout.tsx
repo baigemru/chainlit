@@ -1,7 +1,7 @@
 import { cn } from '@/lib/utils';
 import { SlidersHorizontal } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 
 import { useConfig } from '@chainlit/react-client';
 
@@ -13,12 +13,9 @@ import {
 } from '@/components/SchemaForm/resolve';
 import SoonChip from '@/components/SoonChip';
 
-import {
-  type AccountPageGroup,
-  firstOpen,
-  menuPages,
-  sectionHref
-} from './pages';
+import { useAccountLayer } from '@/hooks/useAccountLayer';
+
+import { type AccountPageGroup, firstOpen, menuPages } from './pages';
 import { CardHeading, PageTitle, cardClass } from './parts';
 
 /** How far under the top of the scroller a card's top counts as "on screen". */
@@ -63,7 +60,7 @@ export default function StackLayout({
   page: AccountPageGroup;
   section: ResolvedTab;
 }) {
-  const navigate = useNavigate();
+  const { open, link } = useAccountLayer();
   const { config } = useConfig();
   const schema = config?.ui?.account?.schema;
   const others = useMemo(
@@ -156,7 +153,7 @@ export default function StackLayout({
     if (name === page.sections[0]?.name && scroller)
       scroller.scrollTo({ top: 0, behavior: 'smooth' });
     else cardOf(name)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-    navigate(sectionHref(name), { replace: true });
+    open(name);
   };
 
   return (
@@ -193,7 +190,7 @@ export default function StackLayout({
               {others.map((other) => (
                 <Link
                   key={other.group}
-                  to={sectionHref(firstOpen(other))}
+                  {...link(firstOpen(other))}
                   className="flex items-center gap-2 rounded-[10px] px-3 py-2 text-sm text-brand hover:bg-accent/60"
                 >
                   <SlidersHorizontal className="size-4" />

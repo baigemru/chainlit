@@ -146,12 +146,12 @@ describe('the pinned account sections', () => {
     expect(container.querySelector('[data-sidebar="separator"]')).toBeNull();
   });
 
-  it('sends each row to its page of the account', () => {
-    mount();
+  it('sends each row to its section, as a layer over the page it is on', () => {
+    mount('/thread/a');
 
     expect(rows().map((row) => row.getAttribute('href'))).toEqual([
-      '/account/items',
-      '/account/feed'
+      '/thread/a#account/items',
+      '/thread/a#account/feed'
     ]);
   });
 
@@ -194,7 +194,7 @@ describe('the pinned account sections', () => {
   });
 
   it('lights the row whose page is open', () => {
-    mount('/account/feed');
+    mount('/thread/a#account/feed');
 
     const buttons = screen.getAllByRole('link');
     expect(buttons.map((row) => row.getAttribute('data-active'))).toEqual([
@@ -212,7 +212,7 @@ describe('the pinned account sections', () => {
   });
 
   it('lights nothing when the open section is not a pinned one', () => {
-    mount('/account/reports');
+    mount('/thread/a#account/reports');
 
     expect(
       screen.getAllByRole('link').map((row) => row.getAttribute('data-active'))
@@ -327,7 +327,7 @@ describe('the user layout of the pinned sections', () => {
       data: { order: ['feed'], more: ['items'] },
       mutate: vi.fn()
     });
-    mount('/account/items');
+    mount('/thread/a#account/items');
 
     expect(rows().map((row) => row.textContent)).toEqual([
       'Лента',
@@ -387,7 +387,7 @@ describe('the badge on a pinned row', () => {
     const pills = container.querySelectorAll('[data-panel-badge]');
     expect(pills).toHaveLength(1);
     expect(pills[0].textContent).toBe('3');
-    expect(pills[0].closest('a')).toHaveAttribute('href', '/account/feed');
+    expect(pills[0].closest('a')).toHaveAttribute('href', '/#account/feed');
   });
 
   it('draws nothing when there is nothing unseen', () => {

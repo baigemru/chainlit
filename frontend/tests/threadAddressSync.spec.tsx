@@ -21,10 +21,12 @@ import ThreadAddressSync from '@/components/ThreadAddressSync';
 
 const mockNavigate = vi.fn();
 let pathname = '/';
+let hash = '';
+let state: unknown = null;
 
 vi.mock('react-router-dom', () => ({
   useNavigate: () => mockNavigate,
-  useLocation: () => ({ pathname })
+  useLocation: () => ({ pathname, hash, state })
 }));
 
 const mockToastError = vi.fn();
@@ -103,6 +105,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   listeners = [];
   pathname = '/';
+  hash = '';
+  state = null;
   idToResume = undefined;
   currentThreadId = undefined;
   transportError = false;
@@ -118,6 +122,19 @@ describe('ThreadAddressSync — session.ready answers', () => {
     // Replace, not push: the user is already looking at this conversation,
     // it is only being given a name.
     expect(mockNavigate).toHaveBeenCalledWith('/thread/t1', { replace: true });
+  });
+
+  it('keeps the account layer open over the chat it names', () => {
+    hash = '#account/balance';
+    state = { accountLayer: true };
+    mount('/', true);
+
+    ready('t1');
+
+    expect(mockNavigate).toHaveBeenCalledWith(
+      { pathname: '/thread/t1', hash: '#account/balance' },
+      { replace: true, state: { accountLayer: true } }
+    );
   });
 
   it('does not navigate again for the same thread', () => {

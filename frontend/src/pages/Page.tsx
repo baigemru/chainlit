@@ -1,10 +1,12 @@
 import { resolveSidebarDefault } from '@/lib/sidebarState';
 import { requiredEnvPresent } from '@/lib/userEnv';
+import { useEffect, useRef } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useRecoilValue } from 'recoil';
 
 import { useConfig, useElementSidebar } from '@chainlit/react-client';
 
+import AccountLayer from '@/components/AccountPage/Layer';
 import ChatProfileSwitchListener from '@/components/ChatProfileSwitchListener';
 import ElementSideView from '@/components/ElementSideView';
 import LeftSidebar from '@/components/LeftSidebar';
@@ -16,6 +18,7 @@ import { Header } from '@/components/header';
 import { ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 
+import { useAccountLayer } from '@/hooks/useAccountLayer';
 import { useHasLeftSidebar } from '@/hooks/useHasLeftSidebar';
 
 import { userEnvState } from 'state/user';
@@ -29,6 +32,16 @@ const Page = ({ children }: Props) => {
   const userEnv = useRecoilValue(userEnvState);
   const { state: elementSidebar } = useElementSidebar();
   const hasLeftSidebar = useHasLeftSidebar();
+  const { isOpen: layerOpen } = useAccountLayer();
+
+  // Under the account layer the work area stays mounted -- the transcript,
+  // its scroll, the composer's draft, the right panel -- but out of reach:
+  // no Tab stop, no screen-reader text behind the layer. An attribute React
+  // 18 does not know, hence the ref.
+  const workArea = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    workArea.current?.toggleAttribute('inert', layerOpen);
+  }, [layerOpen]);
 
   if (!requiredEnvPresent(config?.userEnv, userEnv)) {
     return <Navigate to="/env" />;
@@ -37,28 +50,35 @@ const Page = ({ children }: Props) => {
   const mainContent = (
     <div className="flex flex-col h-full w-full">
       <Header />
-      <ResizablePanelGroup
-        direction="horizontal"
-        className="flex flex-row flex-grow"
-      >
-        <ResizablePanel
-          className="flex flex-col h-full w-full"
-          minSize={40}
-          defaultSize={50}
-        >
-          <div className="flex flex-row flex-grow overflow-auto">
-            {children}
-          </div>
-        </ResizablePanel>
-        {/* The panel takes the slot only while it is on screen. Hidden
+      {/* The account opens as a layer over this area (`#account/<section>`),
+          the header and the left panel staying where they are. */}
+      <div className="relative flex min-h-0 flex-grow">
+        <div ref={workArea} className="flex min-h-0 w-full">
+          <ResizablePanelGroup
+            direction="horizontal"
+            className="flex flex-row flex-grow"
+          >
+            <ResizablePanel
+              className="flex flex-col h-full w-full"
+              minSize={40}
+              defaultSize={50}
+            >
+              <div className="flex flex-row flex-grow overflow-auto">
+                {children}
+              </div>
+            </ResizablePanel>
+            {/* The panel takes the slot only while it is on screen. Hidden
             with its contents intact, it renders nothing and the task list
             has the space back. */}
-        {elementSidebar.visible ? (
-          <ElementSideView />
-        ) : (
-          <TaskList isMobile={false} />
-        )}
-      </ResizablePanelGroup>
+            {elementSidebar.visible ? (
+              <ElementSideView />
+            ) : (
+              <TaskList isMobile={false} />
+            )}
+          </ResizablePanelGroup>
+        </div>
+        <AccountLayer />
+      </div>
     </div>
   );
 

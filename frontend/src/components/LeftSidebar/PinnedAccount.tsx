@@ -1,12 +1,12 @@
 import { cn } from '@/lib/utils';
 import { ChevronDown, MoreHorizontal, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useMatch } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useRecoilValue } from 'recoil';
 
 import { accountBadgeState } from '@chainlit/react-client';
 
-import { firstOpen, sectionHref } from '@/components/AccountPage/pages';
+import { firstOpen } from '@/components/AccountPage/pages';
 import Icon from '@/components/Icon';
 import type { ResolvedTab } from '@/components/SchemaForm/resolve';
 import SoonChip from '@/components/SoonChip';
@@ -20,10 +20,13 @@ import {
   SidebarMenuSub
 } from '@/components/ui/sidebar';
 
+import { useAccountLayer } from '@/hooks/useAccountLayer';
+
 import { usePinnedSections } from './usePinnedSections';
 
 function Row({ tab, active }: { tab: ResolvedTab; active?: string }) {
   const unseen = useRecoilValue(accountBadgeState) ?? 0;
+  const { link } = useAccountLayer();
   const body = (
     <>
       <Icon
@@ -58,7 +61,7 @@ function Row({ tab, active }: { tab: ResolvedTab; active?: string }) {
           className="h-9"
           isActive={tab.name === active}
         >
-          <Link to={sectionHref(tab.name)}>{body}</Link>
+          <Link {...link(tab.name)}>{body}</Link>
         </SidebarMenuButton>
       )}
     </SidebarMenuItem>
@@ -91,8 +94,8 @@ export default function PinnedAccount({
 }) {
   const { enabled, customizable, group, shown, more, settings } =
     usePinnedSections();
-  const match = useMatch('/account/:section');
-  const active = match?.params.section;
+  // The section the account layer has open over the page, if any.
+  const { section: active, link } = useAccountLayer();
   const [open, setOpen] = useState(false);
   const expanded = open || more.some((tab) => tab.name === active);
 
@@ -143,7 +146,7 @@ export default function PinnedAccount({
               data-panel-settings=""
               isActive={page.sections.some((tab) => tab.name === active)}
             >
-              <Link to={sectionHref(firstOpen(page))}>
+              <Link {...link(firstOpen(page))}>
                 <Icon
                   name="settings-2"
                   className="!size-[17px] text-muted-foreground"

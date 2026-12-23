@@ -1,7 +1,6 @@
 import getRouterBasename from '@/lib/router';
 import { createBrowserRouter } from 'react-router-dom';
 
-import Account from 'pages/Account';
 import AppPageRoute from 'pages/AppPage';
 import AuthCallback from 'pages/AuthCallback';
 import Element from 'pages/Element';
@@ -9,6 +8,8 @@ import Env from 'pages/Env';
 import Home from 'pages/Home';
 import Login from 'pages/Login';
 import Thread from 'pages/Thread';
+
+import { AccountRedirect } from '@/components/AccountPage/Layer';
 
 export const router = createBrowserRouter(
   [
@@ -41,10 +42,11 @@ export const router = createBrowserRouter(
       element: <Thread />
     },
     {
-      // The account is pages of the app: the header and the left panel stay,
-      // the section's group fills the work area.
+      // The account is a layer over the page it is opened from (`#account/
+      // <section>`, see `lib/accountLayer`). The old address, still in links
+      // already sent, opens that layer over the home screen.
       path: '/account/:section?',
-      element: <Account />
+      element: <AccountRedirect />
     },
     {
       // The application's own pages (`[[UI.pages]]`), and home for anything

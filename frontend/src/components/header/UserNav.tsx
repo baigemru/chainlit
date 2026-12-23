@@ -1,3 +1,4 @@
+import { layerHash } from '@/lib/accountLayer';
 import { cn } from '@/lib/utils';
 import { ChevronRight, LogOut } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
@@ -12,11 +13,7 @@ import {
   useConfig
 } from '@chainlit/react-client';
 
-import {
-  firstOpen,
-  menuPages,
-  sectionHref
-} from '@/components/AccountPage/pages';
+import { firstOpen, menuPages } from '@/components/AccountPage/pages';
 import { resolveForm } from '@/components/SchemaForm/resolve';
 import { useTheme } from '@/components/ThemeProvider';
 import UserAvatar from '@/components/UserAvatar';
@@ -288,7 +285,7 @@ function MenuBody({ inMenu, onDone }: BodyProps) {
       {label?.plan
         ? row(
             'plan',
-            () => go(label.plan_url || '/account'),
+            () => go(label.plan_url || layerHash()),
             <>
               <span className="truncate text-muted-foreground">
                 {label.plan}
@@ -309,11 +306,7 @@ function MenuBody({ inMenu, onDone }: BodyProps) {
             row(
               index === 0 ? 'account' : `account-${index}`,
               () =>
-                go(
-                  page.sections.length
-                    ? sectionHref(firstOpen(page))
-                    : '/account'
-                ),
+                go(layerHash(page.sections.length ? firstOpen(page) : null)),
               <>
                 <span className="truncate">
                   {page.group || account.title || (

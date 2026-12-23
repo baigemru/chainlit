@@ -1,5 +1,4 @@
 import { cn } from '@/lib/utils';
-import { useNavigate } from 'react-router-dom';
 
 import Icon from '@/components/Icon';
 import { SchemaSave, SchemaSection } from '@/components/SchemaForm';
@@ -8,7 +7,9 @@ import { hasEditable } from '@/components/SchemaForm/resolve';
 import SoonChip from '@/components/SoonChip';
 import { Translator } from '@/components/i18n';
 
-import { type AccountPageGroup, sectionHref } from './pages';
+import { useAccountLayer } from '@/hooks/useAccountLayer';
+
+import type { AccountPageGroup } from './pages';
 import { PageTitle, SectionActions } from './parts';
 
 /**
@@ -23,7 +24,7 @@ export default function ListLayout({
   page: AccountPageGroup;
   section: ResolvedTab;
 }) {
-  const navigate = useNavigate();
+  const { open } = useAccountLayer();
   return (
     <>
       <PageTitle
@@ -47,9 +48,7 @@ export default function ListLayout({
                 key={tab.name}
                 type="button"
                 disabled={tab.soon}
-                onClick={() =>
-                  navigate(sectionHref(tab.name), { replace: true })
-                }
+                onClick={() => open(tab.name)}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
                   'flex shrink-0 gap-3 rounded-[12px] border p-3 text-left max-md:items-center max-md:rounded-full max-md:px-3 max-md:py-2',

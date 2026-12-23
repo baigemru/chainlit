@@ -118,6 +118,12 @@ export interface ResolvedTab {
    */
   layout?: AccountLayoutKind;
   /**
+   * `x-place: "panel"` on the group's first section: the group's page is
+   * work, not account -- the left panel shows it as a row (under the pinned
+   * sections) and the avatar menu does not.
+   */
+  place?: 'panel';
+  /**
    * `x-soon`: the section is announced, not served. It keeps its place in the
    * sidebar and in its group's list with a "soon" chip, and opens nothing.
    */
@@ -570,6 +576,7 @@ export const resolveForm = (schema: IJsonSchema): ResolvedForm => {
         badge: resolution.schema['x-badge'] === true ? true : undefined,
         group: textOf(resolution.schema, 'x-group'),
         layout: layoutOf(resolution.schema),
+        place: resolution.schema['x-place'] === 'panel' ? 'panel' : undefined,
         soon: resolution.schema['x-soon'] === true ? true : undefined,
         columns: columnsOf(resolution.schema)
       });

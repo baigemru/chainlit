@@ -8,6 +8,7 @@ import {
   useConfig
 } from '@chainlit/react-client';
 
+import { panelPages } from '@/components/AccountPage/pages';
 import { type ResolvedTab, resolveForm } from '@/components/SchemaForm/resolve';
 
 const PANEL = '/project/account/panel';
@@ -83,6 +84,7 @@ export function usePinnedSections() {
   }, [apiClient, mutate]);
 
   const { shown, more } = useMemo(() => arrange(tabs, layout), [tabs, layout]);
+  const settings = useMemo(() => (form ? panelPages(form) : []), [form]);
 
   return {
     enabled:
@@ -91,6 +93,7 @@ export function usePinnedSections() {
     group: tabs[0]?.group,
     shown,
     more,
+    settings,
     save,
     reset
   };

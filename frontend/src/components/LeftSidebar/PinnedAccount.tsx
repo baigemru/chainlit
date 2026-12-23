@@ -6,7 +6,7 @@ import { useRecoilValue } from 'recoil';
 
 import { accountBadgeState } from '@chainlit/react-client';
 
-import { sectionHref } from '@/components/AccountPage/pages';
+import { firstOpen, sectionHref } from '@/components/AccountPage/pages';
 import Icon from '@/components/Icon';
 import type { ResolvedTab } from '@/components/SchemaForm/resolve';
 import SoonChip from '@/components/SoonChip';
@@ -78,6 +78,9 @@ function Row({ tab, active }: { tab: ResolvedTab; active?: string }) {
  * moved out sit under a folding «Ещё», and «Настроить разделы» opens the
  * editor in the panel's place (`onCustomize`).
  *
+ * Settings pages the application placed in the panel (`x-place: "panel"`,
+ * e.g. «Настройки модулей») follow as rows of their own.
+ *
  * A section marked `x-soon` keeps its row with a "soon" chip and opens
  * nothing.
  */
@@ -86,7 +89,8 @@ export default function PinnedAccount({
 }: {
   onCustomize?: () => void;
 }) {
-  const { enabled, customizable, group, shown, more } = usePinnedSections();
+  const { enabled, customizable, group, shown, more, settings } =
+    usePinnedSections();
   const match = useMatch('/account/:section');
   const active = match?.params.section;
   const [open, setOpen] = useState(false);
@@ -131,6 +135,24 @@ export default function PinnedAccount({
             ) : null}
           </SidebarMenuItem>
         ) : null}
+        {settings.map((page) => (
+          <SidebarMenuItem key={page.group}>
+            <SidebarMenuButton
+              asChild
+              className="h-9"
+              data-panel-settings=""
+              isActive={page.sections.some((tab) => tab.name === active)}
+            >
+              <Link to={sectionHref(firstOpen(page))}>
+                <Icon
+                  name="settings-2"
+                  className="!size-[17px] text-muted-foreground"
+                />
+                <span className="truncate">{page.group}</span>
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        ))}
         {customizable && onCustomize ? (
           <SidebarMenuItem>
             <SidebarMenuButton

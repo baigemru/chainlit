@@ -16,6 +16,8 @@ import type {
 export interface AccountPageGroup {
   group: string;
   layout: AccountLayoutKind;
+  /** `x-place` of the group's first section: `panel` -- a left-panel row. */
+  place?: 'panel';
   sections: ResolvedTab[];
 }
 
@@ -29,6 +31,7 @@ export const accountGroups = (form: ResolvedForm): AccountPageGroup[] => {
       groups.push({
         group: label,
         layout: tab.layout ?? 'stack',
+        place: tab.place,
         sections: [tab]
       });
   }
@@ -71,4 +74,12 @@ export const sectionHref = (name: string) =>
  * (`stack`, `list`). A `pages` group is the left panel's to show.
  */
 export const menuPages = (form: ResolvedForm) =>
-  accountGroups(form).filter((page) => page.layout !== 'pages');
+  accountGroups(form).filter(
+    (page) => page.layout !== 'pages' && page.place !== 'panel'
+  );
+
+/** The settings pages the left panel shows as rows (`x-place: "panel"`). */
+export const panelPages = (form: ResolvedForm) =>
+  accountGroups(form).filter(
+    (page) => page.layout !== 'pages' && page.place === 'panel'
+  );

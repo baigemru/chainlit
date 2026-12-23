@@ -15,6 +15,7 @@ import { ResizablePanelGroup } from '@/components/ui/resizable';
 
 import ru from '../../backend/chainlit/translations/ru.json';
 import { artifactsState } from '../../libs/react-client/src/artifactsState';
+import { elementSidebarState } from '../../libs/react-client/src/state';
 import { purchase } from './artifactsFixture';
 
 /**
@@ -101,11 +102,15 @@ const mount = () =>
       <ElementSideView />
     </ResizablePanelGroup>,
     {
-      // The live tree in its atom, as frames put it there: the topic tab's
-      // title reads it directly.
+      // The live tree and the panel in their atoms, as frames put them
+      // there: the topic tab's title reads both directly. The hook's mock
+      // above is the same panel.
       wrapper: ({ children }) => (
         <RecoilRoot
-          initializeState={({ set }) => set(artifactsState, purchase())}
+          initializeState={({ set }) => {
+            set(artifactsState, purchase());
+            set(elementSidebarState, state);
+          }}
         >
           {children}
         </RecoilRoot>

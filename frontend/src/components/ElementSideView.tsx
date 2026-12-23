@@ -8,11 +8,10 @@ import {
   IArtifactNode,
   IElementSidebarSlot,
   TOPIC_SLOT_PREFIX,
-  artifactTopicState,
   askUserState,
   findMessageById,
   messagesState,
-  topicOfPanel,
+  panelTopicTitleState,
   useArtifacts,
   useElementSidebar,
   useFreshSlots
@@ -108,9 +107,7 @@ const REGISTRY_SLOT = '__artifacts';
  */
 const useSlotTitle = () => {
   const { t } = useTranslation();
-  const { state } = useElementSidebar();
-  const topicId = topicOfPanel(state);
-  const topic = useRecoilValue(artifactTopicState(topicId ?? ''));
+  const topicTitle = useRecoilValue(panelTopicTitleState);
   return (slot: IElementSidebarSlot | undefined): string => {
     if (slot?.id === REGISTRY_SLOT) {
       return t('artifacts.registry.tab', {
@@ -118,8 +115,9 @@ const useSlotTitle = () => {
       });
     }
     if (slot?.id.startsWith(TOPIC_SLOT_PREFIX)) {
+      // One topic tab at a time, so the panel's topic is this slot's.
       const id = slot.id.slice(TOPIC_SLOT_PREFIX.length);
-      return topic && topic.id === id ? `${topic.id} · ${topic.title}` : id;
+      return topicTitle !== null ? `${id} · ${topicTitle}` : id;
     }
     return slot?.title ?? '';
   };

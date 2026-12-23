@@ -170,18 +170,6 @@ export const artifactNodeState = selectorFamily<
       get(artifactsState).artifacts.find((node) => node.id === aid)
 });
 
-/** One topic, for the title of its tab. `undefined` until a frame names it. */
-export const artifactTopicState = selectorFamily<
-  IArtifactTopic | undefined,
-  string
->({
-  key: 'ArtifactTopic',
-  get:
-    (topic) =>
-    ({ get }) =>
-      get(artifactsState).topics.find((item) => item.id === topic)
-});
-
 /**
  * A topic's tab: `__topic:T1`, the engine's, drawn from the artifact tree.
  * Named the same on both sides (`ws/sidebar.TOPIC_SLOT_PREFIX`).
@@ -198,8 +186,8 @@ export const topicOfPanel = (state: IElementSidebarState): string | null => {
 };
 
 /**
- * The title of the topic whose tab the panel holds -- what the composer's
- * placeholder asks about (owner's decision 23.12). A string, so a frame that
+ * The title of the topic whose tab the panel holds -- the tab's title, and
+ * what the composer's placeholder asks about (owner's decision 23.12). A string, so a frame that
  * restates the same tree does not redraw the composer. `null` with no topic
  * tab: closed by the person, or a session that has none.
  */

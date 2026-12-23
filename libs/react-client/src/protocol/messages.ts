@@ -394,7 +394,7 @@ export interface SidebarState {
 
 export interface SidebarUser {
   t: 'sidebar.user';
-  op: 'activate' | 'close' | 'hide' | 'preview' | 'show' | 'topic';
+  op: 'activate' | 'close' | 'decline' | 'hide' | 'preview' | 'show' | 'topic';
   slot?: string | null;
   elementId?: string | null;
   topic?: string | null;

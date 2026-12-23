@@ -204,8 +204,9 @@ describe('the mobile rule', () => {
     expect(panel.slots.map((s) => s.id)).toEqual(['cards']);
     expect(panel.active).toBe('cards');
     // And the server is told, because it must never branch on the device
-    // itself.
-    expect(sent).toContainEqual({ t: 'sidebar.user', op: 'hide', rev: 4 });
+    // itself -- as a `decline` of that frame, not the person's `hide`: a
+    // forced raise right behind it must survive it.
+    expect(sent).toContainEqual({ t: 'sidebar.user', op: 'decline', rev: 4 });
   });
 
   it('leaves a wide viewport alone', () => {
@@ -233,7 +234,7 @@ describe('the mobile rule', () => {
 
     expect(panel.visible).toBe(false);
     expect(panel.active).toBe('cards');
-    expect(sent).toContainEqual({ t: 'sidebar.user', op: 'hide', rev: 5 });
+    expect(sent).toContainEqual({ t: 'sidebar.user', op: 'decline', rev: 5 });
   });
 
   it('leaves a panel that is already on screen where it is', () => {

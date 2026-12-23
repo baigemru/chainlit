@@ -122,7 +122,7 @@ class AskReply(_Msg, tag="ask.reply"):
 # --------------------------------------------------------------------------
 
 
-SidebarOp = Literal["hide", "show", "activate", "close", "preview", "topic"]
+SidebarOp = Literal["hide", "show", "activate", "close", "preview", "topic", "decline"]
 
 
 class SidebarUser(_Msg, tag="sidebar.user"):
@@ -176,7 +176,7 @@ class ArtifactsUser(_Msg, tag="artifacts.user"):
     already drawn the result; a stale ``rev`` or an address that names
     nothing is answered with the whole ``artifacts.state``.
 
-    Unlike the panel, a move applied in silence does **not** bump ``rev``:
+    As with the panel, a move applied in silence does **not** bump ``rev``:
     the client does not move its own revision for a local op, so a bump on
     the server would make the next tap look stale and cost a full frame.
     ``rev`` moves only on the application's mutations.

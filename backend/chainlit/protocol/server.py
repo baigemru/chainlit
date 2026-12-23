@@ -301,7 +301,9 @@ class SidebarState(_Msg, tag="sidebar.state"):
     #: phone the panel is a full-screen sheet over the feed, and the feed is
     #: where everything that wants an answer lives -- a question, a counter,
     #: a plan notice -- so a frame that merely *raises* the panel there is
-    #: applied without the raise and echoed back as ``sidebar.user hide``.
+    #: applied without the raise and declined (``sidebar.user decline``).
+    #: Set by the application's ``Sidebar.show()``/``activate="force"`` and
+    #: on the frame answering the person's own ``show``/``preview``/``topic``.
     #: The screen is the client's to judge and it judges by the viewport, not
     #: by the ``device`` a hello carried: ``?device=pc`` pins that label
     #: against the layout, and a server branching on it would cover a phone's

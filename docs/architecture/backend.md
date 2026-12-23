@@ -800,7 +800,8 @@ Invariants:
   keeps its composer open — the permissive answer is the missing one.
 - **`sidebar.state.force` is the only field that is not a projection of the model.** It
   describes the instruction: "raise the panel even where the screen would rather it stayed
-  put". A replay is built from the model, so it never forces, which is what keeps an F5 on a
+  put" -- the application's (`Sidebar.show()`, `activate="force"`), or the person's own, when a
+  frame answers their `show`/`preview`/`topic` (`ws/sidebar.answer_frame`). A replay is built from the model, so it never forces, which is what keeps an F5 on a
   phone from putting the sheet back over the question the reload was for.
 - **`account.badge{count}` is pushed, never polled.** The only frame with no request behind it
   at all: it is offered after every `session.ready`, after `GET /project/account`, and on

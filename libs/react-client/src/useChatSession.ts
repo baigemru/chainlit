@@ -199,7 +199,8 @@ const useChatSession = () => {
         // transition and is left alone.
         //
         // `force` is the server saying it means it (`Sidebar.show()`,
-        // `set_slot(activate="force")`) and is the only exemption.
+        // `set_slot(activate="force")`, or the answer to the person's own
+        // `show`/`preview`/`topic`) and is the only exemption.
         //
         // Judged by the *viewport*, through the shared breakpoint — the same
         // question `useIsMobile` answers when it decides to draw that sheet,
@@ -237,7 +238,10 @@ const useChatSession = () => {
           )
         );
         if (hideOnMobile) {
-          transport.send({ t: 'sidebar.user', op: 'hide', rev });
+          // `decline`, not `hide`: this is the screen's answer to that one
+          // frame, not the person's move, and the server drops it once the
+          // panel has moved on (an application's forced raise right behind).
+          transport.send({ t: 'sidebar.user', op: 'decline', rev });
         }
       },
     [transport]

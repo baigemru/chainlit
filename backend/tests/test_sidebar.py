@@ -438,6 +438,44 @@ class TestUserOps:
         assert apply_user_op(session, preview) is True
         assert answer_frame(session, preview).force is True
 
+    async def test_a_decline_puts_away_the_raise_it_answers(self, session, furnished):
+        session.sidebar.show()  # the application's raise, unforced
+        decline = op(session, op="decline")
+        assert apply_user_op(session, decline) is False
+        assert session.sidebar.visible is False
+        assert since(session, furnished) == []
+
+    async def test_a_stale_decline_leaves_the_forced_raise_behind_it_alone(
+        self, ctx, session, furnished
+    ):
+        """``set_slot(activate=True)`` then ``Sidebar.show()``: a phone
+        declines the first frame and opens on the second; the decline,
+        arriving after the second, must not shut what the second opened."""
+        await Sidebar.hide()
+        await Sidebar.set_slot("cards", [text("a", eid("e1"))], activate=True)
+        declined = session.sidebar.rev
+        await Sidebar.show()
+        frames = len(session.outbound.pending_frames)
+
+        assert apply_user_op(session, op(op="decline", rev=declined)) is False
+        assert session.sidebar.visible is True
+        assert since(session, frames) == []
+
+    async def test_the_answer_to_a_topic_tap_is_forced(self, session):
+        session.sidebar.hide()
+        from chainlit.artifacts import ArtifactsState, ArtifactTopic
+
+        session.artifacts = ArtifactsState(topics=[ArtifactTopic(id="T1", title="x")])
+        tap = op(session, op="topic", topic="T1")
+        assert apply_user_op(session, tap) is True
+        assert answer_frame(session, tap).force is True
+
+    async def test_a_stale_hide_is_answered_unforced(self, session, furnished):
+        session.sidebar.show()
+        stale = op(op="hide", rev=0)
+        assert apply_user_op(session, stale) is True
+        assert answer_frame(session, stale).force is False
+
     async def test_the_frame_carries_the_revision_it_states(self, session):
         from chainlit.ws.sidebar import state_frame
 

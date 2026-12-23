@@ -459,7 +459,7 @@ def state_frame(sidebar: SidebarState, *, force: bool = False) -> SidebarStateFr
 
     ``force`` is the one thing in the frame that is not a projection of the
     model, and it is not one on purpose: it describes *this* instruction, not
-    the panel. A replay reads the model and so never forces -- which is what
+    the panel -- the application's, or the person's own (``answer_frame``). A replay reads the model and so never forces -- which is what
     keeps a reload from putting a phone's sheet back over the feed.
     """
     return SidebarStateFrame(
@@ -579,7 +579,7 @@ def apply_user_op(session: "Session", message: "SidebarUser") -> bool:
     The answer rule is the whole of the protocol here. A **scalar** move --
     ``hide``, ``show``, ``activate`` -- the client has already made locally,
     and echoing it would redraw the middle of a fast hide-then-show; it is
-    applied in silence. A **structural** move (``close``, ``preview``) and
+    applied in silence, at the same ``rev``. A **structural** move (``close``, ``preview``) and
     every refusal answer with the full state, which is idempotent and
     overwrites whatever the client guessed. ``topic`` is structural too: it
     opens a topic's tab (``SidebarState.open_topic``), refused for a topic
@@ -600,6 +600,18 @@ def apply_user_op(session: "Session", message: "SidebarUser") -> bool:
     op = message.op
     # Read before the mutation: what the client knew when it acted.
     current = message.rev == sidebar.rev
+
+    if op == "decline":
+        # Not the person's move: a phone keeping a raise it was not asked
+        # for (``hideOnMobile``) off the screen. It answers the frame it
+        # quotes and only that one. Stale, it would put away whatever the
+        # panel has become since -- typically the application's own forced
+        # ``show`` right behind the raise it declines -- so it is dropped,
+        # in silence: the frame in flight is already the answer.
+        if current:
+            sidebar.hide()
+            sidebar.rev = message.rev
+        return False
 
     if op in ("hide", "show", "activate"):
         if op == "hide":

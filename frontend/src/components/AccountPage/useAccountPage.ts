@@ -74,12 +74,8 @@ export function useAccountPage(
     }
   };
 
-  /** Runs the button and answers its outcome (`undefined` when it failed). */
-  const onAction = async (
-    name: string,
-    path: string,
-    item: unknown | null
-  ): Promise<IAccountActionResponse['outcome'] | undefined> => {
+  /** Runs the button and plays its outcome. */
+  const onAction = async (name: string, path: string, item: unknown | null) => {
     try {
       const res = await saveClient.post(
         `/project/account/actions/${name}${query}`,
@@ -112,7 +108,6 @@ export function useAccountPage(
           openHref(outcome.url);
           break;
       }
-      return outcome;
     } catch (err) {
       const failure = err as { detail?: string; message?: string };
       toast.error(failure.detail || failure.message);

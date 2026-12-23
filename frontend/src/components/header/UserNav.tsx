@@ -362,7 +362,6 @@ function WalletChip({ onOpen }: { onOpen: () => void }) {
     <WalletLimits
       sections={sections}
       onDone={() => show(false)}
-      onAction={refresh}
       title={title}
     />
   );

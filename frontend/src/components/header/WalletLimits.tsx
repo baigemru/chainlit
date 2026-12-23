@@ -3,7 +3,6 @@ import { type ReactNode, useMemo } from 'react';
 
 import { useConfig } from '@chainlit/react-client';
 
-import { SectionActions } from '@/components/AccountPage/parts';
 import { useAccountPage } from '@/components/AccountPage/useAccountPage';
 import Alert from '@/components/Alert';
 import SchemaForm, { SchemaSection } from '@/components/SchemaForm';
@@ -42,8 +41,9 @@ export function useWalletSections(): ResolvedTab[] {
  * leads to its place in the cabinet.
  *
  * A glance, not a place to edit: the form is read-only, so Enter in a field
- * cannot save behind the user's back and closing loses no draft. Runtime
- * elements (a top-up) and the sections' buttons keep working.
+ * cannot save behind the user's back and closing loses no draft. The
+ * sections' header buttons (`x-actions`) are not drawn: they ate the room
+ * the numbers need, and the title row leads to the cabinet that has them.
  *
  * The page is read once, opened on the first section: the application's
  * load hook must fill every named section whatever `?tab=` says.
@@ -51,21 +51,18 @@ export function useWalletSections(): ResolvedTab[] {
 export default function WalletLimits({
   sections,
   onDone,
-  onAction: after,
   title
 }: {
   sections: ResolvedTab[];
   onDone: () => void;
-  /** After a button's outcome arrived: the chip re-reads its balance. */
-  onAction?: () => void;
   /** The heading, when the container has to own it (a sheet's title). */
   title?: ReactNode;
 }) {
   const { t } = useTranslation();
   const openHref = useOpenHref();
-  // Read on opening and on a button's answer, not on every return of focus
-  // to the window: it runs the application's whole load hook.
-  const { data, error, status, onAction } = useAccountPage(sections[0].name, {
+  // Read on opening, not on every return of focus to the window: it runs
+  // the application's whole load hook.
+  const { data, error, status } = useAccountPage(sections[0].name, {
     revalidateOnFocus: false
   });
 
@@ -98,13 +95,6 @@ export default function WalletLimits({
         values={data.values}
         readonly
         onSubmit={async (values) => values}
-        onAction={async (name, path, item) => {
-          const outcome = await onAction(name, path, item);
-          after?.();
-          // A thread or a page opened by the button: «Лимиты» stay behind.
-          if (outcome?.t === 'open_thread' || outcome?.t === 'open_url')
-            onDone();
-        }}
         className="flex flex-col gap-3"
       >
         {sections.map((tab) => (
@@ -113,18 +103,21 @@ export default function WalletLimits({
             data-wallet-section={tab.name}
             className="flex flex-col gap-3 rounded-[12px] border p-3"
           >
-            <div className="flex items-baseline justify-between gap-3">
-              <h3 className="text-sm font-semibold">{tab.title}</h3>
+            {/* The whole row is the way in: one control, the title and
+                «Открыть в кабинете» inside it. */}
+            <h3 className="text-sm font-semibold">
               <button
                 type="button"
                 data-wallet-open=""
-                className="shrink-0 text-xs font-medium text-primary hover:underline"
+                className="group flex w-full items-baseline justify-between gap-3 text-left"
                 onClick={() => open(tab.name)}
               >
-                {t('account.limits.open')}
+                <span>{tab.title}</span>
+                <span className="shrink-0 text-xs font-medium text-primary group-hover:underline">
+                  {t('account.limits.open')}
+                </span>
               </button>
-            </div>
-            <SectionActions section={tab} />
+            </h3>
             <SchemaSection name={tab.name} />
           </section>
         ))}

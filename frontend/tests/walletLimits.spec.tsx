@@ -476,6 +476,26 @@ describe('the balance lives in «Лимиты» when the chip has sections', () 
     expect(topup.className).not.toMatch(/\bpx-2\b|\bp-0\b/);
   });
 
+  it('leads the top-up to the cabinet layer in the same window', () => {
+    configure({
+      ...WALLET,
+      topup_url: '#account/money',
+      topup_target: '_self',
+      sections: ['plan']
+    });
+    mount();
+    fireEvent.click(chip());
+    const topup = limits()!.querySelector<HTMLAnchorElement>(
+      '[data-user-menu-topup]'
+    )!;
+    // A plain link: the layer's own click interception opens it (tested
+    // with the layer); here only the address, the window and the close.
+    expect(topup.getAttribute('href')).toBe('#account/money');
+    expect(topup.getAttribute('target')).toBe('_self');
+    fireEvent.click(topup);
+    expect(screen.queryByTestId('popover')).toBeNull();
+  });
+
   it('keeps the top-up a plain button in «Лимиты»', () => {
     configure({ ...WALLET, sections: ['plan'] });
     mount();
@@ -574,55 +594,29 @@ describe('«Лимиты» as a glance', () => {
     expect(screen.queryByText('Кабинет недоступен')).toBeNull();
   });
 
-  it("carries the section's own buttons", () => {
+  it("leaves the section's header buttons out: the cabinet has them", () => {
     configure({ ...WALLET, sections: ['plan'] });
     mount();
     fireEvent.click(chip());
-    expect(
-      screen.getByRole('button', { name: 'Сменить тариф' })
-    ).toBeInTheDocument();
+    // The section declares «Сменить тариф» (x-actions); «Лимиты» are a
+    // glance, and its buttons eat the room the numbers need.
+    expect(screen.queryByRole('button', { name: 'Сменить тариф' })).toBeNull();
+    expect(mockPost).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ['open_thread', { t: 'open_thread', thread_id: 't2', chat_profile: null }],
-    ['open_url', { t: 'open_url', url: 'https://pay.example/x', message: '' }]
-  ])(
-    'closes when a button answers %s, and re-reads the balance',
-    async (_name, outcome) => {
-      const assign = vi.fn();
-      vi.stubGlobal('location', { ...window.location, assign });
-      mockPost.mockResolvedValue({ json: async () => ({ outcome }) });
-      configure({ ...WALLET, sections: ['plan'] });
-      mount();
-      fireEvent.click(chip());
-      walletMutate.mockClear();
-
-      fireEvent.click(screen.getByRole('button', { name: 'Сменить тариф' }));
-
-      await vi.waitFor(() =>
-        expect(screen.queryByTestId('popover')).toBeNull()
-      );
-      expect(mockPost).toHaveBeenCalledWith(
-        '/project/account/actions/change_plan?tab=plan',
-        { path: 'plan', item: null }
-      );
-      expect(walletMutate).toHaveBeenCalled();
-      vi.unstubAllGlobals();
-    }
-  );
-
-  it('stays open on a toast', async () => {
-    mockPost.mockResolvedValue({
-      json: async () => ({ outcome: { t: 'toast', message: 'Готово' } })
-    });
+  it('makes the whole title row the way into the cabinet', () => {
     configure({ ...WALLET, sections: ['plan'] });
     mount();
     fireEvent.click(chip());
-
-    fireEvent.click(screen.getByRole('button', { name: 'Сменить тариф' }));
-
-    await vi.waitFor(() => expect(mockPost).toHaveBeenCalled());
-    expect(screen.getByTestId('popover')).toBeInTheDocument();
+    const row = document.querySelector<HTMLElement>(
+      '[data-wallet-section="plan"] [data-wallet-open]'
+    )!;
+    // One control holding the title and «Открыть в кабинете».
+    expect(row.textContent).toContain('Тариф');
+    expect(row.textContent).toContain('account.limits.open');
+    fireEvent.click(screen.getByText('Тариф'));
+    expect(screen.queryByTestId('popover')).toBeNull();
+    expect(where).toBe('/thread/t1#account/plan');
   });
 
   it('closes on a link inside it that moves the address', () => {

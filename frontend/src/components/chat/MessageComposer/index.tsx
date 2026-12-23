@@ -235,7 +235,8 @@ export default function MessageComposer({
       {/* `items-end`, not `items-center`: once the textarea grows past one
           line the buttons must stay on the pill's bottom edge, next to the
           line being typed. */}
-      <div className="flex items-end gap-1">
+      {/* `gap-3`: the typed text keeps a clear distance from the clip. */}
+      <div className="flex items-end gap-3">
         {/* One 40px slot for the left controls, the height of the textarea's
             first line and of the send button: bottom-aligned bare, the 36px
             buttons sat 2px under the text and the send button's centre. */}

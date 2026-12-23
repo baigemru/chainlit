@@ -1,4 +1,5 @@
 import { MessageContext } from '@/contexts/MessageContext';
+import { scrollWithin } from '@/lib/scrollWithin';
 import { getActiveWaitStepId } from '@/lib/waitMessage';
 import {
   Fragment,
@@ -244,7 +245,7 @@ const MessagesContainer = ({ navigate }: Props) => {
 
     requestAnimationFrame(() => {
       const dividers = document.querySelectorAll('.chat-boundary');
-      dividers[dividers.length - 1]?.scrollIntoView({ block: 'start' });
+      scrollWithin(dividers[dividers.length - 1]);
     });
   }, [dividerCount]);
 

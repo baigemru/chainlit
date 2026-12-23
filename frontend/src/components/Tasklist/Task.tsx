@@ -1,3 +1,5 @@
+import { scrollWithin } from '@/lib/scrollWithin';
+
 import { Markdown } from '@/components/Markdown';
 
 import { TaskStatusIcon } from './TaskStatusIcon';
@@ -36,11 +38,7 @@ export const Task = ({ index, task, allowHtml, latex }: TaskProps) => {
         const child = parent.querySelector('div');
         if (child) {
           child.classList.add('bg-card', 'rounded');
-          parent.scrollIntoView({
-            behavior: 'smooth',
-            block: 'start',
-            inline: 'start'
-          });
+          scrollWithin(parent, { behavior: 'smooth' });
           setTimeout(() => {
             child.classList.remove('bg-card', 'rounded');
           }, 600); // 2 blinks at 0.3s each

@@ -105,14 +105,14 @@ const Page = ({ children }: Props) => {
       {hasLeftSidebar ? (
         <>
           <LeftSidebar />
-          <SidebarInset className="max-h-svh min-w-0">
+          <SidebarInset className="max-h-svh min-w-0 overflow-clip">
             {mainContent}
           </SidebarInset>
         </>
       ) : (
         // `w-full`, not `w-screen`: 100vw ignores the safe-area padding on the
         // wrapper above and would overhang it by the inset in landscape.
-        <div className="h-screen w-full flex">{mainContent}</div>
+        <div className="h-screen w-full flex overflow-clip">{mainContent}</div>
       )}
     </SidebarProvider>
   );

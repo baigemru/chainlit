@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react';
+import { Paperclip } from 'lucide-react';
 
 import { FileSpec, useConfig } from '@chainlit/react-client';
 
@@ -60,7 +60,7 @@ export const UploadButton = ({
               disabled={disabled}
               {...getRootProps()}
             >
-              <Plus className="!size-5" />
+              <Paperclip className="!size-5" />
             </Button>
           </span>
         </TooltipTrigger>

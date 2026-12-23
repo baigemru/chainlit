@@ -71,10 +71,13 @@ const anotherLayerIsUp = () =>
 /**
  * The frame of the layer: the bar with the way back, the contents under it.
  *
- * Every way out -- the button, Escape, the browser's Back, a click on another
- * chat in the left panel -- goes through the router, and one blocker guards
- * them all: with a draft open in the form (`dirty`) leaving the layer asks
- * first. Moving between sections inside the layer is not leaving it.
+ * Closing the layer -- the button, Escape, the browser's Back -- is one
+ * router move off the hash on the same page, and one blocker guards it: with
+ * a draft open in the form (`dirty`) it asks first. A move to another page
+ * (a new chat, another thread, a hand-off) is not asked about: its handler
+ * has already changed the session by the time it navigates, and stopping
+ * the navigation would leave the address and the session disagreeing.
+ * Moving between sections inside the layer is not leaving it.
  */
 export function LayerShell({
   dirty,
@@ -92,6 +95,7 @@ export function LayerShell({
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
       dirty.current &&
+      currentLocation.pathname === nextLocation.pathname &&
       layerSection(currentLocation.hash) !== undefined &&
       layerSection(nextLocation.hash) === undefined
   );

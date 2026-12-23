@@ -320,6 +320,17 @@ describe('the account layer', () => {
     expect(where(router)).toBe('/thread/t1#account/balance');
   });
 
+  it('does not stop a move to another page, which has already acted', async () => {
+    const router = mount('/thread/t1');
+    fireEvent.click(screen.getByText('open balance'));
+    dirty.current = true;
+
+    await act(() => router.navigate('/thread/t2'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(where(router)).toBe('/thread/t2');
+    expect(layer()).toBeNull();
+  });
+
   it('closes when the user agrees to drop the draft, Back included', async () => {
     const router = mount('/thread/t1');
     fireEvent.click(screen.getByText('open balance'));

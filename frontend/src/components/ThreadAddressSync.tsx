@@ -150,8 +150,6 @@ export default function ThreadAddressSync() {
   // component mounted with — a reconnect while the user reads a `/share/`
   // page would then be judged against the wrong route and navigate them off
   // it.
-  const pathnameRef = useRef(location.pathname);
-  pathnameRef.current = location.pathname;
   const locationRef = useRef(location);
   locationRef.current = location;
   const resumableRef = useRef(resumable);
@@ -172,7 +170,7 @@ export default function ThreadAddressSync() {
       // of it (`<Router>` publishes `stripBasename(pathname, basename)`),
       // and `navigate` joins it back on the way out.
       const target = threadAddressFor(
-        pathnameRef.current,
+        locationRef.current.pathname,
         '',
         message.threadId
       );

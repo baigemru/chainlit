@@ -297,7 +297,7 @@ function MenuBody({ inMenu, onDone }: BodyProps) {
 
       {/* One row per settings page of the account (`stack` and `list`
           groups; the pages the left panel pins are the panel's). An
-          account whose schema has not arrived is one row to `/account`. */}
+          account whose schema has not arrived is one row to its first page. */}
       {account?.enabled
         ? (pages.length
             ? pages

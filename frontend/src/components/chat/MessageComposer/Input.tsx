@@ -78,8 +78,10 @@ const Input = forwardRef<InputMethods, Props>(
           onCompositionStart={() => setIsComposing(true)}
           onCompositionEnd={() => setIsComposing(false)}
           placeholder={placeholder}
+          // One line of placeholder: a long hint (the topic's, «Спросите про
+          // …») wrapped into the 40px box showed half of its second line.
           className={cn(
-            'w-full resize-none bg-transparent placeholder:text-muted-foreground focus:outline-none',
+            'w-full resize-none bg-transparent placeholder:truncate placeholder:text-muted-foreground focus:outline-none',
             className
           )}
           maxHeight={250}

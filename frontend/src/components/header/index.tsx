@@ -125,9 +125,12 @@ const Header = memo(() => {
     />
   );
 
+  // `flex-none`: in the page's column the header kept its height only while
+  // the work area fitted; a tall panel squeezed it until the buttons touched
+  // the panel's top edge.
   return (
     <div
-      className="relative flex h-14 items-center justify-between gap-1 border-b px-2 md:h-16 md:gap-2 md:px-8"
+      className="relative flex h-14 flex-none items-center justify-between gap-1 border-b px-2 md:h-16 md:gap-2 md:px-8"
       id="header"
     >
       <div className="flex items-center">

@@ -224,6 +224,17 @@ describe('x-widget: quota', () => {
     );
   });
 
+  it('fills a bar in the text colour, amber once a fifth or less is left', () => {
+    mount();
+
+    const fill = (line: HTMLElement) =>
+      line.querySelector('[role="progressbar"]')!.firstElementChild!;
+    const [quick, supplier] = lines();
+    expect(fill(quick)).toHaveClass('bg-foreground/70');
+    expect(fill(quick)).not.toHaveClass('bg-warning');
+    expect(fill(supplier)).toHaveClass('bg-warning');
+  });
+
   it('draws a row with nothing to count as its text and badge, no bar', () => {
     mount();
 

@@ -40,6 +40,10 @@ const QuotaLine = ({ row }: { row: QuotaRow }) => {
   const total = asCount(row.total);
   const bar = left !== null && total !== null && total > 0;
   const empty = bar && left <= 0;
+  // A quota is information, not an action: its bar is the text colour, and
+  // amber only once a fifth or less is left (panda's affordance rules --
+  // colour for the one main action and for warnings).
+  const low = bar && left <= total * 0.2;
   const badge = asText(row.badge);
   const note = asText(row.note);
 
@@ -72,7 +76,8 @@ const QuotaLine = ({ row }: { row: QuotaRow }) => {
       </div>
       {bar ? (
         <Progress
-          className="h-1"
+          className="h-1 bg-muted"
+          indicatorClassName={low ? 'bg-warning' : 'bg-foreground/70'}
           value={Math.min(100, Math.max(0, (left / total) * 100))}
         />
       ) : null}

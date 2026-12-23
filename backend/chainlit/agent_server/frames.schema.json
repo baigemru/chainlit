@@ -3,6 +3,10 @@
   "$defs": {
     "Action": {
       "properties": {
+        "disabled": {
+          "default": false,
+          "type": "boolean"
+        },
         "forId": {
           "anyOf": [
             {

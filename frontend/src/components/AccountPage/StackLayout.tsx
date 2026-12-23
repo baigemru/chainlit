@@ -27,6 +27,26 @@ const cardOf = (name: string) =>
   document.getElementById(`account-section-${name}`);
 
 /**
+ * Bring a card to the top of the page's own scroller, and only that one.
+ * `scrollIntoView` would scroll every ancestor too -- under the account
+ * layer that pushes the layer's bar and the app's header off the screen.
+ */
+const scrollToCard = (name: string) => {
+  const card = cardOf(name);
+  const scroller = card?.closest<HTMLElement>('#account-page');
+  if (!card || !scroller) return;
+  const margin = parseFloat(getComputedStyle(card).scrollMarginTop) || 0;
+  scroller.scrollTo({
+    top:
+      scroller.scrollTop +
+      card.getBoundingClientRect().top -
+      scroller.getBoundingClientRect().top -
+      margin,
+    behavior: 'smooth'
+  });
+};
+
+/**
  * The section the reader is on: the last card whose top has passed the line
  * under the top of the scroller, the last one once the scroller is at its
  * end (a short last card never reaches the line).
@@ -91,10 +111,7 @@ export default function StackLayout({
     setActive(section.name);
     if (section.name === page.sections[0]?.name) return;
     unlockLater();
-    cardOf(section.name)?.scrollIntoView({
-      block: 'start',
-      behavior: 'smooth'
-    });
+    scrollToCard(section.name);
   }, [section.name, page.sections]);
 
   const names = useMemo(
@@ -152,7 +169,7 @@ export default function StackLayout({
     const scroller = navRef.current?.closest<HTMLElement>('#account-page');
     if (name === page.sections[0]?.name && scroller)
       scroller.scrollTo({ top: 0, behavior: 'smooth' });
-    else cardOf(name)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    else scrollToCard(name);
     open(name);
   };
 

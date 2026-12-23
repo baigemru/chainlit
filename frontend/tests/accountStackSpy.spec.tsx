@@ -159,7 +159,13 @@ describe('StackLayout: the list follows the scroll', () => {
       fireEvent.click(chip('history'));
     });
     expect(current()).toBe('history');
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+    // The page's own scroller, not `scrollIntoView`: under the account
+    // layer that would drag the layer's bar and the header along.
+    expect(scroller().scrollTo).toHaveBeenCalledWith({
+      top: 100 + 3 * CARD,
+      behavior: 'smooth'
+    });
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
 
     // The smooth scroll flies past «Баланс»: the highlight stays put.
     scrollTop = 500 - SPY_LINE;

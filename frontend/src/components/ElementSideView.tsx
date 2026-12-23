@@ -441,8 +441,10 @@ export default function ElementSideView() {
           isVisible ? 'translate-x-0' : 'translate-x-full'
         }`}
       >
-        <aside className="relative flex-grow overflow-auto mr-4 mb-4">
-          <Card className="overflow-auto h-full relative flex flex-col bg-panel">
+        {/* Docked to the window's right and bottom edges: a 16px margin on
+            the right read as a stray gap between the panel and the edge. */}
+        <aside className="relative flex-grow overflow-auto">
+          <Card className="overflow-auto h-full relative flex flex-col bg-panel rounded-none rounded-tl-xl border-b-0 border-r-0">
             <Tabs
               value={active}
               onValueChange={onValueChange}

@@ -14,6 +14,7 @@
  * place from the server's copy; the callbacks are stable trampolines onto a ref.
  * A remount happens only when `element.id` changes or the source text does.
  */
+import { ReadOnlyContext } from '@/contexts/ReadOnlyContext';
 import {
   type ComponentType,
   memo,
@@ -78,7 +79,10 @@ const CustomElement = memo(function CustomElement({
   element: ICustomElement;
 }) {
   const apiClient = useContext(ChainlitContext);
-  const withSession = useSessionHandle();
+  // A shared transcript has no session by design: nothing to wait for, and
+  // an element updating itself on mount must not raise a toast there.
+  const readOnly = useContext(ReadOnlyContext);
+  const withSession = useSessionHandle({ wait: !readOnly });
   // The ask comes from the store, not from `MessageContext`: that context value
   // is rebuilt on every `loading` change, and subscribing to it is what put a
   // remount at the start and end of every run.
@@ -129,7 +133,9 @@ const CustomElement = memo(function CustomElement({
     callAction: (action) =>
       withSession(
         (sessionId) => apiClient.callAction(action, sessionId),
-        `action:${action.name}:${JSON.stringify(action.payload ?? {})}`
+        // Pressed again while the first press waits: the same request, not
+        // a second one -- a paid action would be charged twice.
+        `action:${action.id ?? `${action.name}:${JSON.stringify(action.payload ?? {})}`}`
       ),
     // `files` are the ids `useChatInteract().uploadFile` resolved to. They
     // ride beside the step, not in it: the server turns them into

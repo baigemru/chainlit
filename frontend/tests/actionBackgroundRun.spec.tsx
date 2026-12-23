@@ -47,6 +47,10 @@ vi.mock('@chainlit/react-client', () => ({
     key: 'ActionBackgroundRunSessionId',
     default: 'session-1'
   }),
+  currentThreadIdState: atom<string | undefined>({
+    key: 'ActionBackgroundRunSessionId-thread',
+    default: undefined
+  }),
   messagesState: atom<IStep[]>({
     key: 'ActionBackgroundRunMessages',
     default: []

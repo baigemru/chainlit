@@ -1,4 +1,5 @@
 import { MessageContext } from '@/contexts/MessageContext';
+import { ReadOnlyContext } from '@/contexts/ReadOnlyContext';
 import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -223,21 +224,23 @@ const ReadOnlyThread = ({ id }: Props) => {
   return (
     <div className="flex w-full flex-col flex-grow relative overflow-y-auto">
       <ErrorBoundary>
-        <MessageContext.Provider value={memoizedContext}>
-          <div
-            className="flex flex-col mx-auto w-full flex-grow p-4"
-            style={{
-              maxWidth: layoutMaxWidth
-            }}
-          >
-            <Messages
-              indent={0}
-              messages={messages}
-              elements={elements as any}
-              actions={actions}
-            />
-          </div>
-        </MessageContext.Provider>
+        <ReadOnlyContext.Provider value={true}>
+          <MessageContext.Provider value={memoizedContext}>
+            <div
+              className="flex flex-col mx-auto w-full flex-grow p-4"
+              style={{
+                maxWidth: layoutMaxWidth
+              }}
+            >
+              <Messages
+                indent={0}
+                messages={messages}
+                elements={elements as any}
+                actions={actions}
+              />
+            </div>
+          </MessageContext.Provider>
+        </ReadOnlyContext.Provider>
       </ErrorBoundary>
     </div>
   );

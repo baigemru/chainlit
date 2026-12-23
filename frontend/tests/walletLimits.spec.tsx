@@ -93,8 +93,20 @@ vi.mock('@/components/ui/dropdown-menu', () => ({
   DropdownMenuContent: ({ children }: any) =>
     useContext(Open).open ? <div data-testid="menu">{children}</div> : null,
   DropdownMenuSeparator: () => <hr />,
-  DropdownMenuItem: ({ children, onSelect, asChild }: any) =>
-    asChild ? children : <div onClick={() => onSelect?.()}>{children}</div>
+  DropdownMenuItem: ({
+    children,
+    onSelect,
+    asChild,
+    className,
+    ...rest
+  }: any) =>
+    asChild ? (
+      children
+    ) : (
+      <div {...rest} onClick={() => onSelect?.()}>
+        {children}
+      </div>
+    )
 }));
 
 vi.mock('@/components/ui/popover', () => ({
@@ -230,6 +242,7 @@ const PAGE = {
 const WALLET = {
   label_url: '/billing/balance',
   refresh_interval: 60,
+  topup_url: '/billing/buy',
   topup_target: '_blank',
   topup_label: ''
 };
@@ -277,7 +290,12 @@ beforeEach(() => {
   mockUseApi.mockImplementation((key: string | null) => {
     if (key === '/billing/balance')
       return {
-        data: { label: '0 кредитов', short: '0 кр.' },
+        data: {
+          label: '112 кредитов',
+          short: '112 кр.',
+          plan: 'Free · 0 из 2 поисков',
+          plan_url: '/account/plan'
+        },
         mutate: walletMutate
       };
     if (key?.startsWith('/project/account')) return accountAnswer;
@@ -374,6 +392,76 @@ describe('the credits chip with [UI.wallet] sections', () => {
     expect(screen.getByTestId('sheet')).toBeInTheDocument();
     expect(limits()).not.toBeNull();
     expect(document.querySelector('[data-user-menu]')).toBeNull();
+  });
+});
+
+describe('the balance lives in «Лимиты» when the chip has sections', () => {
+  it('opens with the balance block and its top-up, above the sections', () => {
+    configure({ ...WALLET, sections: ['plan'] });
+    mount();
+    fireEvent.click(chip());
+
+    const box = limits()!;
+    const balance = box.querySelector('[data-user-menu-wallet]')!;
+    const section = box.querySelector('[data-wallet-section="plan"]')!;
+    expect(balance).not.toBeNull();
+    expect(
+      balance.compareDocumentPosition(section) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(balance.textContent).toContain('112 кредитов');
+    const topup = balance.querySelector<HTMLAnchorElement>(
+      '[data-user-menu-topup]'
+    )!;
+    expect(topup.getAttribute('href')).toBe('/billing/buy');
+    // The button keeps its own padding: nothing around it may strip it.
+    expect(topup.className).toMatch(/\bpx-3\b/);
+    expect(topup.className).not.toMatch(/\bp-0\b/);
+  });
+
+  it('closes when the top-up is followed', () => {
+    configure({ ...WALLET, sections: ['plan'] });
+    mount();
+    fireEvent.click(chip());
+    fireEvent.click(document.querySelector('[data-user-menu-topup]')!);
+    expect(screen.queryByTestId('popover')).toBeNull();
+  });
+
+  it('takes the balance and the plan row out of the avatar menu', () => {
+    configure({ ...WALLET, sections: ['plan'] });
+    mount();
+    fireEvent.click(document.querySelector('#user-nav-button')!);
+
+    const menu = screen.getByTestId('menu');
+    expect(menu.querySelector('[data-user-menu]')).not.toBeNull();
+    expect(menu.querySelector('[data-user-menu-wallet]')).toBeNull();
+    expect(menu.querySelector('[data-user-menu-row="plan"]')).toBeNull();
+  });
+
+  it('leaves both in the avatar menu when no sections are named', () => {
+    configure(WALLET);
+    mount();
+    fireEvent.click(document.querySelector('#user-nav-button')!);
+
+    const menu = screen.getByTestId('menu');
+    expect(menu.querySelector('[data-user-menu-wallet]')).not.toBeNull();
+    expect(menu.querySelector('[data-user-menu-row="plan"]')).not.toBeNull();
+  });
+
+  it('draws one balance block, the same in both places', () => {
+    configure(WALLET);
+    const { unmount } = mount();
+    fireEvent.click(document.querySelector('#user-nav-button')!);
+    const inMenu = document.querySelector('[data-user-menu-wallet]')!.outerHTML;
+    unmount();
+
+    configure({ ...WALLET, sections: ['plan'] });
+    mount();
+    fireEvent.click(chip());
+    const inLimits = document.querySelector(
+      '[data-user-menu-wallet]'
+    )!.outerHTML;
+    expect(inLimits).toBe(inMenu);
   });
 });
 

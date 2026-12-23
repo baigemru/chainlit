@@ -5,13 +5,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useRecoilValue } from 'recoil';
 
-import {
-  type IWalletLabel,
-  accountBadgeState,
-  useApi,
-  useAuth,
-  useConfig
-} from '@chainlit/react-client';
+import { accountBadgeState, useAuth, useConfig } from '@chainlit/react-client';
 
 import { firstOpen, menuPages } from '@/components/AccountPage/pages';
 import { resolveForm } from '@/components/SchemaForm/resolve';
@@ -43,7 +37,9 @@ import { useTranslation } from 'components/i18n/Translator';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useAccountLayer } from '@/hooks/useAccountLayer';
 import { useOpenHref } from '@/hooks/useOpenHref';
+import { useWallet } from '@/hooks/useWallet';
 
+import WalletBalance from './WalletBalance';
 import WalletLimits, { useWalletSections } from './WalletLimits';
 
 /**
@@ -51,9 +47,10 @@ import WalletLimits, { useWalletSections } from './WalletLimits';
  *
  * One handle for the account: the name, the balance with its top-up, the
  * plan when the application has one, the account page, the theme and the
- * door out. The header keeps only a compact balance beside the avatar -- a
- * click on it opens this same menu -- so neither the theme switch nor a
- * "buy" link stands in the header on its own.
+ * door out. The header keeps only a compact balance beside the avatar, so
+ * neither the theme switch nor a "buy" link stands in the header on its own.
+ * When the app names `[UI.wallet] sections`, that chip opens «Лимиты» and
+ * the balance block and the plan row move there (`WalletLimits`).
  *
  * A computer gets a dropdown, a phone a bottom sheet with the same rows: at
  * 380 px a dropdown hangs off the edge and the theme segments do not fit its
@@ -75,31 +72,6 @@ interface Props {
 
 type Theme = 'light' | 'dark' | 'system';
 const THEMES: Theme[] = ['light', 'dark', 'system'];
-
-/**
- * The wallet's words, or `undefined` while there are none.
- *
- * Keyed on the user as well as the config: the endpoint is the user's
- * money, and a login page asking for it would only collect a 401.
- */
-export function useWallet() {
-  const { config } = useConfig();
-  const { user } = useAuth();
-  const wallet = config?.ui?.wallet;
-  const { data, mutate } = useApi<IWalletLabel>(
-    wallet && user ? wallet.label_url : null,
-    {
-      refreshInterval: wallet?.refresh_interval
-        ? wallet.refresh_interval * 1000
-        : 0
-    }
-  );
-  return {
-    wallet,
-    label: wallet && user ? data : undefined,
-    refresh: () => (wallet && user ? mutate() : undefined)
-  };
-}
 
 /**
  * «Светлая · Тёмная · Системная» as one row. In the dropdown each segment is
@@ -169,7 +141,8 @@ function MenuBody({ inMenu, onDone }: BodyProps) {
   const navigate = useNavigate();
   const openHref = useOpenHref();
   const badge = useRecoilValue(accountBadgeState);
-  const { wallet, label } = useWallet();
+  const { label } = useWallet();
+  const limits = useWalletSections().length > 0;
 
   if (!user) return null;
   const displayName = user.display_name || user.identifier;
@@ -211,36 +184,6 @@ function MenuBody({ inMenu, onDone }: BodyProps) {
       </button>
     );
 
-  const topupLabel = wallet?.topup_label || (
-    <Translator path="navigation.user.menu.topup" />
-  );
-  const topup = wallet?.topup_url ? (
-    inMenu ? (
-      <DropdownMenuItem asChild className="p-0 focus:bg-transparent">
-        <Button asChild size="sm" data-user-menu-topup="">
-          <a
-            href={wallet.topup_url}
-            target={wallet.topup_target}
-            rel="noopener noreferrer"
-          >
-            {topupLabel}
-          </a>
-        </Button>
-      </DropdownMenuItem>
-    ) : (
-      <Button asChild size="sm" data-user-menu-topup="">
-        <a
-          href={wallet.topup_url}
-          target={wallet.topup_target}
-          rel="noopener noreferrer"
-          onClick={() => onDone()}
-        >
-          {topupLabel}
-        </a>
-      </Button>
-    )
-  ) : null;
-
   return (
     <div className="flex flex-col gap-1" data-user-menu="">
       <div className="flex items-center gap-2.5 px-2 py-1.5">
@@ -261,36 +204,11 @@ function MenuBody({ inMenu, onDone }: BodyProps) {
         </div>
       </div>
 
-      {wallet ? (
-        <div
-          data-user-menu-wallet=""
-          data-tone={label?.tone || 'ok'}
-          className="flex items-center gap-3 rounded-md bg-muted/60 px-2.5 py-2"
-        >
-          <div className="flex min-w-0 flex-1 flex-col">
-            <span className="text-xs text-muted-foreground">
-              <Translator path="navigation.user.menu.balance" />
-            </span>
-            <span
-              data-user-menu-balance=""
-              className={cn(
-                'truncate text-base font-semibold',
-                label?.tone === 'debt' && 'text-destructive'
-              )}
-            >
-              {label?.label ?? '…'}
-            </span>
-            {label?.note ? (
-              <span className="text-xs text-muted-foreground">
-                {label.note}
-              </span>
-            ) : null}
-          </div>
-          {topup}
-        </div>
-      ) : null}
+      {/* With `[UI.wallet] sections` the balance and the plan live in
+          «Лимиты» behind the credits chip; here they would be said twice. */}
+      {!limits ? <WalletBalance onDone={onDone} /> : null}
 
-      {label?.plan
+      {label?.plan && !limits
         ? row(
             'plan',
             () => go(label.plan_url || layerHash()),
@@ -479,7 +397,7 @@ function WalletChip({ onOpen }: { onOpen: () => void }) {
         align="end"
         data-wallet-popover=""
         aria-label={t('account.limits.title')}
-        className="max-h-[min(80vh,640px)] w-[380px] overflow-y-auto p-4"
+        className="max-h-[calc(100svh-5rem)] w-[380px] overflow-y-auto p-4"
       >
         {body()}
       </PopoverContent>

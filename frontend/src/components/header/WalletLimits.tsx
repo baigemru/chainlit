@@ -13,6 +13,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 import { useOpenHref } from '@/hooks/useOpenHref';
 
+import WalletBalance from './WalletBalance';
+
 /**
  * The account sections the credits chip opens as «Лимиты»: the names in
  * `[UI.wallet] sections`, in that order, that the account actually has.
@@ -137,6 +139,7 @@ export default function WalletLimits({
           {t('account.limits.title')}
         </h2>
       )}
+      <WalletBalance onDone={onDone} />
       {body}
     </div>
   );

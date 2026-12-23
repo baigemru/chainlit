@@ -603,7 +603,8 @@ def unknown_wallet_sections(ui: Any, cls: Optional[Type[msgspec.Struct]]) -> Lis
     Not an error: the client drops them, and with none left the credits chip
     opens the user menu as before. But a typo would otherwise pass unseen,
     so startup logs what this returns. With no account to show -- none
-    registered, or ``[UI.account]`` absent or off -- every name is unknown.
+    registered, or ``[UI.account]`` absent or off -- every name is unknown;
+    so is a section marked ``x-soon``.
     """
     wallet = getattr(ui, "wallet", None)
     names = list(getattr(wallet, "sections", None) or [])
@@ -612,8 +613,18 @@ def unknown_wallet_sections(ui: Any, cls: Optional[Type[msgspec.Struct]]) -> Lis
     account = getattr(ui, "account", None)
     if cls is None or account is None or not account.enabled:
         return names
-    known = {field.encode_name for field in structs.fields(cls)}
-    return [name for name in names if name not in known]
+    # The client drops an ``x-soon`` section from «Лимиты» as well, so for
+    # the chip it is as absent as a typo. The mark sits on the property,
+    # layered over the ``$ref`` (``schema_of`` -- what the client reads).
+    schema = schema_of(cls)
+    ref = str(schema.get("$ref", "")).rsplit("/", 1)[-1]
+    root = schema.get("$defs", {}).get(ref, schema)
+    properties = root.get("properties", {})
+    return [
+        name
+        for name in names
+        if name not in properties or properties[name].get("x-soon") is True
+    ]
 
 
 def panel_field(cls: Type[msgspec.Struct]) -> Optional[structs.FieldInfo]:

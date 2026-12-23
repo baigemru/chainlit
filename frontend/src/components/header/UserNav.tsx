@@ -323,10 +323,15 @@ function WalletChip({ onOpen }: { onOpen: () => void }) {
     if (next) refresh();
     setOpen(next);
   };
+  const limits = sections.length > 0;
   // Under the account layer the sections are on screen already: the chip
-  // goes to the first of them there rather than drawing the same form twice.
-  const inLayer = layer.isOpen && sections.length > 0;
-  const limits = sections.length > 0 && !inLayer;
+  // goes to the first of them there rather than drawing the same form
+  // twice. Decided on the click, not by unmounting the popover: the chip
+  // stays its trigger, so focus comes back to it when «Лимиты» close.
+  const toggle = (next: boolean) => {
+    if (next && layer.isOpen) layer.open(sections[0].name);
+    else show(next);
+  };
 
   const chip = (
     <Button
@@ -335,17 +340,9 @@ function WalletChip({ onOpen }: { onOpen: () => void }) {
       size="sm"
       data-tone={label.tone || 'ok'}
       aria-expanded={limits && isMobile ? open : undefined}
-      // The popover's trigger opens it itself; the sheet, the layer and the
-      // menu are opened from here.
-      onClick={
-        inLayer
-          ? () => layer.open(sections[0].name)
-          : !limits
-            ? onOpen
-            : isMobile
-              ? () => show(true)
-              : undefined
-      }
+      // The popover's trigger opens it itself; the sheet and the menu are
+      // opened from here.
+      onClick={!limits ? onOpen : isMobile ? () => toggle(true) : undefined}
       className={cn(
         'h-9 whitespace-nowrap rounded-[12px] bg-secondary px-3 text-sm font-semibold max-md:px-2.5',
         label.tone === 'debt' && 'border-destructive/50 text-destructive'
@@ -391,7 +388,7 @@ function WalletChip({ onOpen }: { onOpen: () => void }) {
   }
 
   return (
-    <Popover open={open} onOpenChange={show}>
+    <Popover open={open} onOpenChange={toggle}>
       <PopoverTrigger asChild>{chip}</PopoverTrigger>
       <PopoverContent
         align="end"

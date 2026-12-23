@@ -24,6 +24,10 @@ class Money(msgspec.Struct):
     topup: str = ""
 
 
+class Feed(msgspec.Struct):
+    note: str = ""
+
+
 class Account(msgspec.Struct):
     plan: Annotated[Plan, Meta(extra_json_schema={"x-group": "Кабинет"})] = (
         msgspec.field(default_factory=Plan)
@@ -31,6 +35,9 @@ class Account(msgspec.Struct):
     money: Annotated[Money, Meta(extra_json_schema={"x-group": "Кабинет"})] = (
         msgspec.field(default_factory=Money)
     )
+    feed: Annotated[
+        Feed, Meta(extra_json_schema={"x-group": "Кабинет", "x-soon": True})
+    ] = msgspec.field(default_factory=Feed)
 
 
 def ui(sections, account=True):
@@ -47,6 +54,11 @@ def test_known_names_are_fine():
 
 def test_a_typo_is_named():
     assert unknown_wallet_sections(ui(["plan", "mony"]), Account) == ["mony"]
+
+
+def test_a_section_marked_soon_counts_as_unknown():
+    """The client draws no ``x-soon`` section in «Лимиты» either."""
+    assert unknown_wallet_sections(ui(["plan", "feed"]), Account) == ["feed"]
 
 
 def test_every_name_is_unknown_without_an_account():

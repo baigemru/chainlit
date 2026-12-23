@@ -342,8 +342,9 @@ class AgentRunsState:
         """A run was told ``told[id]`` presses of these clicks: the rest stay held.
 
         A click pressed again after the run's input was made keeps the
-        presses not told, from the latest one on (``at``): told the next
-        time under an id of their own.
+        presses not told, placed at the latest press (``at``): told the
+        next time under an id of their own. A late apply of a run told
+        fewer presses than another moves nothing back.
         """
         runs = self.graphs.get(graph)
         if runs is None or not told:
@@ -355,7 +356,9 @@ class AgentRunsState:
                 kept.append(held)
             elif held.count > done:
                 kept.append(
-                    msgspec.structs.replace(held, told=done, at=held.last or held.at)
+                    msgspec.structs.replace(
+                        held, told=max(held.told, done), at=held.last or held.at
+                    )
                 )
         runs.clicks = kept
 

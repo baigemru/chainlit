@@ -131,7 +131,7 @@ cut at 80, and held in `GraphRuns.clicks` (at most 50). Presses of one button �
 message and the plain values of its payload (`click_key`: the card a per-card button is for, not a
 set re-sent with every toggle) — are one click with a count, under the first press's id and place.
 A run told `n` presses of it subtracts `n` (`AgentRunsState.told_clicks`): a press that came after
-its input was made is told to the next run, as `+<told>`, from that press's time. The cursor
+its input was made is told to the next run, as `+<told>`, placed at the latest press. The cursor
 (`GraphRuns.feed`: newest stamp + the keys of the `LAG` window) moves on the run's first `updates`
 or its successful end — its input is checkpointed — not on its creation: a run that dies before
 that keeps nothing and the next run is told it all again, under the same ids. What a run told and

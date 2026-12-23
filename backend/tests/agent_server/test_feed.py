@@ -519,6 +519,9 @@ def test_a_press_after_the_run_was_told_is_told_to_the_next_one_once() -> None:
     ]
     assert second[0].click is not None
     assert second[0].click.count == 1
+    # A late apply of a run told fewer presses moves nothing back.
+    state.told_clicks("thread", {"c1": 0})
+    assert state.graphs["thread"].clicks[0].told == 1
     # Told all: nothing held.
     state.told_clicks("thread", {"c1": 2})
     assert state.graphs["thread"].clicks == []
@@ -535,7 +538,13 @@ def test_one_button_under_three_cards_is_three_clicks() -> None:
     for i in range(3):
         state.add_click(
             "thread",
-            press_at(f"t{i}", 10 + i, name="mark", payload={"ids": list(range(i))}),
+            # The shape CardsComposer/SkuRows send: the whole set, and the aid.
+            press_at(
+                f"t{i}",
+                10 + i,
+                name="mark",
+                payload={"picked": list(range(i)), "excluded": [], "aid": "A1"},
+            ),
         )
     held = state.graphs["thread"].clicks
     assert [(c.id, c.count) for c in held] == [

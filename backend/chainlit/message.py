@@ -257,10 +257,18 @@ class MessageBase(ABC):
     def _mark_changed(self) -> None:
         """A redraw with new text says when, in the row it is written with
         (``FEED_CHANGED``): the feed journal tells it where it now stands,
-        after a cold resume too."""
-        shown = context.emitter.output_of(self.id)
-        if shown is not None and shown != self.content:
-            self.metadata = {**(self.metadata or {}), FEED_CHANGED: utc_now()}
+        after a cold resume too. An update that keeps the text keeps the
+        mark -- an object rebuilt by id carries metadata without it, and the
+        update replaces the row's metadata whole."""
+        held = context.emitter.held_step(self.id)
+        if held is None:
+            return
+        if held.output != self.content:
+            changed = utc_now()
+        else:
+            changed = (held.metadata or {}).get(FEED_CHANGED)
+        if changed and (self.metadata or {}).get(FEED_CHANGED) != changed:
+            self.metadata = {**(self.metadata or {}), FEED_CHANGED: changed}
 
     async def _create(self):
         """Queue the row once. Returns the dict the wire gets."""

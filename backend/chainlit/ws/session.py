@@ -268,6 +268,10 @@ class TranscriptEntry:
     step: StepPayload
     elements: List[Element] = field(default_factory=list)
     actions: List[Action] = field(default_factory=list)
+    #: ``utc_now()`` of the last change of the step's text after it was
+    #: first sent -- the feed journal's clock for a redrawn line. ``None``:
+    #: unchanged since sent (or read back from storage).
+    changed_at: Optional[str] = None
 
 
 class Session:

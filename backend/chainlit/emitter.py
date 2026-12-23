@@ -60,6 +60,7 @@ from chainlit.protocol.server import (
 )
 from chainlit.transit_store import mint_handover
 from chainlit.types import AskSlotBusyError
+from chainlit.utils import utc_now
 from chainlit.ws.artifacts import state_frame as artifacts_frame
 from chainlit.ws.session import PendingAsk, Session, TranscriptEntry
 from chainlit.ws.sidebar import state_frame
@@ -99,13 +100,24 @@ class Emitter:
                 return entry
         return None
 
+    def held_step(self, step_id: str) -> Optional[Step]:
+        """The step the session is holding under this id, as last sent."""
+        entry = self._entry(step_id)
+        return entry.step if entry is not None else None
+
     def _remember(self, step: Step) -> None:
         """Upsert the step in the transcript, keeping its attachments."""
         entry = self._entry(step.id)
         if entry is None:
             self.session.transcript.append(TranscriptEntry(step=step))
         else:
+            if step.output != entry.step.output:
+                entry.changed_at = utc_now()
             entry.step = step
+
+    def remember_step(self, step: Mapping[str, Any]) -> None:
+        """Hold a step in the transcript without sending it: the client has it."""
+        self._remember(_as_step(step))
 
     # ----------------------------------------------------------------- steps
 
@@ -120,9 +132,12 @@ class Emitter:
         patch = msgspec.convert(step, StepPatch)
         entry = self._entry(patch.id)
         if entry is not None:
-            entry.step = msgspec.convert(
+            changed = msgspec.convert(
                 {**msgspec.to_builtins(entry.step), **dict(step)}, Step
             )
+            if changed.output != entry.step.output:
+                entry.changed_at = utc_now()
+            entry.step = changed
         self.session.send(StepUpdate(step=patch))
 
     def delete_step(self, step_id: str) -> None:

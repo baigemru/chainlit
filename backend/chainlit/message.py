@@ -10,7 +10,7 @@ from chainlit import persist
 from chainlit.action import Action
 from chainlit.chat_context import chat_context
 from chainlit.config import config
-from chainlit.context import context
+from chainlit.context import context, drawn_for
 from chainlit.element import CustomElement, ElementBased
 from chainlit.protocol.payloads import (
     ArtifactAddress,
@@ -28,6 +28,7 @@ from chainlit.types import (
     FileDict,
 )
 from chainlit.utils import utc_now
+from chainlit.ws.agent_runs import AGENT_MARK, FEED_CHANGED
 
 # The step-metadata flag a resume of a dead session reads. ``"delete"`` marks
 # a step -- and the elements under it -- as not surviving that resume. The
@@ -214,6 +215,8 @@ class MessageBase(ABC):
         if self.streaming:
             self.streaming = False
 
+        self._mark_drawn_for()
+        self._mark_changed()
         step_dict = self.to_dict()
         chat_context.add(self)
         persist.save_step(step_dict)
@@ -245,6 +248,28 @@ class MessageBase(ABC):
 
         return True
 
+    def _mark_drawn_for(self) -> None:
+        """A line drawn for a graph's run (``context.drawn_for``) says so in its metadata."""
+        graph = drawn_for.get()
+        if graph and self.type != "user_message":
+            self.metadata = {**(self.metadata or {}), AGENT_MARK: graph}
+
+    def _mark_changed(self) -> None:
+        """A redraw with new text says when, in the row it is written with
+        (``FEED_CHANGED``): the feed journal tells it where it now stands,
+        after a cold resume too. An update that keeps the text keeps the
+        mark -- an object rebuilt by id carries metadata without it, and the
+        update replaces the row's metadata whole."""
+        held = context.emitter.held_step(self.id)
+        if held is None:
+            return
+        if held.output != self.content:
+            changed = utc_now()
+        else:
+            changed = (held.metadata or {}).get(FEED_CHANGED)
+        if changed and (self.metadata or {}).get(FEED_CHANGED) != changed:
+            self.metadata = {**(self.metadata or {}), FEED_CHANGED: changed}
+
     async def _create(self):
         """Queue the row once. Returns the dict the wire gets."""
         step_dict = self.to_dict()
@@ -266,6 +291,7 @@ class MessageBase(ABC):
         if self.streaming:
             self.streaming = False
 
+        self._mark_drawn_for()
         step_dict = await self._create()
         chat_context.add(self)
 

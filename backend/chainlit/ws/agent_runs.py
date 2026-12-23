@@ -22,11 +22,13 @@ truth; the truth is ``runs.get``.
 
 Shape (JSON, in thread metadata)::
 
-    {graph: {"serverThread": "...", "runs": {run_id: {...RunEntry...}}}}
+    {graph: {"serverThread": "...", "runs": {run_id: {...RunEntry...}},
+             "feed": {...FeedCursor...}, "clicks": [{...FeedClick...}]}
 """
 
 from __future__ import annotations
 
+import hashlib
 import time
 from typing import Any, Dict, Iterator, List, Literal, Mapping, Optional, Tuple
 
@@ -38,11 +40,14 @@ __all__ = [
     "ACTIVE_STATUSES",
     "AGENT_RUNS_META_KEY",
     "AgentRunsState",
+    "FeedClick",
+    "FeedCursor",
     "GraphRuns",
     "RunEntry",
     "RunStatus",
     "agent_runs_from_meta",
     "agent_runs_meta",
+    "click_key",
 ]
 
 AGENT_RUNS_META_KEY = "__agent_runs"
@@ -92,6 +97,100 @@ class RunEntry(msgspec.Struct, rename="camel", omit_defaults=True):
     #: one per run and deletes it with the run. ``None`` for every other
     #: graph, whose runs share ``GraphRuns.server_thread``.
     server_thread: Optional[str] = None
+    #: The turn the run answers -- the ``on_message`` step open when it was
+    #: started -- and the user's message that turn hangs under. ``None`` for
+    #: a run started by a click, a resume, a job. With ``ended_at`` they are
+    #: what the feed journal (``agent_server.feed``) tells the lines the
+    #: model saw from the lines it did not.
+    turn: Optional[str] = None
+    said: Optional[str] = None
+    #: When the run was finalized or superseded, ``time.time()``.
+    ended_at: Optional[float] = None
+    #: What the run's input told, not applied yet: the cursor after it and
+    #: the presses told per click id (``engine._apply_feed``). Kept here so a
+    #: retry, a rejoin or a resume of this run applies it once the run has a
+    #: checkpoint; cleared when applied.
+    feed: Optional[FeedCursor] = None
+    feed_clicks: Dict[str, int] = {}
+
+
+#: Step-metadata key of a line drawn for a graph -- its reply, or what an
+#: operation of its run drew; the value is the graph's name. The graph has
+#: the line in its history already, so its feed journal never tells it.
+AGENT_MARK = "agentGraph"
+
+#: Step-metadata key of a line no feed journal tells: a placeholder the
+#: application removes later, or a line a click it already holds says.
+FEED_SKIP = "feedSkip"
+
+#: Step-metadata key of when a message's text last changed (``utc_now()``),
+#: written with the new text: a redraw is told where it now stands, in this
+#: session and after a cold resume rebuilt the conversation from its rows.
+FEED_CHANGED = "feedChangedAt"
+
+#: Characters of a click's label kept: a button's label is short, and the
+#: label of a ``callAction`` from a custom element may be free text.
+CLICK_LABEL_MAX = 80
+
+
+class FeedClick(msgspec.Struct, rename="camel", omit_defaults=True):
+    """A button the person pressed, waiting to be told to the graph.
+
+    ``id`` is the first press's own, minted when it happened: one button
+    pressed twice is two things the person did, and the button's id
+    (``action``) would make the second one the first. Later presses of the
+    same button (``key``) held at once are counted on the first
+    (``AgentRunsState.add_click``); ``told`` of them a run has been told
+    already, and only the rest are told to the next one.
+    """
+
+    id: str
+    name: str
+    action: str = ""
+    label: str = ""
+    #: ``utc_now()`` of the first press not told yet: the feed's clock.
+    at: str = ""
+    for_id: Optional[str] = None
+    count: int = 1
+    told: int = 0
+    #: ``utc_now()`` of the latest press.
+    last: str = ""
+    #: Digest of the payload's plain values (``click_key``): "check the
+    #: seller" under three cards is three clicks, a set re-sent on every
+    #: toggle is one.
+    key: str = ""
+
+
+def click_key(payload: Any) -> str:
+    """What tells presses of one button apart: its payload's plain values.
+
+    A button repeated under every card (``{"item_id": …}``) is pressed for
+    a different card each time -- a different click. A list or an object in
+    the payload is state sent along (the set after a toggle), not which
+    button it was: left out, so the toggles of one mark stay one click.
+    """
+    if not isinstance(payload, Mapping):
+        return ""
+    plain = sorted(
+        (str(name), repr(value))
+        for name, value in payload.items()
+        if isinstance(value, (str, int, float, bool)) or value is None
+    )
+    if not plain:
+        return ""
+    return hashlib.sha1(repr(plain).encode()).hexdigest()[:8]
+
+
+class FeedCursor(msgspec.Struct, rename="camel", omit_defaults=True):
+    """How far the graph's history has been told what the feed showed.
+
+    ``at`` is the newest line accounted for; ``seen`` the ids accounted for
+    in the window just before it (``feed.LAG``), so a line stamped a moment
+    before the cursor but sent a moment after it is not lost.
+    """
+
+    at: Optional[str] = None
+    seen: List[str] = []
 
 
 class GraphRuns(msgspec.Struct, rename="camel", omit_defaults=True):
@@ -100,6 +199,14 @@ class GraphRuns(msgspec.Struct, rename="camel", omit_defaults=True):
     #: ``None`` for a stateless graph: there is no server thread to rejoin.
     server_thread: Optional[str] = None
     runs: Dict[str, RunEntry] = {}
+    #: The feed journal's cursor for this graph; ``None`` until its first run.
+    feed: Optional[FeedCursor] = None
+    #: Clicks not yet told to this graph, oldest first, at most ``CLICKS_KEPT``.
+    clicks: List[FeedClick] = []
+
+
+#: Clicks a graph holds for its next run; older ones are dropped.
+CLICKS_KEPT = 50
 
 
 class AgentRunsState:
@@ -172,6 +279,8 @@ class AgentRunsState:
         origin: Optional[str] = None,
         retries: int = 0,
         now: Optional[float] = None,
+        turn: Optional[str] = None,
+        said: Optional[str] = None,
     ) -> RunEntry:
         """A run has started. The oldest runs past ``keep`` are forgotten.
 
@@ -192,6 +301,8 @@ class AgentRunsState:
                 started_at=time.time() if now is None else now,
                 origin=origin,
                 retries=retries,
+                turn=turn,
+                said=said,
             )
         self._prune(graph, keep)
         return entry
@@ -204,6 +315,52 @@ class AgentRunsState:
         for name, value in changes.items():
             setattr(entry, name, value)
         return entry
+
+    def add_click(self, graph: str, click: FeedClick) -> None:
+        """Hold a click for ``graph``'s next run.
+
+        A press of a button already held (same name, label, message and
+        ``key``) is not a new line: the held click counts it and keeps its
+        id and place -- the first press's -- so fifty toggles of one mark are
+        one line, not fifty that push the click that mattered out of
+        ``CLICKS_KEPT``, and a run that was told the first press subtracts
+        just what it was told (``engine._apply_feed``).
+        """
+        runs = self.graphs.setdefault(graph, GraphRuns(runs={}))
+        same = (click.name, click.label, click.for_id, click.key)
+        for index, held in enumerate(runs.clicks):
+            if (held.name, held.label, held.for_id, held.key) == same:
+                runs.clicks[index] = msgspec.structs.replace(
+                    held,
+                    count=held.count + click.count,
+                    last=click.last or click.at or held.last,
+                )
+                return
+        runs.clicks = [*runs.clicks, click][-CLICKS_KEPT:]
+
+    def told_clicks(self, graph: str, told: Mapping[str, int]) -> None:
+        """A run was told ``told[id]`` presses of these clicks: the rest stay held.
+
+        A click pressed again after the run's input was made keeps the
+        presses not told, placed at the latest press (``at``): told the
+        next time under an id of their own. A late apply of a run told
+        fewer presses than another moves nothing back.
+        """
+        runs = self.graphs.get(graph)
+        if runs is None or not told:
+            return
+        kept: List[FeedClick] = []
+        for held in runs.clicks:
+            done = told.get(held.id)
+            if done is None:
+                kept.append(held)
+            elif held.count > done:
+                kept.append(
+                    msgspec.structs.replace(
+                        held, told=max(held.told, done), at=held.last or held.at
+                    )
+                )
+        runs.clicks = kept
 
     def claim_final(self, graph: str, run_id: str) -> bool:
         """Mark the run finalized; ``True`` only for the caller that did it.
@@ -264,8 +421,11 @@ def agent_runs_from_meta(value: Any) -> AgentRunsState:
 
 def agent_runs_meta(state: AgentRunsState) -> Optional[Mapping[str, Any]]:
     """The record as stored; ``None`` (which deletes the key) when there is nothing."""
-    if not state:
+    kept = {
+        graph: runs
+        for graph, runs in state.graphs.items()
+        if runs.runs or runs.clicks or runs.feed is not None
+    }
+    if not kept:
         return None
-    return msgspec.to_builtins(
-        {graph: runs for graph, runs in state.graphs.items() if runs.runs}
-    )
+    return msgspec.to_builtins(kept)

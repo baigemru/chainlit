@@ -42,6 +42,7 @@ from chainlit.agent_server.graph import AgentInterrupt, message_step_id
 from chainlit.context import context
 from chainlit.logger import logger
 from chainlit.utils import utc_now
+from chainlit.ws.agent_runs import AGENT_MARK
 
 if TYPE_CHECKING:
     from chainlit.agent_server.graph import AgentGraph
@@ -95,6 +96,18 @@ def messages_of_turn(values: Optional[Mapping[str, Any]]) -> List[Mapping[str, A
     return messages[last_human + 1 :]
 
 
+def _is_feed_line(message: Mapping[str, Any]) -> bool:
+    """A line the feed journal put in the history: it is on screen already.
+
+    Told to the graph as ``ai`` named ``app`` (``feed.FeedEntry``); a node
+    that re-emits the message list -- a summarization, a patch -- must not
+    draw the application's own line a second time as the graph's reply.
+    """
+    return message.get("name") == "app" and str(message.get("id") or "").startswith(
+        "feed:"
+    )
+
+
 class Renderer:
     """Draws one reading of a run into the conversation bound in the context."""
 
@@ -146,8 +159,10 @@ class Renderer:
         rebuilt from state shows what was said.
         """
         for message in messages_of_turn(values):
-            if message.get("type") in ("ai", "AIMessageChunk") and not message.get(
-                "tool_calls"
+            if (
+                message.get("type") in ("ai", "AIMessageChunk")
+                and not message.get("tool_calls")
+                and not _is_feed_line(message)
             ):
                 text = text_of(message.get("content"))
                 if text and message.get("id"):
@@ -156,6 +171,8 @@ class Renderer:
     # ------------------------------------------------------------ drawing
 
     async def message(self, message: Mapping[str, Any]) -> None:
+        if _is_feed_line(message):
+            return
         kind = message.get("type")
         if kind in ("ai", "AIMessageChunk"):
             calls = [
@@ -173,8 +190,16 @@ class Renderer:
         elif kind == "tool" and self.graph.steps:
             await self._close_step(message)
 
-    async def say(self, key: str, text: str, *, author: Optional[str] = None) -> None:
-        """One assistant message under a stable id, unless it is already in the conversation."""
+    async def say(
+        self, key: str, text: str, *, author: Optional[str] = None, own: bool = True
+    ) -> None:
+        """One assistant message under a stable id, unless it is already in the conversation.
+
+        ``own``: the graph's own reply, read from its messages -- marked
+        (``feed.AGENT_MARK``) so the feed journal never tells the graph what
+        it said itself. A ``MessageFrame`` is not: the graph's code sent it,
+        not its history.
+        """
         from chainlit.config import config
         from chainlit.message import Message
 
@@ -187,6 +212,7 @@ class Renderer:
             id=step_id,
             content=text,
             author=author or self.graph.author or config.ui.name,
+            metadata={AGENT_MARK: self.graph.name} if own else None,
         ).send()
 
     async def _open_step(self, call: Mapping[str, Any]) -> None:
@@ -247,7 +273,9 @@ class Renderer:
             elif isinstance(frame, StepFrame):
                 await self._frame_step(frame)
             elif isinstance(frame, MessageFrame):
-                await self.say(f"frame:{frame.id}", frame.content, author=frame.author)
+                await self.say(
+                    f"frame:{frame.id}", frame.content, author=frame.author, own=False
+                )
         except ValueError as error:
             # The model refused it (no such topic, a card past its bounds,
             # a limit): the run goes on, the frame is a bug to see in the log.

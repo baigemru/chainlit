@@ -729,6 +729,43 @@ def test_an_idle_reload_gets_its_conversation_back_without_a_snapshot(
     assert resumed == []
 
 
+def test_an_idle_reload_gives_the_users_bubble_back_once_above_its_answer(
+    make_plugin: Callable[..., ChainlitPlugin],  # noqa: F811
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+) -> None:
+    """The person's message is in the live transcript (it is what the feed
+    journal reads): a reload hands it back under the id the tab drew it
+    with -- one bubble, not two -- and above the reply of its own turn."""
+    seed_user(db_url, ALICE)
+
+    async def on_message(msg: cl.Message) -> None:
+        await cl.Message(content=f"echo {msg.content}").send()
+
+    test_config.code.on_message = on_message
+    plugin = make_plugin()
+    mid = str(uuid.uuid4())
+
+    with create_test_client(plugins=[plugin]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            thread_id = open_session(ws)[0]["threadId"]
+            ws.send_text(message("keep this", id=mid))
+            read_until(ws, "step.upsert", limit=40)
+        wait_for_thread(db_url, thread_id, lambda d: len(d.steps) >= 2)
+        wait_until(lambda: _disconnected(plugin, thread_id))
+        with client.websocket_connect("/ws") as ws:
+            ws.send_text(hello(threadId=thread_id))
+            frames = drain(ws)
+
+    steps = [f["step"] for f in frames_of(frames, "step.upsert")]
+    mine = [i for i, s in enumerate(steps) if s.get("type") == "user_message"]
+    assert [steps[i]["id"] for i in mine] == [mid], steps
+    reply = next(i for i, s in enumerate(steps) if s.get("output") == "echo keep this")
+    assert mine[0] < reply
+
+
 # ------------------------------------- 5. "New chat" gives the thread up
 
 

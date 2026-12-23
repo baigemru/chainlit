@@ -97,6 +97,8 @@ EXPECTED_EXPORTS = {
     "CustomElement",
     "Dataframe",
     "ErrorMessage",
+    "FeedEntry",
+    "FeedLabels",
     "File",
     "Image",
     "Message",

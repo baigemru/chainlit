@@ -58,6 +58,7 @@ from chainlit.agent_server.client import (
     is_not_found,
     with_retry,
 )
+from chainlit.agent_server.feed import FeedEntry, journal, stamp
 from chainlit.agent_server.grant import mint_grant
 from chainlit.agent_server.graph import (
     ENGINE_CONTEXT_KEYS,
@@ -74,7 +75,14 @@ from chainlit.agent_server.liveness import Liveness, Thresholds, assess, epoch
 from chainlit.agent_server.render import Renderer, interrupts_of_state
 from chainlit.context import context
 from chainlit.logger import logger
-from chainlit.ws.agent_runs import RunEntry
+from chainlit.utils import utc_now
+from chainlit.ws.agent_runs import (
+    CLICK_LABEL_MAX,
+    FeedClick,
+    FeedCursor,
+    RunEntry,
+    click_key,
+)
 
 if TYPE_CHECKING:
     from chainlit.runner import ApplicationRunner
@@ -106,16 +114,22 @@ class _RunState:
 
     __slots__ = (
         "cancel_reason",
+        "carried",
         "created",
         "cursor",
         "error",
+        "feed",
+        "feed_start",
         "last_frame_at",
         "origin",
         "retries",
         "run_id",
+        "said",
         "server_thread",
         "status",
         "thread_id",
+        "told",
+        "turn",
     )
 
     def __init__(
@@ -139,6 +153,21 @@ class _RunState:
         self.cancel_reason: Optional[str] = None
         self.last_frame_at: Optional[float] = None
         self.created: "asyncio.Future[str]" = asyncio.get_running_loop().create_future()
+        #: The turn this run answers and the message under it (``RunEntry``).
+        self.turn: Optional[str] = None
+        self.said: Optional[str] = None
+        #: The feed cursor and the presses per click id this run's input
+        #: told, applied once the run has a checkpoint (``_apply_feed``).
+        self.feed: Optional[FeedCursor] = None
+        #: The cursor the journal begins at, set when the run exists if the
+        #: graph has none yet: a run that dies before its first checkpoint
+        #: must not make the thread look like one that ran before the journal.
+        self.feed_start: Optional[FeedCursor] = None
+        self.told: Dict[str, int] = {}
+        #: ``feed``/``told`` came from the run this one retries or resumes,
+        #: whose input may never have reached a checkpoint: applied on a
+        #: checkpoint of this run's own (``updates``), never on a bare end.
+        self.carried = False
 
 
 def _session() -> "Session":
@@ -227,10 +256,157 @@ async def start(
     rs = _RunState(
         thread_id=thread_id, server_thread=graph.thread.server_thread(thread_id)
     )
+    rs.feed_start = _feed_start(graph)
+    input, rs.feed, rs.told = await feed_input(graph, input)
     stream = await _new_stream(
         graph, rs, input=input, command=command, metadata=metadata, strategy=strategy
     )
     return await _launch(graph, rs, stream)
+
+
+async def feed_input(
+    graph: AgentGraph, input: Optional[Mapping[str, Any]]
+) -> Tuple[Optional[Mapping[str, Any]], Optional[FeedCursor], Dict[str, int]]:
+    """``input`` with the feed journal in front of its ``messages``, as a run started now gets it.
+
+    Returns ``(input, cursor, told)``: the cursor and the presses told per
+    click id are the run's to apply once it has a checkpoint
+    (``_apply_feed``) -- a run that never got one told nothing. Every click
+    held is told, in a line of its own or in the count of the lines cut
+    (``FeedLabels.max_lines``). Changes nothing itself. Only an input that carries a
+    ``messages`` list is told anything: a command, a retry, an input of
+    another shape keep the journal for the next run that does.
+    """
+    labels = graph.feed
+    if labels is None or input is None:
+        return input, None, {}
+    messages = input.get("messages")
+    if not isinstance(messages, list):
+        return input, None, {}
+    session = _session()
+    runs = session.agent_runs.graphs.get(graph.name)
+    open_turn = context.current_run
+    entries, cursor = journal(
+        session.transcript,
+        runs.clicks if runs is not None else (),
+        [entry for _, entry in session.agent_runs.ordered(graph.name)],
+        graph=graph.name,
+        cursor=runs.feed if runs is not None else None,
+        labels=labels,
+        now=utc_now(),
+        said=open_turn.parent_id if open_turn is not None else None,
+    )
+    ids = {held.id: held.count for held in (runs.clicks if runs is not None else ())}
+    told: List[Dict[str, Any]] = []
+    for entry in entries:
+        kept: Optional[FeedEntry] = entry
+        if graph._feed_entry is not None:
+            try:
+                kept = await graph._feed_entry(entry)
+            except Exception:
+                logger.exception(
+                    "feed_entry of graph %s failed on %s", graph.name, entry.id
+                )
+                kept = entry
+        if kept is not None:
+            told.append(kept.message())
+    if not told:
+        return input, cursor, ids
+    return {**input, "messages": [*told, *messages]}, cursor, ids
+
+
+def record_click(session: "Session", action: Mapping[str, Any]) -> None:
+    """A button was pressed: held for every graph that keeps a feed journal.
+
+    Before its callback runs, so a callback that starts a run tells the run
+    the click that started it; written down at once, so a click survives
+    the session that saw it.
+    """
+    now = utc_now()
+    click = FeedClick(
+        id=uuid.uuid4().hex,
+        action=str(action.get("id") or ""),
+        name=str(action.get("name") or ""),
+        label=str(action.get("label") or "")[:CLICK_LABEL_MAX],
+        at=now,
+        last=now,
+        for_id=action.get("forId") or None,
+        key=click_key(action.get("payload")),
+    )
+    held = False
+    for graph in graphs().values():
+        if graph.feed is not None and _feeds_here(graph, session):
+            session.agent_runs.add_click(graph.name, click)
+            held = True
+    if held:
+        persist.patch_agent_runs(session)
+
+
+def _feeds_here(graph: AgentGraph, session: "Session") -> bool:
+    """Does ``graph`` answer in this conversation (``@feed_here``, or it ran here)?"""
+    if graph._feed_here is None:
+        runs = session.agent_runs.graphs.get(graph.name)
+        return runs is not None and bool(runs.runs)
+    try:
+        return bool(graph._feed_here())
+    except Exception:
+        logger.exception("feed_here of graph %s failed", graph.name)
+        return False
+
+
+def _feed_start(graph: AgentGraph) -> Optional[FeedCursor]:
+    """The journal's first cursor in this thread: from the beginning, if the
+    graph has never run here; ``None`` -- an old thread, or one that has a
+    cursor already -- leaves it to the run's own (``_on_created``)."""
+    if graph.feed is None:
+        return None
+    runs = _session().agent_runs.graphs.get(graph.name)
+    if runs is not None and (runs.feed is not None or runs.runs):
+        return None
+    return FeedCursor()
+
+
+def _apply_feed(graph: AgentGraph, rs: _RunState, session: "Session") -> bool:
+    """The run's input is in the graph's history: what it told is told.
+
+    Called on the run's first ``updates`` (its input checkpointed, a node
+    done) or its successful end -- not on creation: a run that dies before
+    its first checkpoint keeps nothing, and the next run tells it all again
+    under the same ids. ``True`` if anything moved (the caller writes it).
+    """
+    if rs.feed is None:
+        return False
+    cursor, rs.feed = rs.feed, None
+    told, rs.told = rs.told, {}
+    ledger = session.agent_runs
+    entry = ledger.entry(graph.name, rs.run_id or "")
+    if entry is not None:
+        entry.feed, entry.feed_clicks = None, {}
+    runs = ledger.graphs.get(graph.name)
+    if runs is None:
+        return False
+    # Forward only: a run that was told less, applied after one told more,
+    # must not move the cursor back.
+    if runs.feed is None or stamp(cursor.at) >= stamp(runs.feed.at):
+        runs.feed = cursor
+    ledger.told_clicks(graph.name, told)
+    return True
+
+
+def _carry(rs: _RunState, nxt: _RunState, graph: AgentGraph) -> None:
+    """The run ``nxt`` continues ``rs``'s input: what it told goes with it."""
+    nxt.feed, nxt.told = rs.feed, rs.told
+    nxt.carried = rs.feed is not None
+    rs.feed, rs.told = None, {}
+    entry = _session().agent_runs.entry(graph.name, rs.run_id or "")
+    if entry is not None:
+        entry.feed, entry.feed_clicks = None, {}
+
+
+def _pending(rs: _RunState, entry: RunEntry) -> None:
+    """``rs``, rebuilt from the record, gets what its run told and did not apply."""
+    if entry.feed is not None:
+        rs.feed, rs.told = entry.feed, dict(entry.feed_clicks)
 
 
 async def _launch(
@@ -372,6 +548,8 @@ async def _new_stream(
     # resume, a job -- and they draw to the root.
     open_turn = context.current_run
     turn = open_turn.id if open_turn else None
+    rs.turn = turn
+    rs.said = open_turn.parent_id if open_turn is not None else None
     ctx = await _context(graph, rs, user, turn)
     run_metadata = {
         **dict(metadata or {}),
@@ -427,9 +605,19 @@ def _on_created(
         keep=graph.settings().runs_kept,
         origin=rs.origin,
         retries=rs.retries,
+        turn=rs.turn,
+        said=rs.said,
     )
     if graph.thread.kind == "stateless":
         entry.server_thread = rs.server_thread
+    runs = session.agent_runs.graphs.get(graph.name)
+    if runs is not None and runs.feed is None and rs.feed is not None:
+        # The journal begins here: from the start in a new thread, from now
+        # in one that ran before it. What this run told moves it further
+        # only once the run has a checkpoint (``_apply_feed``).
+        runs.feed = rs.feed_start or rs.feed
+    if rs.feed is not None:
+        entry.feed, entry.feed_clicks = rs.feed, dict(rs.told)
     persist.patch_agent_runs(session)
     if not rs.created.done():
         rs.created.set_result(run_id)
@@ -535,6 +723,8 @@ async def _read(
                 entry.cursor = rs.cursor
                 persist.patch_agent_runs(session)
         elif event == "updates":
+            if _apply_feed(graph, rs, session):
+                persist.patch_agent_runs(session)
             await renderer.updates(namespace, data)
         elif event == "custom":
             await renderer.custom(data)
@@ -551,6 +741,12 @@ async def _read(
                 else ""
             )
             rs.status = status or "success"
+            if (
+                rs.status == "success"
+                and not rs.carried
+                and _apply_feed(graph, rs, session)
+            ):
+                persist.patch_agent_runs(session)
             return "end"
 
 
@@ -830,6 +1026,7 @@ async def _resume_stream(
         origin=rs.origin or rs.run_id,
         retries=rs.retries,
     )
+    _carry(rs, nxt, graph)
     stream = await _new_stream(graph, nxt, command=command, strategy="reject")
     # The waiting run's turn goes on in its successor: it ends nothing.
     if rs.run_id:
@@ -882,6 +1079,7 @@ async def _retry_stream(
         origin=rs.origin or rs.run_id,
         retries=rs.retries + 1,
     )
+    _carry(rs, nxt, graph)
     logger.info(
         "Retrying run %s of %s from its checkpoint (retry %d)",
         rs.run_id,
@@ -924,6 +1122,7 @@ def _mark_superseded(
             superseded=True,
             status=status,
             cancel_reason=reason,
+            ended_at=time.time(),
         )
         persist.patch_agent_runs(session)
 
@@ -945,7 +1144,11 @@ async def finalize(graph: AgentGraph, run: AgentRun) -> bool:
         return False
     status = run.status if run.status in TERMINAL else "error"
     ledger.update(
-        graph.name, run.run_id, status=status, cancel_reason=run.cancel_reason
+        graph.name,
+        run.run_id,
+        status=status,
+        cancel_reason=run.cancel_reason,
+        ended_at=time.time(),
     )
     persist.patch_agent_runs(session)
     if graph._on_end is None:
@@ -988,6 +1191,7 @@ async def resume(graph: AgentGraph, value: Any) -> AgentRun:
         origin=entry.origin,
         retries=entry.retries,
     )
+    _pending(rs, entry)
     interrupts = interrupts_of_state(await _state_raw(graph, rs.server_thread))
     if not interrupts:
         raise LookupError(f"the server thread of {graph.name!r} waits on nothing")
@@ -1015,6 +1219,7 @@ async def retry(graph: AgentGraph, run_id: Optional[str]) -> AgentRun:
         origin=entry.origin,
         retries=entry.retries,
     )
+    _pending(rs, entry)
     rs.status = entry.status
     if rs.retries >= graph.max_retries:
         raise AgentRetryRefused("ceiling")
@@ -1038,6 +1243,7 @@ async def join(graph: AgentGraph) -> Optional[AgentRun]:
         retries=entry.retries,
         cursor=entry.cursor,
     )
+    _pending(rs, entry)
     rs.status = "running"
     rs.created.set_result(run_id)
     return await _launch(graph, rs, _join_stream(graph, rs))
@@ -1169,6 +1375,7 @@ async def _settle(
         retries=entry.retries,
         cursor=entry.cursor,
     )
+    _pending(rs, entry)
     rs.created.set_result(run_id)
     rs.status = status
     rs.cancel_reason = row.get("cancel_reason")
@@ -1196,6 +1403,9 @@ async def _settle(
     interrupts = (
         interrupts_of_state(state) if latest is not None and latest[0] == run_id else []
     )
+    # It ran: its input is in its history.
+    if status == "success" and _apply_feed(graph, rs, session):
+        persist.patch_agent_runs(session)
     if interrupts:
         session.agent_runs.update(graph.name, run_id, status="waiting")
         persist.patch_agent_runs(session)

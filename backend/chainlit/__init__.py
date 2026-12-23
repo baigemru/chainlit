@@ -28,6 +28,8 @@ from chainlit.agent_server import (
     AgentRetryRefused,
     AgentRun,
     AgentThread,
+    FeedEntry,
+    FeedLabels,
     ThreadRef,
 )
 from chainlit.artifacts import (
@@ -162,6 +164,8 @@ __all__ = [
     "CustomElement",
     "Dataframe",
     "ErrorMessage",
+    "FeedEntry",
+    "FeedLabels",
     "File",
     "Image",
     "Message",

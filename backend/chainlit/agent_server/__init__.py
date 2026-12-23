@@ -10,6 +10,7 @@ does, and only when a graph first talks to its server. ``import chainlit``
 works on a deployment without the ``agent-server`` extra.
 """
 
+from chainlit.agent_server.feed import FeedEntry, FeedLabels
 from chainlit.agent_server.frames import (
     ENGINE_FRAME_KEY,
     ArtifactProgressFrame,
@@ -54,6 +55,8 @@ __all__ = [
     "ArtifactProgressFrame",
     "ArtifactUpsertFrame",
     "EngineFrame",
+    "FeedEntry",
+    "FeedLabels",
     "GrantClaims",
     "MessageFrame",
     "Multitask",

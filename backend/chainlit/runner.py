@@ -978,7 +978,7 @@ class ApplicationRunner:
         from chainlit.element import Element as ElementObject
         from chainlit.message import Message
 
-        self._bind(session)
+        emitter = self._bind(session)
         step_dict = msgspec.to_builtins(message)
         user_message = Message.from_dict(step_dict)
         user_message.created_at = utc_now()
@@ -992,7 +992,12 @@ class ApplicationRunner:
                 address.aid,
             )
         chat_context.add(user_message)
-        await user_message._create()
+        step_dict = await user_message._create()
+        # In the transcript, not on the wire (the client drew it already):
+        # the transcript is the conversation as the session holds it, and
+        # the feed journal reads the person's messages from it as it reads
+        # everything else.
+        emitter.remember_step(step_dict)
 
         if not session.first_interaction:
             await persist.open_thread(session, user_message.content)
@@ -1117,6 +1122,11 @@ class ApplicationRunner:
             await persist.open_thread(
                 session, str(action.get("label") or action.get("name") or "action")
             )
+        engine = _agent_engine()
+        if engine is not None:
+            # A click is something the person did in the conversation: the
+            # graphs' history is told it with their next run.
+            engine.record_click(session, action)
         return await callback(Action(**dict(action)))
 
     # ------------------------------------------------- delivery from outside

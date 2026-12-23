@@ -221,3 +221,15 @@ def test_interrupts_of_state_reads_top_level_and_task_interrupts() -> None:
     }
     assert [(i.id, i.value) for i in interrupts_of_state(state)] == [("a", 1), ("b", 2)]
     assert interrupts_of_state(None) == []
+
+
+async def test_a_feed_line_in_the_state_is_never_drawn_as_a_reply(
+    ctx: Any, session: Session, renderer: Renderer
+) -> None:
+    """The journal's app lines are the feed's own: a node that re-emits them draws nothing."""
+    app_line = {"type": "ai", "name": "app", "content": "found 20", "id": "feed:s1"}
+    await renderer.updates((), {"agent": {"messages": [app_line]}})
+    await renderer.reconcile(
+        {"messages": [{"type": "human", "content": "hi"}, app_line]}
+    )
+    assert upserts(session) == []

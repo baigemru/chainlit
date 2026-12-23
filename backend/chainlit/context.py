@@ -66,6 +66,12 @@ context_var: ContextVar[ChainlitContext] = ContextVar("chainlit")
 #: from one parent to another depending on which task ran first.
 local_steps: ContextVar[Tuple["Step", ...]] = ContextVar("local_steps", default=())
 
+#: The graph whose run this coroutine draws for -- an operation of the run,
+#: through ``in_thread(graph=...)``. What it draws is the graph's tool output,
+#: in its history already: the lines carry ``AGENT_MARK`` so its feed journal
+#: never tells them back, whichever turn (or none) they land in.
+drawn_for: ContextVar[Optional[str]] = ContextVar("drawn_for", default=None)
+
 
 def open_step() -> Optional["Step"]:
     """The innermost step of the chain that is still open: the parent of a new line.

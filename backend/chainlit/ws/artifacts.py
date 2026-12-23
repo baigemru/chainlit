@@ -686,8 +686,8 @@ def apply_user_op(session: "Session", message: "ArtifactsUser") -> UserOpOutcome
     a topic or an artifact that is not here -- is answered the same way: the
     client is showing something the server is not.
 
-    A silent move does **not** bump ``rev``, and here the panel's precedent
-    is deliberately not followed. The client does not move its own revision
+    A silent move does **not** bump ``rev``, as with the panel
+    (``ws/sidebar.apply_user_op``). The client does not move its own revision
     for a local op, so a server that bumped would make the *next* click look
     stale and answer it with a redraw -- every second tap in the tree would
     cost a frame and a re-render for nothing. The server's state after a

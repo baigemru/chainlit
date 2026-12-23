@@ -644,8 +644,8 @@ reaches for `chainlit.context`). Every application mutation is one model change,
   fill. The step never enters `chat_context`.
 - **`rev`.** Both sides move the address, so the frame carries `rev` and `artifacts.user` quotes
   it back; the answer rule is `sidebar.user`'s for a scalar move — silence while `rev` is current,
-  the whole frame for a stale `rev` or an address that names nothing. One deliberate difference
-  from the panel: **an `artifacts.user` applied in silence does not move `rev`**. The client does
+  the whole frame for a stale `rev` or an address that names nothing. As with the panel,
+  **an `artifacts.user` applied in silence does not move `rev`**. The client does
   not bump its copy for a local op, so a bump on the server would make the next tap stale and
   cost a redraw; `rev` moves only on the application's mutations. A stale op gets the full frame
   at the current `rev`. `rev` starts at 0 on a cold resume. No `sidebar.state` is ever sent in

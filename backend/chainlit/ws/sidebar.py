@@ -183,7 +183,9 @@ class SidebarState(msgspec.Struct):
     slots: List[SidebarSlot] = []
     active: Optional[str] = None
     visible: bool = False
-    #: Bumped by every mutation, and carried in every frame. The client
+    #: Bumped by every mutation but the user's silent scalar moves (the
+    #: client holds those at the number it quoted, see ``apply_user_op``),
+    #: and carried in every frame. The client
     #: quotes the last one it saw in each ``sidebar.user``, which is the
     #: only way the server can tell an operation made against the state it
     #: is holding from one made against a state a frame already in flight

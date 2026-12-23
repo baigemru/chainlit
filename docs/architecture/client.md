@@ -297,7 +297,7 @@ locally — always, so the UI answers the click on the same frame — and sends
 `sidebar.user` quoting the `rev` it was last shown; the server answers structural
 operations and refusals with the whole state, which overwrites the guess, and says
 nothing to `hide`/`show`/`activate` so a fast hide-then-show does not draw the middle
-— **while the `rev` still matches**. A scalar made against a state a frame in flight
+— **while the `rev` still matches**, and does not move `rev` for them either. A scalar made against a state a frame in flight
 has already replaced is answered too, because nothing else ever would, and the answer
 lands after that frame. The `rev` is the server's number: a local dispatch never moves
 it. `dispatch(op, {local: true})` skips the

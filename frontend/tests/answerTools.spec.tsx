@@ -27,10 +27,6 @@ vi.mock('@/components/chat/Messages/Message/Content', () => ({
   )
 }));
 
-vi.mock('@/components/chat/Messages/Message/Buttons', () => ({
-  MessageButtons: () => null
-}));
-
 vi.mock('@/components/chat/Messages/Message/AskActionButtons', () => ({
   AskActionButtons: () => null
 }));

@@ -67,6 +67,7 @@ from chainlit.ws.sidebar import SidebarState
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from chainlit.protocol.server import ServerMsg
+    from chainlit.step import Step
     from chainlit.ws.connection import Connection
 
 __all__ = [
@@ -315,6 +316,16 @@ class Session:
 
         self.current_task: Optional["asyncio.Task[Any]"] = None
         self.thread_ready_task: Optional["asyncio.Task[Any]"] = None
+
+        #: The ``on_message`` run answering the latest message, while it
+        #: runs. A line of the feed made while a turn is open is a line of
+        #: that turn wherever it is made from: the handler's own task finds
+        #: the run in ``local_steps``, and ``in_thread`` -- an operation the
+        #: agent called over HTTP -- finds it here. Without it the HTTP half
+        #: of a turn hung at the root of the feed, after the whole turn,
+        #: while the agent's half sat inside it: the order of the feed
+        #: depended on which task drew a line, not on when.
+        self.turn: Optional["Step"] = None
 
         #: Work the application declared background: it runs, it is shown as
         #: running, and it does not hold the composer shut. A set and not a

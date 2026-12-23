@@ -1367,15 +1367,17 @@ class ApplicationRunner:
 
         Reset by token, not left behind: the caller is somebody else's task
         -- an HTTP handler, a webhook -- and code after the scope must not
-        find itself inside a conversation. ``local_steps`` goes too, so a
-        step opened in the scope does not hang under whatever step the
-        caller happened to be in.
+        find itself inside a conversation. ``local_steps`` is the session's
+        open turn, not the caller's steps: what the scope draws while a
+        message is being answered -- an operation the agent called over
+        HTTP -- is a line of that turn, in the order it was drawn, beside
+        what the turn's own task draws. With no turn open it is the root.
         """
         from chainlit.context import ChainlitContext
 
         emitter = Emitter(session, transit=self.transit)
         ctx_token = context_var.set(ChainlitContext(session, emitter))
-        steps_token = local_steps.set(None)
+        steps_token = local_steps.set([session.turn] if session.turn else None)
         try:
             yield
         finally:

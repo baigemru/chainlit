@@ -10,7 +10,7 @@ from chainlit import persist
 from chainlit.action import Action
 from chainlit.chat_context import chat_context
 from chainlit.config import config
-from chainlit.context import context, local_steps
+from chainlit.context import context
 from chainlit.element import CustomElement, ElementBased
 from chainlit.protocol.payloads import (
     ArtifactAddress,
@@ -80,8 +80,7 @@ class MessageBase(ABC):
         # Minted with the session; Optional only on the bare constructor.
         self.thread_id = cast(str, context.session.thread_id)
 
-        previous_steps = local_steps.get() or []
-        parent_step = previous_steps[-1] if previous_steps else None
+        parent_step = context.current_step
         if parent_step:
             self.parent_id = parent_step.id
 

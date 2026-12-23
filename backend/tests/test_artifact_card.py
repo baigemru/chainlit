@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import Any, List
 from unittest.mock import Mock
 
+import msgspec
 import pytest
 import pytest_asyncio
 
@@ -262,3 +263,132 @@ async def test_replace_keeps_each_card_and_drops_the_orphans(
     assert any(
         isinstance(op, DeleteStep) and op.step_id == dropped for op in writer.held
     )
+
+
+# -- where the card stands -------------------------------------------------
+#
+# The feed is a tree: a turn is the ``on_message`` run under the user's
+# message, and what the turn says hangs inside it, ordered by birth. A card
+# placed by a rule of its own -- the root -- came out after the whole turn,
+# below the reply that announced it ("Found 20 cards" over the card it
+# found), live and after a resume alike. One rule for both: the card stands
+# where a message sent at its birth would.
+
+
+def turn_lines(session: Session, turn_id: str) -> List[Any]:
+    """What the client puts inside the turn, in the order it arrives."""
+    return [
+        f.step
+        for f in wire(session)
+        if isinstance(f, StepUpsert)
+        and f.step.parent_id == turn_id
+        and f.step.type == "assistant_message"
+    ]
+
+
+async def test_inside_a_turn_the_card_comes_before_the_reply_that_follows_it(
+    ctx: Any, session: Session, writer: SessionWriter
+) -> None:
+    async with cl.Step(name="on_message", type="run") as turn:
+        await cl.Artifacts.upsert(
+            "A1", topic="T1", kind="search_photo", title="Phone", card=RUNNING
+        )
+        await cl.Artifacts.upsert(
+            "A1",
+            topic="T1",
+            kind="search_photo",
+            title="Phone",
+            card=READY,
+            status="ready",
+        )
+        await cl.Message(content="Found 20 cards").send()
+
+    lines = turn_lines(session, turn.id)
+    assert [(s.artifact, s.output) for s in lines] == [
+        ("A1", "A1 · Photo search · Phone"),
+        (None, "Found 20 cards"),
+    ]
+    # The row says the same: a resume nests by ``parentId`` and orders the
+    # siblings by ``createdAt``, so it rebuilds this order and no other.
+    [row] = [r for r in saves(writer) if r.metadata == {ARTIFACT_STEP_KEY: "A1"}]
+    assert row.parent_id == turn.id
+    reply = next(r for r in saves(writer) if r.id == lines[1].id)
+    assert row.created_at < reply.created_at  # type: ignore[operator]
+
+
+async def test_with_no_turn_the_card_stands_at_the_root_like_a_message(
+    ctx: Any, session: Session
+) -> None:
+    await cl.Artifacts.upsert("A1", topic="T1", kind="k", title="x", card=RUNNING)
+    await cl.Message(content="hi").send()
+
+    upserts = [f.step for f in wire(session) if isinstance(f, StepUpsert)]
+    assert [s.parent_id for s in upserts] == [None, None]
+
+
+async def test_rewriting_the_card_text_keeps_it_in_its_turn(
+    ctx: Any, session: Session, writer: SessionWriter
+) -> None:
+    async with cl.Step(name="on_message", type="run"):
+        await cl.Artifacts.upsert("A1", topic="T1", kind="k", title="x", card=RUNNING)
+    await cl.Artifacts.upsert(
+        "A1", topic="T1", kind="k", title="x", summary="20 cards", card=READY
+    )
+    rewrite = saves(writer)[-1]
+    # A partial upsert: a field it does not carry is kept, so the parent the
+    # birth wrote survives -- the rewrite must not carry ``None`` for it.
+    assert rewrite.output == "A1 · Photo search · x — 20 cards"
+    assert "parentId" not in msgspec.to_builtins(rewrite)
+
+
+async def test_on_message_names_its_turn_on_the_session_while_it_runs(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from chainlit.config import config
+
+    monkeypatch.setattr(config.code, "on_message", None)
+    seen: List[Any] = []
+
+    @cl.on_message
+    async def handler(message: cl.Message) -> None:
+        seen.append(session.turn)
+
+    async with bind_context(session):
+        msg = cl.Message(content="hello", type="user_message")  # type: ignore[call-arg]
+        await config.code.on_message(msg)
+
+    [turn] = seen
+    assert turn is not None
+    assert turn.name == "on_message"
+    assert turn.parent_id == msg.id
+    assert session.turn is None
+
+
+async def test_in_thread_draws_into_the_open_turn_and_to_the_root_without_one(
+    session: Session,
+) -> None:
+    """An operation the agent called over HTTP is part of the turn the agent
+    is answering: its card and its reply land inside that turn, beside the
+    agent's own lines, not after the whole turn at the root."""
+    from chainlit.runner import ApplicationRunner
+    from chainlit.ws.registry import SessionRegistry
+
+    runner = ApplicationRunner(Mock(), registry=SessionRegistry())
+    async with bind_context(session):
+        await cl.Artifacts.upsert_topic("T1", "Phone")
+        turn = cl.Step(name="on_message", type="run")
+    session.turn = turn
+
+    async with runner._bound(session):
+        await cl.Artifacts.upsert("A1", topic="T1", kind="k", title="x", card=RUNNING)
+        await cl.Message(content="Found 20 cards").send()
+    assert [s.output for s in turn_lines(session, turn.id)] == [
+        "A1 · Photo search · x",
+        "Found 20 cards",
+    ]
+
+    session.turn = None
+    async with runner._bound(session):
+        await cl.Message(content="later").send()
+    last = [f.step for f in wire(session) if isinstance(f, StepUpsert)][-1]
+    assert (last.output, last.parent_id) == ("later", None)

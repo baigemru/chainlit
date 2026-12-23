@@ -1,14 +1,12 @@
 import { cn } from '@/lib/utils';
 import { MessageContext } from 'contexts/MessageContext';
 import { useCallback, useContext, useMemo, useState } from 'react';
-import { useRecoilValue } from 'recoil';
 import { toast } from 'sonner';
 
 import {
   type ActionVariant,
   ChainlitContext,
-  type IAction,
-  sessionIdState
+  type IAction
 } from '@chainlit/react-client';
 
 import Icon from '@/components/Icon';
@@ -22,6 +20,7 @@ import {
 } from '@/components/ui/tooltip';
 
 import { useIsMobile } from '@/hooks/use-mobile';
+import { useSessionHandle } from '@/hooks/useSessionHandle';
 
 /**
  * A variant is a weight, not a colour: the application says how loudly a
@@ -60,7 +59,7 @@ const ActionButton = ({ action }: ActionProps) => {
   const { accepting, askUser } = useContext(MessageContext);
   const isMobile = useIsMobile();
   const apiClient = useContext(ChainlitContext);
-  const sessionId = useRecoilValue(sessionIdState);
+  const withSession = useSessionHandle();
   const [isRunning, setIsRunning] = useState(false);
 
   // The server omits the field at its default and an action built here
@@ -87,18 +86,18 @@ const ActionButton = ({ action }: ActionProps) => {
     // is on screen from the frame that created it. The session handle is
     // what says the session is really there -- it arrives with
     // `session.ready` and `clear()` drops it -- so a click before the
-    // handshake, or in the gap a New Chat opens, addresses nothing rather
-    // than posting `session_id=undefined` at whatever the server has.
-    if (!sessionId) return;
+    // handshake, or in the gap a New Chat opens, waits for it (spinner on)
+    // rather than posting `session_id=undefined` at whatever the server
+    // has; no handle in time and the person is told so (`useSessionHandle`).
     try {
       setIsRunning(true);
-      await apiClient.callAction(action, sessionId);
+      await withSession((sessionId) => apiClient.callAction(action, sessionId));
     } catch (err) {
       toast.error(String(err));
     } finally {
       setIsRunning(false);
     }
-  }, [action, sessionId, apiClient]);
+  }, [action, withSession, apiClient]);
 
   const isAskingAction = askUser?.spec.type === 'action';
   const ignore = isAskingAction && askUser?.spec.keys?.includes(action.id);

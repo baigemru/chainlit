@@ -30,10 +30,8 @@ import {
   ChainlitContext,
   IAction,
   ICustomElement,
-  IElement,
   IFileRef,
   askUserState,
-  sessionIdState,
   useAuth,
   useChatInteract
 } from '@chainlit/react-client';
@@ -42,6 +40,7 @@ import Alert from '@/components/Alert';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 
 import { useOpenHref } from '@/hooks/useOpenHref';
+import { useSessionHandle } from '@/hooks/useSessionHandle';
 
 import Imports from './Imports';
 import * as Renderer from './Renderer';
@@ -79,7 +78,7 @@ const CustomElement = memo(function CustomElement({
   element: ICustomElement;
 }) {
   const apiClient = useContext(ChainlitContext);
-  const sessionId = useRecoilValue(sessionIdState);
+  const withSession = useSessionHandle();
   // The ask comes from the store, not from `MessageContext`: that context value
   // is rebuilt on every `loading` change, and subscribing to it is what put a
   // remount at the start and end of every run.
@@ -115,19 +114,17 @@ const CustomElement = memo(function CustomElement({
   // Rebuilt every render and never handed to the element directly: the element
   // only ever sees the trampolines below, whose identity must not change.
   const handlers: Handlers = {
-    updateElement: (nextProps) => {
-      if (!sessionId) return;
-      const nextElement: IElement = { ...element, props: nextProps };
-      return apiClient.updateElement(nextElement, sessionId);
-    },
-    deleteElement: () => {
-      if (!sessionId) return;
-      return apiClient.deleteElement(element, sessionId);
-    },
-    callAction: (action) => {
-      if (!sessionId) return;
-      return apiClient.callAction(action, sessionId);
-    },
+    // A call before the handshake, or in the gap a New Chat opens, waits
+    // for the session instead of vanishing; none in time and the person is
+    // told (`useSessionHandle`). The element gets `undefined` back then.
+    updateElement: (nextProps) =>
+      withSession((sessionId) =>
+        apiClient.updateElement({ ...element, props: nextProps }, sessionId)
+      ),
+    deleteElement: () =>
+      withSession((sessionId) => apiClient.deleteElement(element, sessionId)),
+    callAction: (action) =>
+      withSession((sessionId) => apiClient.callAction(action, sessionId)),
     // `files` are the ids `useChatInteract().uploadFile` resolved to. They
     // ride beside the step, not in it: the server turns them into
     // `message.elements` only from `fileReferences`, so an element that put

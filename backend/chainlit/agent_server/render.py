@@ -13,7 +13,9 @@ What is drawn, and from where:
 
 - ``updates`` of the **root** graph: an AI message with text and no tool
   calls is a ``cl.Message``; its tool calls are ``cl.Step``s, closed by the
-  tool messages that answer them. Subgraph updates are read for their
+  tool messages that answer them. Text beside tool calls is the model's
+  working note, not its reply, and is not drawn (README, "What the stream
+  becomes"). Subgraph updates are read for their
   interrupts only -- a subagent's inner monologue is not the conversation.
 - ``__interrupt__`` from any namespace is collected, once per id.
 - ``custom`` under ``chainlit`` is an engine frame (``frames``); every other
@@ -108,6 +110,12 @@ def _is_feed_line(message: Mapping[str, Any]) -> bool:
     )
 
 
+def _is_working_note(message: Mapping[str, Any]) -> bool:
+    """An AI message that calls tools -- parsed or not (``invalid_tool_calls``):
+    an unfinished step, its text a working note, not a reply."""
+    return bool(message.get("tool_calls") or message.get("invalid_tool_calls"))
+
+
 class Renderer:
     """Draws one reading of a run into the conversation bound in the context."""
 
@@ -161,7 +169,7 @@ class Renderer:
         for message in messages_of_turn(values):
             if (
                 message.get("type") in ("ai", "AIMessageChunk")
-                and not message.get("tool_calls")
+                and not _is_working_note(message)
                 and not _is_feed_line(message)
             ):
                 text = text_of(message.get("content"))
@@ -182,6 +190,8 @@ class Renderer:
                 if self.graph.steps:
                     for call in calls:
                         await self._open_step(call)
+                return
+            if _is_working_note(message):
                 return
             text = text_of(message.get("content"))
             msg_id = message.get("id")

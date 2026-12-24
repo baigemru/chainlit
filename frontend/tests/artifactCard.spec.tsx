@@ -55,6 +55,10 @@ vi.mock('@chainlit/react-client', async (importOriginal) => ({
     key: 'ArtifactCardSessionId',
     default: 'session-1'
   }),
+  currentThreadIdState: atom<string | undefined>({
+    key: 'ArtifactCardSessionId-thread',
+    default: undefined
+  }),
   ChainlitContext: createContext<any>({
     buildEndpoint: (path: string) => path,
     callAction: (...args: unknown[]) => mockCallAction(...(args as []))

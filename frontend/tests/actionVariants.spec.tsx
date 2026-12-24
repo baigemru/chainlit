@@ -28,6 +28,10 @@ vi.mock('@chainlit/react-client', () => ({
   sessionIdState: atom<string | undefined>({
     key: 'ActionVariantsSessionId',
     default: 'session-1'
+  }),
+  currentThreadIdState: atom<string | undefined>({
+    key: 'ActionVariantsSessionId-thread',
+    default: undefined
   })
 }));
 

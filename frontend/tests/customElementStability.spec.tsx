@@ -43,6 +43,10 @@ vi.mock('@chainlit/react-client', async () => {
       key: 'test/SessionId',
       default: 'sess-1'
     }),
+    currentThreadIdState: atom<string | undefined>({
+      key: 'test/SessionId-thread',
+      default: undefined
+    }),
     askUserState: atom<unknown>({ key: 'test/AskUser', default: undefined }),
     ChainlitContext: createContext(undefined),
     useAuth: () => ({ user: { identifier: 'alice' } }),

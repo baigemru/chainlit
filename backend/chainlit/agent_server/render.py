@@ -13,7 +13,9 @@ What is drawn, and from where:
 
 - ``updates`` of the **root** graph: an AI message with text and no tool
   calls is a ``cl.Message``; its tool calls are ``cl.Step``s, closed by the
-  tool messages that answer them. Subgraph updates are read for their
+  tool messages that answer them. Text beside tool calls is the model's
+  working note, not its reply, and is not drawn (README, "What the stream
+  becomes"). Subgraph updates are read for their
   interrupts only -- a subagent's inner monologue is not the conversation.
 - ``__interrupt__`` from any namespace is collected, once per id.
 - ``custom`` under ``chainlit`` is an engine frame (``frames``); every other

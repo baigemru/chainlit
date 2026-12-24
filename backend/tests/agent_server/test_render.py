@@ -233,3 +233,29 @@ async def test_a_feed_line_in_the_state_is_never_drawn_as_a_reply(
         {"messages": [{"type": "human", "content": "hi"}, app_line]}
     )
     assert upserts(session) == []
+
+
+@pytest.mark.parametrize("steps", [True, False])
+async def test_text_beside_tool_calls_is_a_working_note_not_drawn(
+    ctx: Any, session: Session, steps: bool
+) -> None:
+    """Text an AI message carries next to its tool calls is the model's working
+    note, not its reply: the call is not done yet, and what the person should
+    read comes after the result (a reply without calls) or in the tool's own
+    output. Neither the live reader nor a reconcile draws it as a message."""
+    renderer = Renderer(
+        cl.AgentGraph("g", recursion_limit=10, steps=steps), session.thread_id or ""
+    )
+    noted = {
+        "type": "ai",
+        "content": "Оставил 7 из 37 — искать заново?",
+        "id": "a1",
+        "tool_calls": [{"id": "c1", "name": "offer", "args": {}}],
+    }
+    await renderer.updates((), {"agent": {"messages": [noted]}})
+    await Renderer(renderer.graph, session.thread_id or "").reconcile(
+        {"messages": [{"type": "human", "content": "q"}, noted]}
+    )
+    note_id = message_step_id(session.thread_id or "", "message", "a1")
+    assert not [s for s in upserts(session) if s.id == note_id]
+    assert all(s.type == "tool" for s in upserts(session))

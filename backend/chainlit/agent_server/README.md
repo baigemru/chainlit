@@ -143,15 +143,26 @@ nothing; the journal waits for the next run that can carry it.
 
 ## What the stream becomes
 
-| frame                                   | drawn as                                                              |
-| --------------------------------------- | --------------------------------------------------------------------- |
-| `updates`, root namespace, AI message   | `cl.Message`, id `uuid5(ns(thread), "agent:message:<msg id>")`        |
-| `updates`, AI tool calls / tool message | a `tool` `cl.Step` opened / closed, id per tool call id               |
-| `updates` with `__interrupt__` (any ns) | collected; at `end` → `@on_interrupt` → `Command(resume={id: value})` |
-| `custom` `{"chainlit": {...}}`          | engine frames, below                                                  |
-| `custom`, other keys                    | `@on_custom(key)`, else `@on_custom()`                                |
-| `error` / `end`                         | the run's error / status → retry, waiting, or `@on_end`               |
-| `gap`                                   | the thread's state is read and the turn's messages reconciled         |
+| frame                                                    | drawn as                                                                                    |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `updates`, root namespace, AI message without tool calls | `cl.Message`, id `uuid5(ns(thread), "agent:message:<msg id>")`                              |
+| `updates`, AI tool calls / tool message                  | a `tool` `cl.Step` opened / closed, id per tool call id; text beside the calls is not drawn |
+| `updates` with `__interrupt__` (any ns)                  | collected; at `end` → `@on_interrupt` → `Command(resume={id: value})`                       |
+| `custom` `{"chainlit": {...}}`                           | engine frames, below                                                                        |
+| `custom`, other keys                                     | `@on_custom(key)`, else `@on_custom()`                                                      |
+| `error` / `end`                                          | the run's error / status → retry, waiting, or `@on_end`                                     |
+| `gap`                                                    | the thread's state is read and the turn's messages reconciled                               |
+
+**Text beside tool calls is a working note, not a reply.** An AI message that carries tool calls
+is a step the model has not finished: the calls have no result yet, and the model may still be
+refused, change its mind or call again. Its text is not drawn — live or on a reconcile — and so
+it is never in the feed journal either. What the person must read goes where the person reads
+it: a reply **without** calls after the results, the tool's own output (a frame, an artifact, a
+message the application draws), or both. A graph that ends a turn on a tool call (the
+application drew the answer) must put everything the person should read into that tool's
+arguments, not beside the call. Drawing the note instead would show every preamble and every
+refused attempt as a message, unchecked by whatever the graph does to its replies, and a
+reconcile would draw it after what the tool already put on screen.
 
 Ids are per **chainlit thread**, not per run: a retry from a checkpoint replays the same message
 ids, and the same id is the same row. Anything already drawn (this reader, or the session's

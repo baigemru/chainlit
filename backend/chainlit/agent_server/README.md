@@ -154,7 +154,7 @@ nothing; the journal waits for the next run that can carry it.
 | `gap`                                                    | the thread's state is read and the turn's messages reconciled                               |
 
 **Text beside tool calls is a working note, not a reply.** An AI message that carries tool calls
-is a step the model has not finished: the calls have no result yet, and the model may still be
+(parsed, or rejected by the parser — `invalid_tool_calls`) is a step the model has not finished: the calls have no result yet, and the model may still be
 refused, change its mind or call again. Its text is not drawn — live or on a reconcile — and so
 it is never in the feed journal either. What the person must read goes where the person reads
 it: a reply **without** calls after the results, the tool's own output (a frame, an artifact, a

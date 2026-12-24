@@ -259,3 +259,24 @@ async def test_text_beside_tool_calls_is_a_working_note_not_drawn(
     note_id = message_step_id(session.thread_id or "", "message", "a1")
     assert not [s for s in upserts(session) if s.id == note_id]
     assert all(s.type == "tool" for s in upserts(session))
+
+
+async def test_a_message_with_unparsed_tool_calls_is_a_working_note_too(
+    ctx: Any, session: Session, renderer: Renderer
+) -> None:
+    """A call the model wrote but the parser rejected (``invalid_tool_calls``)
+    is still a call: its preamble is not a reply, live or on a reconcile."""
+    noted = {
+        "type": "ai",
+        "content": "Сейчас поставлю кнопки",
+        "id": "a2",
+        "tool_calls": [],
+        "invalid_tool_calls": [
+            {"id": "c2", "name": "offer", "args": "{bad", "error": "json"}
+        ],
+    }
+    await renderer.updates((), {"agent": {"messages": [noted]}})
+    await Renderer(renderer.graph, session.thread_id or "").reconcile(
+        {"messages": [{"type": "human", "content": "q"}, noted]}
+    )
+    assert not upserts(session)

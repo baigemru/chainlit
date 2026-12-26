@@ -279,6 +279,6 @@ describe('action layout on a phone', () => {
     )!;
     expect(commands.className).toContain('flex-wrap');
     expect(commands.className).not.toContain('grid-cols-2');
-    expect(classesOf('a')).not.toContain('w-full');
+    expect(classesOf('a').split(' ')).not.toContain('w-full');
   });
 });

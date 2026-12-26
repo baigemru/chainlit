@@ -119,9 +119,11 @@ const ActionButton = ({ action }: ActionProps) => {
       variant={BUTTON_VARIANT[variant]}
       className={cn(
         VARIANT_CLASS[variant],
-        // Stacked on a narrow screen, so a long label is clipped to the
-        // message width instead of reaching past it.
-        stretched && 'w-full min-w-0 justify-start',
+        // A long label wraps inside the message width: its end may carry the
+        // price, and a clipped one would hide what the click costs.
+        variant !== 'chip' &&
+          'max-w-full min-w-0 whitespace-normal break-words text-left',
+        stretched && 'w-full justify-start',
         // Its work has started: drained of colour, not just dimmed -- an
         // accented button at half opacity still reads as the thing to press.
         action.disabled && 'grayscale'
@@ -131,10 +133,9 @@ const ActionButton = ({ action }: ActionProps) => {
       // the background", the commands under a partial result) are the ones
       // meant to be pressed while it runs. Absent means open.
       disabled={!!action.disabled || accepting === false || isRunning}
-      title={isMobile ? content : undefined}
     >
       {icon}
-      {stretched ? <span className="truncate">{content}</span> : content}
+      {content}
     </Button>
   );
 

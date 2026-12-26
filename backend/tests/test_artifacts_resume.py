@@ -35,7 +35,6 @@ from tests.test_runner_persistence import (  # noqa: F401 - fixture re-export
     reap_soon,
     reaped,
     seed_user,
-    send_and_read_reply,
     wait_for_thread,
     wait_until,
 )
@@ -50,6 +49,34 @@ READY = cl.ArtifactCard(
     more=16,
     actions=[cl.Action(name="shortlist", label="Shortlist", payload={"aid": "A1"})],  # type: ignore[list-item]
 )
+
+
+def _send_and_read_echo(ws: Any, text: str, **message: Any) -> List[dict]:
+    """Send a message and read up to *its* answer.
+
+    ``on_chat_start`` puts a card in the feed, and that is an assistant step
+    too: taking the first one for the reply closes the socket under a run
+    still going, and the shortened reaper ends it before its rows are written.
+    """
+    ws.send_text(
+        json.dumps(
+            {
+                "t": "message.send",
+                "message": {
+                    "id": str(uuid.uuid4()),
+                    "type": "user_message",
+                    "output": text,
+                    "name": "User",
+                    "createdAt": "2026-12-20T00:00:00.000000Z",
+                    **message,
+                },
+            }
+        )
+    )
+    frames = read_until(ws, "step.upsert")
+    while frames[-1]["step"].get("output") != f"echo: {text}":
+        frames.extend(read_until(ws, "step.upsert"))
+    return frames
 
 
 def _app(test_config: Any, resumed: List[Dict[str, Any]]) -> None:
@@ -107,7 +134,7 @@ def test_a_cold_resume_brings_the_tree_and_one_card_back(
         login(client, auth, ALICE)
         with client.websocket_connect("/ws") as ws:
             handshake = open_session(ws)
-            send_and_read_reply(ws, "done")
+            _send_and_read_echo(ws, "done")
             reap_soon(plugin)
         thread_id = handshake[0]["threadId"]
         detail = wait_for_thread(
@@ -138,7 +165,7 @@ def test_a_cold_resume_brings_the_tree_and_one_card_back(
             wait_until(lambda: len(resumed) == 1)
             # After the resume: another upsert of the same artifact. The
             # node remembered its step, so the feed gets no second card.
-            frames = send_and_read_reply(ws, "done")
+            frames = _send_and_read_echo(ws, "done")
 
         # A reload of the resumed session is a replay of its transcript --
         # built from the rows by the resume -- and the card is a card there
@@ -209,22 +236,9 @@ def test_a_mark_no_node_names_is_not_a_card(
         login(client, auth, ALICE)
         with client.websocket_connect("/ws") as ws:
             handshake = open_session(ws)
-            ws.send_text(
-                json.dumps(
-                    {
-                        "t": "message.send",
-                        "message": {
-                            "id": planted,
-                            "type": "user_message",
-                            "output": "planted",
-                            "name": "User",
-                            "createdAt": "2026-12-20T00:00:00.000000Z",
-                            "metadata": {"__artifact": "A1"},
-                        },
-                    }
-                )
+            _send_and_read_echo(
+                ws, "planted", id=planted, metadata={"__artifact": "A1"}
             )
-            read_until(ws, "step.upsert")
             reap_soon(plugin)
         thread_id = handshake[0]["threadId"]
         detail = wait_for_thread(

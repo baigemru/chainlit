@@ -308,29 +308,34 @@ the refusal would wipe it. The view is Radix `Tabs` with **every** `TabsContent`
 `forceMount`ed and `hidden` when inactive — a conditional render would remount a custom
 element on every tab switch, which is what the retired `key` field was really about.
 The tab strip appears whenever there is more than one slot, on both layouts and
-whatever the active slot is (`canvas` gives up the header of a _single-slot_ panel,
-never the way out of itself); the "×" that closes a slot is a sibling of its
-`TabsTrigger`, never a child, and a single slot carries its own beside the title —
-distinct from the handle and the sheet's close, which hide.
+whatever the active slot is (`canvas` gives up the header of a _single-slot_ panel; the
+handle is its way out); the "×" that closes a slot is a sibling of its `TabsTrigger`, never
+a child, and a single slot carries its own beside the title — distinct from the handle and
+the sheet's close, which hide.
+
 **The back button** in the strip's line goes to the previous _tab_, like a browser's:
 `useSidebarHistory` keeps the last three tabs that were on screen
 (`elementSidebarHistoryState`, client-only, per session, gone with a reload). The record
 is folded from the panel as drawn (`noteVisited`), so clicks, topics and server frames all
 count, a switch inside a hidden panel does not, and a closed tab drops out. Going back is
 an ordinary `activate` that takes a step off the trail. It is disabled with nowhere to go,
-absent for a single slot, and not drawn on a phone. On a phone **an ask whose message is anchored to the top closes the sheet**
+absent for a single slot, and not drawn on a phone.
+
+On a phone **an ask whose message is anchored to the top closes the sheet**
 (`open={!askClaimsScreen}`: `askUser` is set and the message with its `spec.stepId`
 carries `metadata.anchor === "top"`); any other ask leaves the sheet alone. The close is a
 prop change, which Radix never reports through `onOpenChange`, so no `hide` is sent and
 the sheet returns on the same tab when the ask ends — at the price of element-local state
 inside it, since a closed dialog unmounts its content. The desktop panel is untouched.
 
-**The handle** (`components/SidebarHandle.tsx`) opens and closes the panel: a tab
-on the right edge of the feed, half-transparent at rest, there whether the panel is
-empty or not. On a phone it only opens; the open sheet has its own "×". It replaced the composer's chevron, which was always there and
-never said that something had landed behind it. **Only the live chat opens
-with it** (`chat/index.tsx`); `ReadOnlyThread` mounts it `closeOnly`: a shared or read-only transcript has no session of its own, and a
-`show` from there would open the live session's panel over someone else's conversation.
+**The handle** (`components/SidebarHandle.tsx`) opens and closes the panel: a tab on the
+right edge of the feed, half-transparent at rest, there whether the panel is empty or not.
+On a phone it only opens; the open sheet has its own "×". It replaced the composer's
+chevron, which was always there and never said that something had landed behind it. **Only
+the live chat opens the panel with it** (`chat/index.tsx`): a `show` from anywhere else
+would open the live session's panel over someone else's conversation. `ReadOnlyThread` and
+the element page mount it `closeOnly` — a page that can stand beside the panel must mount
+the handle, nothing else on a desktop puts the panel away.
 On a desktop it sits a third of the way down the feed; on a phone it rides on top of the
 composer, so a grown textarea pushes it up. The signal is `elementSidebarNewsState`,
 decided frame by frame in the `sidebar.state` handler by `noteSidebarNews`: the **first

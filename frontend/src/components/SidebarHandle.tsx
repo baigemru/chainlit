@@ -23,10 +23,10 @@ import { useIsMobile } from '@/hooks/use-mobile';
  * that comes and goes teaches nobody it exists. On a phone it only opens:
  * the panel is a sheet over the feed, with a "×" of its own.
  *
- * `closeOnly` is for a shared or read-only transcript: it has no session of
- * its own, and a `show` from there would open the live session's panel over
- * someone else's conversation. A panel opened from the transcript still
- * needs a way to be put away.
+ * `closeOnly` is for a page that is not the live chat -- a shared or
+ * read-only transcript, an element on its own page: a `show` from there
+ * would open the live session's panel over something else, but a panel that
+ * is up still needs a way to be put away.
  *
  * Where it sits is the caller's (`className`): on a phone it rides on top of
  * the composer, so a grown textarea pushes it up instead of sliding under it.

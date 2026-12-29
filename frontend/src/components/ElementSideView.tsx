@@ -491,7 +491,11 @@ export default function ElementSideView() {
 
   return (
     <>
-      <ResizableHandle className="sm:hidden md:block bg-transparent" />
+      {/* `-ml-px` puts the separator under the feed's last pixel, where the
+          panel's handle ends: the resize library hears a press within 5px
+          of the separator (15 for a finger), and yields only to what lies
+          over it. Side by side, half of the handle would not click. */}
+      <ResizableHandle className="-ml-px sm:hidden md:block bg-transparent" />
       <ResizablePanel
         minSize={isCanvas ? 30 : 10}
         defaultSize={50}

@@ -48,8 +48,7 @@ describe('applySidebarOp', () => {
   });
 
   it('shows an empty panel too', () => {
-    // The handle is there whenever the panel is hidden; an empty panel is
-    // what it opens when nothing has been put in one.
+    // The handle opens the panel whatever is in it, nothing included.
     const empty: IElementSidebarState = {
       slots: [],
       active: null,

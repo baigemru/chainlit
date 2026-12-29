@@ -14,6 +14,7 @@ import {
 import Alert from '@/components/Alert';
 import { ElementView } from '@/components/ElementView';
 import { Loader } from '@/components/Loader';
+import SidebarHandle from '@/components/SidebarHandle';
 
 import { useQuery } from 'hooks/query';
 
@@ -62,17 +63,22 @@ export default function Element() {
 
   return (
     <Page>
-      <>
-        {isLoading ? (
-          <div className="flex flex-grow justify-center items-center">
-            <Loader className="!size-6" />
-          </div>
-        ) : null}
-        {error ? <Alert variant="error">{error.message}</Alert> : null}
-        {element ? (
-          <ElementView element={element} onGoBack={() => navigate('/')} />
-        ) : null}
-      </>
+      <div className="relative flex min-h-0 w-full">
+        <div className="flex w-full overflow-auto">
+          {isLoading ? (
+            <div className="flex flex-grow justify-center items-center">
+              <Loader className="!size-6" />
+            </div>
+          ) : null}
+          {error ? <Alert variant="error">{error.message}</Alert> : null}
+          {element ? (
+            <ElementView element={element} onGoBack={() => navigate('/')} />
+          ) : null}
+        </div>
+        {/* The panel stays beside this page; no conversation here to open
+            it from. */}
+        <SidebarHandle closeOnly className="top-[30%]" />
+      </div>
     </Page>
   );
 }

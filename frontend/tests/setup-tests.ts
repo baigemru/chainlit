@@ -66,3 +66,10 @@ if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
 afterEach(() => {
   cleanup();
 });
+
+/** jsdom has no ResizeObserver; the tab strip and Radix's popper use one. */
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;

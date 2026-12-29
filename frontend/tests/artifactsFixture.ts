@@ -64,14 +64,3 @@ export const purchase = (): IArtifactsState => ({
   },
   rev: 3
 });
-
-/** jsdom has no ResizeObserver, and Radix's popper measures with one. */
-export const polyfillResizeObserver = () => {
-  if (typeof globalThis.ResizeObserver === 'undefined') {
-    globalThis.ResizeObserver = class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    } as unknown as typeof ResizeObserver;
-  }
-};

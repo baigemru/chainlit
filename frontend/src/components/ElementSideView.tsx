@@ -309,12 +309,20 @@ const Strip = ({
   const title = useSlotTitle();
   const strip = useRef<HTMLDivElement>(null);
   // The tab on screen stays in sight, whoever switched to it: the back
-  // button and the server reach tabs the line has scrolled away.
+  // button and the server reach tabs the line has scrolled away. Observed,
+  // not computed once: on a reload the strip mounts in a panel that has no
+  // width yet, and there is nothing to scroll until it gets one.
   useEffect(() => {
-    scrollStripTo(
-      strip.current,
-      strip.current?.querySelector('[data-state="active"]')?.parentElement
+    const line = strip.current;
+    if (!line) return;
+    const observer = new ResizeObserver(() =>
+      scrollStripTo(
+        line,
+        line.querySelector('[data-state="active"]')?.parentElement
+      )
     );
+    observer.observe(line);
+    return () => observer.disconnect();
   }, [active, slots.length]);
   if (slots.length < 2) return null;
   return (

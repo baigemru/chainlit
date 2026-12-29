@@ -463,29 +463,47 @@ describe('the tab strip', () => {
     expect(classes).not.toContain('flex-wrap ');
   });
 
-  it('scrolls the strip, and only it, to the tab that came on screen', () => {
-    // The back button and the server reach tabs the line has scrolled away.
-    const wide = vi
-      .spyOn(Element.prototype, 'scrollWidth', 'get')
-      .mockReturnValue(900);
+  it('scrolls the strip, and only it, to the tab on screen', () => {
+    // The back button and the server reach tabs the line has scrolled away;
+    // a reload mounts the strip before the panel has any width.
+    const seen: (() => void)[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private cb: () => void) {}
+        observe() {
+          seen.push(this.cb);
+        }
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    const wide = vi.spyOn(Element.prototype, 'scrollWidth', 'get');
     const scrollTo = vi.fn();
     Element.prototype.scrollTo = scrollTo;
     state = two();
+    wide.mockReturnValue(0);
     const { rerender } = mount();
-    scrollTo.mockClear();
+    seen.at(-1)!();
+    expect(scrollTo).not.toHaveBeenCalled();
 
+    wide.mockReturnValue(900);
+    seen.at(-1)!();
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo.mock.instances[0]).toBe(
+      document.querySelector('#side-view-tabs')
+    );
+
+    const before = seen.length;
     state = { ...two(), active: 'pinned' };
     rerender(
       <ResizablePanelGroup direction="horizontal">
         <ElementSideView />
       </ResizablePanelGroup>
     );
-
-    expect(scrollTo).toHaveBeenCalledTimes(1);
-    expect(scrollTo.mock.instances[0]).toBe(
-      document.querySelector('#side-view-tabs')
-    );
+    expect(seen.length).toBe(before + 1);
     wide.mockRestore();
+    vi.unstubAllGlobals();
   });
 
   it('keeps the title for a screen reader only on a phone with a strip', () => {

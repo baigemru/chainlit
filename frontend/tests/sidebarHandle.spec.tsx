@@ -8,6 +8,10 @@ import SidebarHandle from '@/components/SidebarHandle';
 const mockDispatch = vi.fn();
 const mockSidebar = vi.fn();
 const mockNews = vi.fn();
+const mockIsMobile = vi.fn();
+vi.mock('@/hooks/use-mobile', () => ({
+  useIsMobile: () => mockIsMobile()
+}));
 
 // The handle draws what the client says; the deciding is `noteSidebarNews`,
 // tested against real frames in elementSidebarFrame.spec.tsx.
@@ -31,6 +35,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockSidebar.mockReturnValue(hidden);
   mockNews.mockReturnValue(quiet);
+  mockIsMobile.mockReturnValue(false);
 });
 
 describe('SidebarHandle', () => {
@@ -41,7 +46,8 @@ describe('SidebarHandle', () => {
     expect(handle()!.getAttribute('aria-label')).toBe('Open the side panel');
   });
 
-  it('is gone while the panel is open', () => {
+  it('is gone on a phone while the sheet, with its own ×, is up', () => {
+    mockIsMobile.mockReturnValue(true);
     mockSidebar.mockReturnValue({ ...hidden, visible: true });
 
     render(<SidebarHandle />);
@@ -49,12 +55,32 @@ describe('SidebarHandle', () => {
     expect(handle()).toBeNull();
   });
 
-  it('opens the panel', () => {
-    render(<SidebarHandle />);
+  it('opens the panel, and puts it away from the same button', () => {
+    const { rerender } = render(<SidebarHandle />);
+    const button = handle()!;
+    expect(button.getAttribute('aria-expanded')).toBe('false');
 
-    fireEvent.click(handle()!);
+    fireEvent.click(button);
+    expect(mockDispatch).toHaveBeenLastCalledWith({ op: 'show' });
 
-    expect(mockDispatch).toHaveBeenCalledWith({ op: 'show' });
+    mockSidebar.mockReturnValue({ ...hidden, visible: true });
+    rerender(<SidebarHandle />);
+    // The same element, so the keyboard's focus stays where it was.
+    expect(handle()).toBe(button);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(button.getAttribute('aria-label')).toBe('Close the side panel');
+
+    fireEvent.click(button);
+    expect(mockDispatch).toHaveBeenLastCalledWith({ op: 'hide' });
+  });
+
+  it('only closes over a transcript with no session of its own', () => {
+    const { rerender } = render(<SidebarHandle closeOnly />);
+    expect(handle()).toBeNull();
+
+    mockSidebar.mockReturnValue({ ...hidden, visible: true });
+    rerender(<SidebarHandle closeOnly />);
+    expect(handle()).not.toBeNull();
   });
 
   it('rests half-transparent, with no flash and no dot', () => {

@@ -60,7 +60,8 @@ vi.mock('@chainlit/react-client', async () => ({
     typeof import('../../libs/react-client/src/utils/message')
   >('../../libs/react-client/src/utils/message')),
   useElementSidebar: () => ({ state, dispatch: mockDispatch }),
-  useFreshSlots: () => new Set<string>()
+  useFreshSlots: () => new Set<string>(),
+  useSidebarHistory: () => ({ back: undefined })
 }));
 
 const slot = (id: string): IElementSidebarSlot => ({

@@ -46,6 +46,8 @@ let state: IElementSidebarState;
 // while you were elsewhere" -- is the package's and is tested there; here
 // it is only what the strip draws for it.
 let fresh: ReadonlySet<string> = new Set();
+// What `useSidebarHistory` would answer; the trail itself is the package's.
+let back: (() => void) | undefined;
 // Real atoms: the panel reads whether an ask claims the screen through a
 // selector over `askUserState` and `messagesState`, and the defaults (no ask,
 // no messages) are what these tests mean.
@@ -64,7 +66,8 @@ vi.mock('@chainlit/react-client', async () => ({
     typeof import('../../libs/react-client/src/utils/message')
   >('../../libs/react-client/src/utils/message')),
   useElementSidebar: () => ({ state, dispatch: mockDispatch }),
-  useFreshSlots: () => fresh
+  useFreshSlots: () => fresh,
+  useSidebarHistory: () => ({ back })
 }));
 
 const element = (id: string): IMessageElement =>
@@ -100,6 +103,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mounts.length = 0;
   fresh = new Set();
+  back = undefined;
   mockIsMobile.mockReturnValue(false);
   state = { slots: [slot('cards')], active: 'cards', visible: true, rev: 1 };
 });
@@ -250,7 +254,7 @@ describe('ElementSideView', () => {
     expect(mockDispatch).toHaveBeenCalledWith({ op: 'close', slot: 'report' });
   });
 
-  it('lets a single slot be closed as well as hidden', () => {
+  it('lets a single slot be closed from the header', () => {
     // The commonest state of the panel, and the one where "close" and
     // "hide" were indistinguishable: no strip, so the header carries it.
     mount();
@@ -259,10 +263,6 @@ describe('ElementSideView', () => {
     expect(closer).not.toBeNull();
     fireEvent.click(closer!);
     expect(mockDispatch).toHaveBeenCalledWith({ op: 'close', slot: 'cards' });
-
-    // And the back arrow beside it still only hides.
-    fireEvent.click(document.querySelector('#side-view-title button')!);
-    expect(mockDispatch).toHaveBeenCalledWith({ op: 'hide' });
   });
 
   it('gives a slot the application pinned no close button at all', () => {
@@ -304,12 +304,10 @@ describe('ElementSideView', () => {
     expect(document.querySelector('#side-view-title button')).not.toBeNull();
   });
 
-  it('hides rather than destroys when the back arrow is used', () => {
+  it('has no back button for a lone tab', () => {
     mount();
 
-    fireEvent.click(document.querySelector('#side-view-title button')!);
-
-    expect(mockDispatch).toHaveBeenCalledWith({ op: 'hide' });
+    expect(document.querySelector('#side-view-back')).toBeNull();
   });
 
   it('draws a canvas slot without a header when it is the whole panel', () => {
@@ -322,8 +320,8 @@ describe('ElementSideView', () => {
 
     mount();
 
-    // The frame is still there; the title text is not.
-    expect(document.querySelector('#side-view-title')!.textContent).toBe('');
+    expect(document.querySelector('#side-view-content')).not.toBeNull();
+    expect(document.querySelector('#side-view-title')).toBeNull();
   });
 
   it('renders nothing at all while the panel is put away', () => {
@@ -412,21 +410,46 @@ describe('the tab strip', () => {
     ).toBe('true');
   });
 
-  it('drops the title over a strip and keeps the back arrow on its line', () => {
-    // The title would only repeat the active tab. What must not go with it
-    // is the way to put the panel away.
+  it('drops the title over a strip and puts the back button on its line', () => {
+    // The title would only repeat the active tab.
     state = two();
+    back = vi.fn();
 
     mount();
 
     const header = document.querySelector('#side-view-title')!;
     const tabs = document.querySelector('#side-view-tabs')!;
-    // Nothing in the header but the arrow and the strip.
+    // Nothing in the header but the button and the strip.
     expect(header.textContent).toBe(tabs.textContent);
-    const arrow = header.querySelector('button[aria-label="Hide panel"]')!;
-    expect(arrow.parentElement).toBe(tabs.parentElement);
-    fireEvent.click(arrow);
-    expect(mockDispatch).toHaveBeenCalledWith({ op: 'hide' });
+    const button = header.querySelector('#side-view-back')!;
+    expect(button.parentElement).toBe(tabs.parentElement);
+    fireEvent.click(button);
+    expect(back).toHaveBeenCalledTimes(1);
+    // The previous tab, never the panel's visibility: that is the handle's.
+    expect(mockDispatch).not.toHaveBeenCalled();
+  });
+
+  it('keeps the back button in place, disabled, with nowhere to go', () => {
+    state = two();
+
+    mount();
+
+    expect(
+      document.querySelector<HTMLButtonElement>('#side-view-back')!.disabled
+    ).toBe(true);
+  });
+
+  it('draws no back button on a phone', () => {
+    // Owner's decision: the panel there is a short look away from the chat,
+    // and the sheet's own "×" is the way back to it.
+    mockIsMobile.mockReturnValue(true);
+    state = two();
+    back = vi.fn();
+
+    mount();
+
+    expect(document.querySelector('#side-view-tabs')).not.toBeNull();
+    expect(document.querySelector('#side-view-back')).toBeNull();
   });
 
   it('keeps the strip to one line that scrolls sideways', () => {

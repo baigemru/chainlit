@@ -45,10 +45,9 @@ describe('Element Sidebar', () => {
     cy.get('#side-view-content').find('.inline-image').should('have.length', 1);
     cy.get('#side-view-title').should('contain', 'Test title');
 
-    // The back arrow hides rather than destroys, so the handle works again.
-    // It is a different control from the "×" beside it, which closes the slot
-    // — that difference is the whole of this release.
-    cy.get('#side-view-title button').not('[data-close-slot]').click();
+    // The handle puts the panel away as well, contents intact. The "×" in
+    // the header is a different control: it closes the slot.
+    cy.get('#sidebar-handle').click();
     cy.get('#side-view-content').should('not.exist');
     cy.get('#sidebar-handle').click();
     cy.get('#side-view-content').find('.inline-pdf').should('have.length', 1);
@@ -78,15 +77,24 @@ describe('Element Sidebar', () => {
     cy.get('#sidebar-handle').should('have.attr', 'data-hot');
     cy.get('#sidebar-handle [data-handle-dot]').should('exist');
 
-    // Opening it is seeing it: the handle goes, and the refilled tab says
-    // it changed while the user was looking at another.
+    // Opening it is seeing it: the handle goes quiet, and the refilled tab
+    // says it changed while the user was looking at another.
     cy.get('#sidebar-handle').click();
-    cy.get('#sidebar-handle').should('not.exist');
+    cy.get('#sidebar-handle').should('not.have.attr', 'data-hot');
     cy.get('#side-view-tabs [data-new]').should('contain', 'Notes');
 
     // Hidden again, nothing new: quiet.
-    cy.get('#side-view-title button').not('[data-close-slot]').first().click();
+    cy.get('#sidebar-handle').click();
+    cy.get('#side-view-content').should('not.exist');
     cy.get('#sidebar-handle').should('not.have.attr', 'data-hot');
+  });
+
+  it('goes back to the previous tab', () => {
+    cy.get('#side-view-back').should('be.disabled');
+    cy.get('#side-view-tabs [data-state="inactive"]').first().click();
+    cy.get('#side-view-back').click();
+    cy.get('#side-view-back').should('be.disabled');
+    cy.get('#side-view-content').should('be.visible');
   });
 
   it('sits above the composer on a phone, and lights up there too', () => {

@@ -24,6 +24,7 @@ import { useLayoutMaxWidth } from 'hooks/useLayoutMaxWidth';
 
 import { ErrorBoundary } from './ErrorBoundary';
 import { Loader } from './Loader';
+import SidebarHandle from './SidebarHandle';
 import { Messages } from './chat/Messages';
 
 type Props = {
@@ -222,26 +223,29 @@ const ReadOnlyThread = ({ id }: Props) => {
   }
 
   return (
-    <div className="flex w-full flex-col flex-grow relative overflow-y-auto">
-      <ErrorBoundary>
-        <ReadOnlyContext.Provider value={true}>
-          <MessageContext.Provider value={memoizedContext}>
-            <div
-              className="flex flex-col mx-auto w-full flex-grow p-4"
-              style={{
-                maxWidth: layoutMaxWidth
-              }}
-            >
-              <Messages
-                indent={0}
-                messages={messages}
-                elements={elements as any}
-                actions={actions}
-              />
-            </div>
-          </MessageContext.Provider>
-        </ReadOnlyContext.Provider>
-      </ErrorBoundary>
+    <div className="relative flex min-h-0 w-full flex-grow flex-col">
+      <div className="flex w-full flex-col flex-grow relative overflow-y-auto">
+        <ErrorBoundary>
+          <ReadOnlyContext.Provider value={true}>
+            <MessageContext.Provider value={memoizedContext}>
+              <div
+                className="flex flex-col mx-auto w-full flex-grow p-4"
+                style={{
+                  maxWidth: layoutMaxWidth
+                }}
+              >
+                <Messages
+                  indent={0}
+                  messages={messages}
+                  elements={elements as any}
+                  actions={actions}
+                />
+              </div>
+            </MessageContext.Provider>
+          </ReadOnlyContext.Provider>
+        </ErrorBoundary>
+      </div>
+      <SidebarHandle closeOnly className="top-[30%]" />
     </div>
   );
 };

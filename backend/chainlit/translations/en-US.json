@@ -76,6 +76,8 @@
         "attachFiles": "Attach files",
         "openParentThread": "Back to the original chat",
         "openSidePanel": "Open the side panel",
+        "closeSidePanel": "Close the side panel",
+        "previousSidePanelTab": "Previous tab",
         "sidePanelUpdated": "Something new in the side panel: {{title}}",
         "sidePanelUpdatedUntitled": "Something new in the side panel"
       }

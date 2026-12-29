@@ -311,18 +311,25 @@ The tab strip appears whenever there is more than one slot, on both layouts and
 whatever the active slot is (`canvas` gives up the header of a _single-slot_ panel,
 never the way out of itself); the "×" that closes a slot is a sibling of its
 `TabsTrigger`, never a child, and a single slot carries its own beside the title —
-distinct from the back arrow and the sheet's close, which hide. On a phone **an ask whose message is anchored to the top closes the sheet**
+distinct from the handle and the sheet's close, which hide.
+**The back button** in the strip's line goes to the previous _tab_, like a browser's:
+`useSidebarHistory` keeps the last three tabs that were on screen
+(`elementSidebarHistoryState`, client-only, per session, gone with a reload). The record
+is folded from the panel as drawn (`noteVisited`), so clicks, topics and server frames all
+count, a switch inside a hidden panel does not, and a closed tab drops out. Going back is
+an ordinary `activate` that takes a step off the trail. It is disabled with nowhere to go,
+absent for a single slot, and not drawn on a phone. On a phone **an ask whose message is anchored to the top closes the sheet**
 (`open={!askClaimsScreen}`: `askUser` is set and the message with its `spec.stepId`
 carries `metadata.anchor === "top"`); any other ask leaves the sheet alone. The close is a
 prop change, which Radix never reports through `onOpenChange`, so no `hide` is sent and
 the sheet returns on the same tab when the ask ends — at the price of element-local state
 inside it, since a closed dialog unmounts its content. The desktop panel is untouched.
 
-**The handle** (`components/SidebarHandle.tsx`) is the way back to a hidden panel: a tab
-on the right edge of the feed, half-transparent at rest, shown whenever the panel is
-hidden — empty or not. It replaced the composer's chevron, which was always there and
-never said that something had landed behind it. **Only the live chat mounts it**
-(`chat/index.tsx`): a shared or read-only transcript has no session of its own, and a
+**The handle** (`components/SidebarHandle.tsx`) opens and closes the panel: a tab
+on the right edge of the feed, half-transparent at rest, there whether the panel is
+empty or not. On a phone it only opens; the open sheet has its own "×". It replaced the composer's chevron, which was always there and
+never said that something had landed behind it. **Only the live chat opens
+with it** (`chat/index.tsx`); `ReadOnlyThread` mounts it `closeOnly`: a shared or read-only transcript has no session of its own, and a
 `show` from there would open the live session's panel over someone else's conversation.
 On a desktop it sits a third of the way down the feed; on a phone it rides on top of the
 composer, so a grown textarea pushes it up. The signal is `elementSidebarNewsState`,
@@ -335,8 +342,8 @@ stays quiet; a slot that only went away is not news), and a raise the phone rule
 the screen is news even with nothing changed. The panel coming on screen clears it —
 through a frame or `dispatch` — and so does `clear()`. The handle flashes three times
 (`animate-handle-flash`, restarted per change by `key={pulse}`, none under
-`prefers-reduced-motion`), then stays lit with a dot until the panel is opened, hands
-focus to the panel it opened, and says the changed tab's title through an `aria-live`
+`prefers-reduced-motion`), then stays lit with a dot until the panel is opened,
+and says the changed tab's title through an `aria-live`
 region that stays mounted while the panel is open.
 
 **Topics and artifacts** (`artifactsState.ts`, `useArtifacts.ts`,

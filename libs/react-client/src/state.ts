@@ -259,6 +259,26 @@ export const elementSidebarSeenState = atom<ElementSidebarSeen>({
 });
 
 /**
+ * The tabs the user had in front of them before the one on screen, oldest
+ * first -- what the panel's back button walks through.
+ *
+ * Client-only for the same reason as `ElementSidebarSeen`, and an atom for
+ * the same reason too: the panel is unmounted while it is put away, and
+ * hiding it is not a visit. Written by `useSidebarHistory` only.
+ */
+export interface ElementSidebarHistory {
+  session: string | undefined;
+  /** The tab on screen when this was written. */
+  current: string | undefined;
+  back: string[];
+}
+
+export const elementSidebarHistoryState = atom<ElementSidebarHistory>({
+  key: 'ElementSidebarHistory',
+  default: { session: undefined, current: undefined, back: [] }
+});
+
+/**
  * "Something landed in the panel while it was put away" -- what the handle
  * at the edge of the feed flashes for.
  *

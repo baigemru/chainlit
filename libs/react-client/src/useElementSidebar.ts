@@ -1,8 +1,10 @@
 import { useEffect, useMemo } from 'react';
 import { useRecoilCallback, useRecoilState, useRecoilValue } from 'recoil';
 import {
+  ElementSidebarHistory,
   ElementSidebarNews,
   ElementSidebarSeen,
+  elementSidebarHistoryState,
   elementSidebarNewsState,
   elementSidebarSeenState,
   elementSidebarState,
@@ -251,6 +253,44 @@ export const freshSlots = (
   );
 };
 
+/** How many tabs back the user can walk. */
+const HISTORY_DEPTH = 3;
+
+/**
+ * Fold the panel on screen into the record of visited tabs.
+ *
+ * Judged by what is drawn, not by who moved it: the user's click, a topic
+ * opened from the registry and a frame that brings the shortlist forward
+ * all leave the tab the user was reading one step behind. A hidden panel
+ * shows nothing, so what happens in it is no visit.
+ *
+ * Tabs only: one refilled in place is the same tab, and one that is gone
+ * drops out of the trail -- there is nothing to go back to. What the drop
+ * leaves side by side is folded, so a press always changes the screen.
+ */
+export const noteVisited = (
+  history: ElementSidebarHistory,
+  state: IElementSidebarState,
+  session: string | undefined
+): ElementSidebarHistory => {
+  if (!state.visible) return history;
+  const current = activeSlot(state);
+  if (history.session !== session) return { session, current, back: [] };
+  const moved =
+    history.current !== undefined && history.current !== current
+      ? [...history.back, history.current]
+      : history.back;
+  const back = moved
+    .filter((id) => state.slots.some((slot) => slot.id === id))
+    .filter((id, i, trail) => id !== (trail[i + 1] ?? current))
+    .slice(-HISTORY_DEPTH);
+  const unchanged =
+    history.current === current &&
+    back.length === history.back.length &&
+    back.every((id, i) => id === history.back[i]);
+  return unchanged ? history : { session, current, back };
+};
+
 /**
  * Fold one panel frame into the "news while hidden" record.
  *
@@ -331,6 +371,39 @@ const useFreshSlots = (): ReadonlySet<string> => {
   );
 };
 
+/**
+ * Back through the tabs, like a browser's: `back` is `undefined` when there
+ * is nowhere to go. Going back is an ordinary `activate`; the step is taken
+ * off the trail instead of being recorded as a visit, or two presses would
+ * swing between two tabs.
+ *
+ * Call it from one place, the panel; it writes the record.
+ */
+const useSidebarHistory = (): { back: (() => void) | undefined } => {
+  const { state, dispatch } = useElementSidebar();
+  const session = useRecoilValue(sessionIdState);
+  const [stored, setHistory] = useRecoilState(elementSidebarHistoryState);
+  const history = useMemo(
+    () => noteVisited(stored, state, session),
+    [stored, state, session]
+  );
+
+  useEffect(() => setHistory(history), [history, setHistory]);
+
+  const target = history.back[history.back.length - 1];
+  if (target === undefined) return { back: undefined };
+  return {
+    back: () => {
+      setHistory({
+        session,
+        current: target,
+        back: history.back.slice(0, -1)
+      });
+      dispatch({ op: 'activate', slot: target });
+    }
+  };
+};
+
 const send = (
   transport: ReturnType<typeof useChatTransport>,
   operation: SidebarOperation,
@@ -367,4 +440,4 @@ const send = (
   }
 };
 
-export { useElementSidebar, useFreshSlots, useSidebarNews };
+export { useElementSidebar, useFreshSlots, useSidebarHistory, useSidebarNews };

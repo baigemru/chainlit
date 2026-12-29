@@ -14,7 +14,8 @@ import {
   panelTopicTitleState,
   useArtifacts,
   useElementSidebar,
-  useFreshSlots
+  useFreshSlots,
+  useSidebarHistory
 } from '@chainlit/react-client';
 
 import ArtifactRegistry from '@/components/artifacts/ArtifactRegistry';
@@ -239,8 +240,8 @@ const Bodies = ({
  * trigger with `preventDefault` — which then also swallows the focus the
  * trigger activates on. A sibling has none of that to explain.
  *
- * Distinct from the back arrow and the sheet's own close, which *hide*. That
- * difference is the whole of this release, so both have to be reachable.
+ * Distinct from the handle at the edge of the feed and the sheet's own
+ * close, which *hide* the panel with everything in it.
  */
 const CloseSlot = ({
   slot,
@@ -271,8 +272,7 @@ const CloseSlot = ({
  * The tab strip, whenever there is more than one slot — on both layouts, and
  * whatever the active slot is. A canvas slot suppresses *chrome*, not
  * navigation: hiding the strip because the tab you are on happens to be a
- * canvas leaves the panel one-way, with hiding it and reopening it the only
- * way back to the others.
+ * canvas would leave no way to the others.
  *
  * Each tab is a pill, and the pill is the wrapper, not the trigger: the
  * "×" has to sit inside it and still be a sibling of the trigger (see
@@ -289,7 +289,7 @@ const CloseSlot = ({
  * pushes the panel's content down by a row every time a tab opens. The
  * scrollbar is hidden because the row is short enough to be dragged and a
  * bar under 22px of pills is taller than the gap it would sit in. `lead` is
- * whatever has to share the line -- the back arrow on the desktop -- and
+ * whatever has to share the line -- the back button on the desktop -- and
  * sits outside the tablist, because it is not a tab.
  */
 const Strip = ({
@@ -370,6 +370,8 @@ export default function ElementSideView() {
   const { state: raw, dispatch } = useElementSidebar();
   const state = { ...raw, slots: ordered(raw.slots) };
   const title = useSlotTitle();
+  const { back } = useSidebarHistory();
+  const { t } = useTranslation();
   const fresh = useFreshSlots();
   const isMobile = useIsMobile();
   const askClaimsScreen = useRecoilValue(askClaimsScreenState);
@@ -381,9 +383,8 @@ export default function ElementSideView() {
   // made a panel titled "canvas" in any language a different widget.
   const isCanvas = !!current?.canvas;
   // A canvas gives up its header — but only while it is the whole panel.
-  // With a second slot beside it the title bar is also where the tab strip
-  // and the close buttons live, and dropping it strands the user on the
-  // canvas.
+  // With a second slot beside it the header is where the tab strip lives,
+  // and dropping it strands the user on the canvas.
   const chromeless = isCanvas && state.slots.length === 1;
   // With one slot there is no strip to carry a "×", so the header does.
   const soleSlot = state.slots.length === 1 ? current : undefined;
@@ -403,16 +404,22 @@ export default function ElementSideView() {
 
   const close = (id: string) => dispatch({ op: 'close', slot: id });
   const hasStrip = state.slots.length > 1;
-  const hideButton = (
+  // The previous *tab*, as in a browser; putting the panel away is the
+  // handle's. Disabled rather than absent with nowhere to go, so the pills
+  // do not shift under the pointer.
+  const backLabel = t('chat.input.actions.previousSidePanelTab', {
+    defaultValue: 'Previous tab'
+  });
+  const backButton = (
     <Button
-      className={hasStrip ? '-ml-1.5 size-7 flex-none' : '-ml-2'}
-      // Hides the panel; it does not destroy it. That difference is the
-      // whole of this release, which is why the "×" beside it -- close the
-      // slot -- is a separate control.
-      onClick={() => dispatch({ op: 'hide' })}
+      id="side-view-back"
+      className="-ml-1.5 size-7 flex-none"
+      onClick={back}
+      disabled={!back}
       size="icon"
-      variant={chromeless ? 'default' : 'ghost'}
-      aria-label="Hide panel"
+      variant="ghost"
+      aria-label={backLabel}
+      title={backLabel}
     >
       <ArrowLeft />
     </Button>
@@ -501,38 +508,34 @@ export default function ElementSideView() {
               onValueChange={onValueChange}
               className="flex flex-col flex-grow"
             >
-              <div
-                id="side-view-title"
-                className={cn(
-                  'text-foreground px-6 flex items-center gap-1',
-                  hasStrip ? 'py-3' : 'text-lg font-semibold py-4',
-                  chromeless && 'absolute top-0 z-10 bg-transparent'
-                )}
-              >
-                {hasStrip ? (
-                  // No title over a strip: it would only repeat the active
-                  // tab. The arrow moves into the strip's line instead.
-                  <Strip
-                    slots={state.slots}
-                    active={active}
-                    fresh={fresh}
-                    onClose={close}
-                    lead={hideButton}
-                  />
-                ) : (
-                  <>
-                    {hideButton}
-                    {chromeless ? null : (
-                      <>
-                        <span className="flex-grow">{title(current)}</span>
-                        {soleSlot ? (
-                          <CloseSlot slot={soleSlot} onClose={close} />
-                        ) : null}
-                      </>
-                    )}
-                  </>
-                )}
-              </div>
+              {chromeless ? null : (
+                <div
+                  id="side-view-title"
+                  className={cn(
+                    'text-foreground px-6 flex items-center gap-1',
+                    hasStrip ? 'py-3' : 'text-lg font-semibold py-4'
+                  )}
+                >
+                  {hasStrip ? (
+                    // No title over a strip: it would only repeat the active
+                    // tab.
+                    <Strip
+                      slots={state.slots}
+                      active={active}
+                      fresh={fresh}
+                      onClose={close}
+                      lead={backButton}
+                    />
+                  ) : (
+                    <>
+                      <span className="flex-grow">{title(current)}</span>
+                      {soleSlot ? (
+                        <CloseSlot slot={soleSlot} onClose={close} />
+                      ) : null}
+                    </>
+                  )}
+                </div>
+              )}
               <CardContent
                 id="side-view-content"
                 className={cn(

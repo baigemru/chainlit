@@ -21,7 +21,10 @@ import type { SessionSink } from '../../libs/react-client/src/transport';
 import type { IElementSidebarState } from '../../libs/react-client/src/types';
 import { useChatInteract } from '../../libs/react-client/src/useChatInteract';
 import { useChatSession } from '../../libs/react-client/src/useChatSession';
-import { useElementSidebar } from '../../libs/react-client/src/useElementSidebar';
+import {
+  useElementSidebar,
+  useSidebarHistory
+} from '../../libs/react-client/src/useElementSidebar';
 
 /**
  * The `sidebar.state` handler, against a transport that is a stub but a
@@ -65,6 +68,7 @@ const transport = {
 let panel: IElementSidebarState;
 let dispatch: ReturnType<typeof useElementSidebar>['dispatch'];
 let news: ElementSidebarNews;
+let back: ReturnType<typeof useSidebarHistory>['back'];
 let clear: ReturnType<typeof useChatInteract>['clear'];
 
 const Probe = () => {
@@ -73,6 +77,7 @@ const Probe = () => {
   panel = sidebar.state;
   dispatch = sidebar.dispatch;
   news = useRecoilValue(elementSidebarNewsState);
+  back = useSidebarHistory().back;
   clear = useChatInteract().clear;
   useEffect(() => {
     attach({});
@@ -304,6 +309,69 @@ describe('the revision a client quotes', () => {
     act(() => dispatch({ op: 'show' }));
 
     expect(sent).toEqual([{ t: 'sidebar.user', op: 'show', rev: 11 }]);
+  });
+});
+
+describe('useSidebarHistory', () => {
+  const frame = (active: string, rev: number): ServerMsg => ({
+    t: 'sidebar.state',
+    slots: ['cards', 'shortlist', 'report'].map((id) => ({
+      id,
+      elementIds: ['el-1']
+    })),
+    active,
+    visible: true,
+    rev
+  });
+
+  it('walks back over clicks and frames alike, then stops', () => {
+    mount();
+    deliver(ready(), upsert('el-1', 'cards'), frame('cards', 1));
+    expect(back).toBeUndefined();
+
+    act(() => dispatch({ op: 'activate', slot: 'report' }));
+    deliver(frame('shortlist', 2));
+    sent.length = 0;
+
+    act(() => back!());
+    expect(panel.active).toBe('report');
+    act(() => back!());
+    expect(panel.active).toBe('cards');
+    // Taken off the trail, not swinging between the last two.
+    expect(back).toBeUndefined();
+    // An ordinary `activate` for the server.
+    expect(sent).toEqual([
+      { t: 'sidebar.user', op: 'activate', slot: 'report', rev: 2 },
+      { t: 'sidebar.user', op: 'activate', slot: 'cards', rev: 2 }
+    ]);
+  });
+
+  it('keeps the trail while the panel is put away', () => {
+    mount();
+    deliver(ready(), upsert('el-1', 'cards'), frame('cards', 1));
+    act(() => dispatch({ op: 'activate', slot: 'report' }));
+
+    act(() => dispatch({ op: 'hide' }));
+    act(() => dispatch({ op: 'show' }));
+
+    act(() => back!());
+    expect(panel.active).toBe('cards');
+  });
+
+  it('forgets the trail with the conversation', () => {
+    mount();
+    deliver(ready(), upsert('el-1', 'cards'), frame('cards', 1));
+    act(() => dispatch({ op: 'activate', slot: 'report' }));
+    expect(back).toBeDefined();
+
+    act(() => clear());
+    deliver(
+      { ...ready(), sessionId: 's2', threadId: 't2' } as ServerMsg,
+      upsert('el-1', 'cards'),
+      frame('cards', 1)
+    );
+
+    expect(back).toBeUndefined();
   });
 });
 

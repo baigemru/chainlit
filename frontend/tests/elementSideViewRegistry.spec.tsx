@@ -61,6 +61,7 @@ vi.mock('@chainlit/react-client', async (importOriginal) => {
     >('../../libs/react-client/src/artifactsState')),
     useElementSidebar: () => ({ state, dispatch: mockDispatch }),
     useFreshSlots: () => new Set(),
+    useSidebarHistory: () => ({ back: undefined }),
     useArtifacts: () => {
       const artifacts = purchase();
       return {

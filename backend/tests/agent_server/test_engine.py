@@ -11,6 +11,7 @@ the transport cases against ``langgraph dev`` itself.
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import json
 import threading
@@ -638,6 +639,53 @@ def test_a_failed_run_is_retried_from_its_checkpoint_once(
         1,
         first,
     )
+
+
+def test_the_webhook_leaves_a_failed_run_to_the_reader_that_retries_it(
+    app: ChainlitPlugin,
+    test_config: Any,
+    auth: ChainlitAuth,  # noqa: F811
+    db_url: str,  # noqa: F811
+    fake: FakeAgentServer,
+) -> None:
+    """The webhook of the failure comes while the reader is deciding on a retry.
+
+    It used to call ``@on_end`` with the error; the retry went on and
+    succeeded, and the application had already closed its work as failed.
+    """
+    seed_user(db_url, ALICE)
+    ends = Ends()
+    graph = declare(test_config, ends)
+    deciding, told = threading.Event(), threading.Event()
+
+    @graph.on_retry
+    async def _(run: cl.AgentRun) -> bool:
+        deciding.set()
+        return await asyncio.to_thread(told.wait, 10)
+
+    def script(run: FakeRun) -> list:
+        if run.metadata.get("chainlit_retry"):
+            return [Say("recovered", id="m-ok")]
+        return [Checkpoint(), Fail("model timed out")]
+
+    fake.script = script
+    with create_test_client(plugins=[app]) as client:
+        login(client, auth, ALICE)
+        with client.websocket_connect("/ws") as ws:
+            open_session(ws)
+            ws.send_text(message("go"))
+            assert deciding.wait(10)
+            answer = client.post(
+                "/agent-server/webhook",
+                json=fake.webhook_body(fake.runs[fake.run_ids()[0]]),
+                headers={"X-Chainlit-Webhook-Token": TOKEN},
+            )
+            told.set()
+            fake.wait_for(lambda: len(ends.runs) == 1)
+
+    assert answer.json() == {"result": "read"}
+    [run] = ends.runs
+    assert (run.run_id, run.status) == (fake.run_ids()[1], "success")
 
 
 def test_a_failure_past_the_retries_is_reported_as_failed(

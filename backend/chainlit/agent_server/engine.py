@@ -618,6 +618,7 @@ def _on_created(
         runs.feed = rs.feed_start or rs.feed
     if rs.feed is not None:
         entry.feed, entry.feed_clicks = rs.feed, dict(rs.told)
+    session.agent_runs.reading.add(run_id)
     persist.patch_agent_runs(session)
     if not rs.created.done():
         rs.created.set_result(run_id)
@@ -770,6 +771,8 @@ async def drive(
     thresholds = _thresholds(graph)
     renderer = Renderer(graph, rs.thread_id)
     reader = _Reader(stream)
+    if rs.run_id:
+        session.agent_runs.reading.add(rs.run_id)
     try:
         while True:
             outcome = await _read(graph, rs, reader, renderer, thresholds)
@@ -860,6 +863,9 @@ async def drive(
         if not rs.created.done():
             rs.created.set_exception(error)
         raise
+    finally:
+        if rs.run_id:
+            session.agent_runs.reading.discard(rs.run_id)
 
 
 def _join_stream(graph: AgentGraph, rs: _RunState) -> AsyncIterator[Any]:
@@ -1433,8 +1439,9 @@ async def finish_from_webhook(
 
     Returns what happened, for the response and the log: ``finalized``,
     ``duplicate`` (somebody finished it already), ``waiting`` (it ended on
-    an interrupt -- nobody to ask here), ``superseded``, ``ignored`` (not a
-    run this application started, or a graph it no longer declares).
+    an interrupt -- nobody to ask here), ``superseded``, ``read`` (it failed
+    under a live reader, who retries or finishes it), ``ignored`` (not a run
+    this application started, or a graph it no longer declares).
     """
     metadata = payload.get("metadata")
     metadata = metadata if isinstance(metadata, Mapping) else {}
@@ -1470,6 +1477,11 @@ async def finish_from_webhook(
         entry = ledger.entry(graph.name, run_id)
         if entry is not None and entry.finalized:
             return "duplicate"
+        if status in ("error", "timeout") and run_id in ledger.reading:
+            # Reported as failed here, the run's retry would work for nobody:
+            # the application has closed what the retry goes on with. Should
+            # the reader go before it decides, a cold resume finishes the run.
+            return "read"
         if status == "interrupted" and (
             (entry is not None and entry.superseded)
             or _superseded_reason(run.cancel_reason)

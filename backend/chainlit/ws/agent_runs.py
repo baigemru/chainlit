@@ -30,7 +30,17 @@ from __future__ import annotations
 
 import hashlib
 import time
-from typing import Any, Dict, Iterator, List, Literal, Mapping, Optional, Tuple
+from typing import (
+    Any,
+    Dict,
+    Iterator,
+    List,
+    Literal,
+    Mapping,
+    Optional,
+    Set,
+    Tuple,
+)
 
 import msgspec
 
@@ -212,10 +222,13 @@ CLICKS_KEPT = 50
 class AgentRunsState:
     """Every graph's runs in one thread. Mutated in place; written by the caller."""
 
-    __slots__ = ("graphs",)
+    __slots__ = ("graphs", "reading")
 
     def __init__(self, graphs: Optional[Dict[str, GraphRuns]] = None) -> None:
         self.graphs: Dict[str, GraphRuns] = graphs if graphs is not None else {}
+        #: Runs a task of this session is reading right now. In memory only:
+        #: a reader does not outlive its process, a stored one would be a lie.
+        self.reading: Set[str] = set()
 
     # ------------------------------------------------------------- reading
 

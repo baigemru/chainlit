@@ -463,6 +463,9 @@ A run is finished — `@on_end` called — once, by whichever of three readers g
 own stream, the server's webhook, or a cold resume. The dedup is `AgentRunsState.claim_final`, a
 synchronous check-and-set on the thread's one session (live or detached), so in one process two
 roads cannot both pass it; drawing is idempotent by id, so the losers draw nothing twice.
+A run that **failed** under a live reader is the reader's (`AgentRunsState.reading`, in memory):
+the webhook leaves it alone, because the reader may retry it from its checkpoint, and an `@on_end`
+with the error would have closed the application's side of the work the retry goes on with.
 
 Hooks into the runner, looked up through `sys.modules` (an app that never declared a graph pays
 nothing): `_after_stop` → `engine.on_stop` (Stop cancels the runs on the server — the reading

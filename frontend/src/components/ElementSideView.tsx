@@ -1,6 +1,7 @@
+import { scrollStripTo } from '@/lib/scrollWithin';
 import { cn } from '@/lib/utils';
 import { ArrowLeft, X } from 'lucide-react';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { selector, useRecoilValue } from 'recoil';
 
@@ -306,11 +307,21 @@ const Strip = ({
   lead?: ReactNode;
 }) => {
   const title = useSlotTitle();
+  const strip = useRef<HTMLDivElement>(null);
+  // The tab on screen stays in sight, whoever switched to it: the back
+  // button and the server reach tabs the line has scrolled away.
+  useEffect(() => {
+    scrollStripTo(
+      strip.current,
+      strip.current?.querySelector('[data-state="active"]')?.parentElement
+    );
+  }, [active, slots.length]);
   if (slots.length < 2) return null;
   return (
     <div className="flex min-w-0 items-center gap-1.5">
       {lead}
       <TabsList
+        ref={strip}
         id="side-view-tabs"
         className="flex h-auto min-w-0 flex-1 flex-nowrap justify-start gap-1.5 overflow-x-auto rounded-none bg-transparent p-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >

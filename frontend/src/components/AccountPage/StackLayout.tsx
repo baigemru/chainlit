@@ -1,3 +1,4 @@
+import { scrollStripTo } from '@/lib/scrollWithin';
 import { cn } from '@/lib/utils';
 import { SlidersHorizontal } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -143,22 +144,15 @@ export default function StackLayout({
   }, [names]);
 
   // On a phone the list is a strip of chips that scrolls sideways: keep the
-  // highlighted one in it. `scrollTo` on the strip alone -- `scrollIntoView`
-  // would move the page as well.
+  // highlighted one in it.
   useEffect(() => {
     const nav = navRef.current;
-    if (!nav || nav.scrollWidth <= nav.clientWidth) return;
-    const chip = [...nav.querySelectorAll<HTMLElement>('[data-section]')].find(
-      (el) => el.dataset.section === active
+    scrollStripTo(
+      nav,
+      [...(nav?.querySelectorAll<HTMLElement>('[data-section]') ?? [])].find(
+        (el) => el.dataset.section === active
+      )
     );
-    if (!chip) return;
-    const navBox = nav.getBoundingClientRect();
-    const chipBox = chip.getBoundingClientRect();
-    const left =
-      nav.scrollLeft +
-      (chipBox.left - navBox.left) -
-      (navBox.width - chipBox.width) / 2;
-    nav.scrollTo({ left: Math.max(0, left), behavior: 'smooth' });
   }, [active]);
 
   const go = (name: string) => {

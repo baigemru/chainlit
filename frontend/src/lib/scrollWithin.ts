@@ -39,3 +39,21 @@ export function scrollWithin(
       : offset;
   box.scrollTo({ top: Math.max(0, top), behavior });
 }
+
+/**
+ * Keep `el` in sight in a strip that scrolls sideways, centred, moving the
+ * strip and nothing else -- for the reason above.
+ */
+export function scrollStripTo(
+  strip: Element | null | undefined,
+  el: Element | null | undefined
+): void {
+  if (!strip || !el || strip.scrollWidth <= strip.clientWidth) return;
+  const stripBox = strip.getBoundingClientRect();
+  const box = el.getBoundingClientRect();
+  const left =
+    strip.scrollLeft +
+    (box.left - stripBox.left) -
+    (stripBox.width - box.width) / 2;
+  strip.scrollTo({ left: Math.max(0, left), behavior: 'smooth' });
+}

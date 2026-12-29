@@ -463,6 +463,31 @@ describe('the tab strip', () => {
     expect(classes).not.toContain('flex-wrap ');
   });
 
+  it('scrolls the strip, and only it, to the tab that came on screen', () => {
+    // The back button and the server reach tabs the line has scrolled away.
+    const wide = vi
+      .spyOn(Element.prototype, 'scrollWidth', 'get')
+      .mockReturnValue(900);
+    const scrollTo = vi.fn();
+    Element.prototype.scrollTo = scrollTo;
+    state = two();
+    const { rerender } = mount();
+    scrollTo.mockClear();
+
+    state = { ...two(), active: 'pinned' };
+    rerender(
+      <ResizablePanelGroup direction="horizontal">
+        <ElementSideView />
+      </ResizablePanelGroup>
+    );
+
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo.mock.instances[0]).toBe(
+      document.querySelector('#side-view-tabs')
+    );
+    wide.mockRestore();
+  });
+
   it('keeps the title for a screen reader only on a phone with a strip', () => {
     // The sheet is a dialog and needs a title; the strip already shows it.
     mockIsMobile.mockReturnValue(true);

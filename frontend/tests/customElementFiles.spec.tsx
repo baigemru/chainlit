@@ -45,6 +45,7 @@ vi.mock('@chainlit/react-client', async () => {
       default: undefined
     }),
     ChainlitContext: createContext(undefined),
+    useChatTransport: () => ({ getSnapshot: () => ({ superseded: false }) }),
     useAuth: () => ({ user: { identifier: 'alice' } }),
     useChatInteract: () => ({
       sendMessage: spies.sendMessage,

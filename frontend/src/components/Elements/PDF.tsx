@@ -30,6 +30,24 @@ import 'react-pdf/dist/Page/TextLayer.css';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
+/** The width of the element the ref is on, followed as it changes. */
+function useWidth() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => setWidth(el.clientWidth);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  return [ref, width] as const;
+}
+
 interface PDFViewerProps {
   url: string;
   className?: string;
@@ -47,6 +65,10 @@ export function PDFViewer({
   const [pageNumber, setPageNumber] = useState(Math.max(1, startPage || 1));
   const [scale, setScale] = useState(1.0);
   const [isHovered, setIsHovered] = useState(false);
+  const [viewRef, viewWidth] = useWidth();
+  const [pageWidth, setPageWidth] = useState<number>();
+  // 100% is the page as wide as the panel, never blown up past its own size.
+  const width = Math.min(viewWidth, pageWidth ?? viewWidth);
 
   function onDocumentLoadSuccess({ numPages }: { numPages: number }) {
     setNumPages(numPages);
@@ -166,7 +188,10 @@ export function PDFViewer({
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-auto w-full bg-muted/10">
+      {/* The gutter is reserved: a scrollbar coming and going would change the
+          width the page is fitted to, and the page with it. */}
+      <div className="flex-1 min-h-0 overflow-auto w-full bg-muted/10 [scrollbar-gutter:stable]">
+        <div ref={viewRef} className="mx-2 md:mx-4" />
         <div className="w-fit min-w-full flex justify-center p-2 md:p-4">
           <Document
             file={url}
@@ -179,10 +204,12 @@ export function PDFViewer({
           >
             <Page
               pageNumber={pageNumber}
+              width={width || undefined}
               scale={scale}
+              onLoadSuccess={(page) => setPageWidth(page.originalWidth)}
               renderTextLayer={true}
               renderAnnotationLayer={true}
-              className="shadow-md bg-white max-w-full"
+              className="shadow-md bg-white"
             />
           </Document>
         </div>
@@ -197,18 +224,8 @@ interface Props {
 
 const PDFElement = ({ element }: Props) => {
   const [modalOpen, setModalOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [previewWidth, setPreviewWidth] = useState(0);
-
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const update = () => setPreviewWidth(el.clientWidth - 16);
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
+  const [containerRef, containerWidth] = useWidth();
+  const previewWidth = containerWidth - 16;
 
   if (!element.url) {
     return null;

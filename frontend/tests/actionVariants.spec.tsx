@@ -15,12 +15,13 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 
 // The package's atoms have to be built by the same `recoil` the `RecoilRoot`
 // here comes from; the built bundle carries its own copy, and an atom from
-// that one is not an atom to this store. Only three names are read by what
+// that one is not an atom to this store. Only a few names are read by what
 // is under test, and `MOBILE_BREAKPOINT` is one of them: `hooks/use-mobile`
 // takes the phone rule from the package so the layout and the element panel
 // cannot drift apart.
 vi.mock('@chainlit/react-client', () => ({
   MOBILE_BREAKPOINT: 768,
+  useChatTransport: () => ({ getSnapshot: () => ({ superseded: false }) }),
   ChainlitContext: createContext<any>({
     buildEndpoint: (path: string) => path,
     callAction: async () => undefined

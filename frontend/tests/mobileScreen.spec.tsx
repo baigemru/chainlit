@@ -29,6 +29,7 @@ vi.mock('@chainlit/react-client', () => ({
   ChainlitContext: createContext<any>({
     buildEndpoint: (path: string) => path
   }),
+  useChatTransport: () => ({ getSnapshot: () => ({ superseded: false }) }),
   useAuth: () => mockUseAuth(),
   useChatMessages: () => ({ messages: [], threadId: undefined }),
   useChatSession: () => ({ chatProfile: undefined }),

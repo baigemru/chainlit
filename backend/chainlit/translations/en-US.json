@@ -12,7 +12,8 @@
       "loading": "Loading...",
       "error": {
         "default": "An error occurred",
-        "serverConnection": "Could not reach the server"
+        "serverConnection": "Could not reach the server",
+        "openElsewhere": "This chat is open in another tab. Reload the page to continue here."
       }
     }
   },

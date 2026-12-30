@@ -59,6 +59,7 @@ vi.mock('@chainlit/react-client', async (importOriginal) => ({
     key: 'ArtifactCardSessionId-thread',
     default: undefined
   }),
+  useChatTransport: () => ({ getSnapshot: () => ({ superseded: false }) }),
   ChainlitContext: createContext<any>({
     buildEndpoint: (path: string) => path,
     callAction: (...args: unknown[]) => mockCallAction(...(args as []))

@@ -49,6 +49,7 @@ vi.mock('@chainlit/react-client', async () => {
     }),
     askUserState: atom<unknown>({ key: 'test/AskUser', default: undefined }),
     ChainlitContext: createContext(undefined),
+    useChatTransport: () => ({ getSnapshot: () => ({ superseded: false }) }),
     useAuth: () => ({ user: { identifier: 'alice' } }),
     useChatInteract: () => ({ sendMessage: () => undefined })
   };

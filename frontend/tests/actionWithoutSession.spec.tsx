@@ -24,7 +24,10 @@ import CustomElement from '@/components/Elements/CustomElement';
 import { resetElementSourceCache } from '@/components/Elements/CustomElement/source';
 import { ActionButton } from '@/components/chat/Messages/Message/Buttons/Actions/ActionButton';
 
-const spies = vi.hoisted(() => ({ toasts: [] as string[] }));
+const spies = vi.hoisted(() => ({
+  toasts: [] as string[],
+  superseded: false
+}));
 
 vi.mock('@chainlit/react-client', async () => {
   const { atom } = await import('recoil');
@@ -44,13 +47,19 @@ vi.mock('@chainlit/react-client', async () => {
       default: undefined
     }),
     ChainlitContext: createContext(undefined),
+    useChatTransport: () => ({
+      getSnapshot: () => ({ superseded: spies.superseded })
+    }),
     useAuth: () => ({ user: { identifier: 'alice' } }),
     useChatInteract: () => ({ sendMessage: () => undefined })
   };
 });
 
 vi.mock('sonner', () => ({
-  toast: { error: (text: string) => spies.toasts.push(text) }
+  toast: {
+    error: (text: string) => spies.toasts.push(text),
+    info: (text: string) => spies.toasts.push(text)
+  }
 }));
 
 vi.mock('@/components/i18n/Translator', () => ({
@@ -135,6 +144,7 @@ beforeEach(() => {
   posts.length = 0;
   updates.length = 0;
   spies.toasts.length = 0;
+  spies.superseded = false;
   resetElementSourceCache();
   vi.useFakeTimers({ shouldAdvanceTime: true });
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -258,5 +268,36 @@ describe('a custom element calling before the session is there', () => {
     expect(posts).toEqual([]);
     expect(updates).toEqual([]);
     expect(spies.toasts).toEqual([]);
+  });
+});
+
+describe('a button pressed in a window another one took the chat from', () => {
+  it('is not sent and says where the chat is, for a button and an element', async () => {
+    // The handle outlives the takeover, and so does the session: sent, the
+    // action would run -- and charge -- with its answer in the other window.
+    spies.superseded = true;
+    render(
+      <Shell>
+        <ActionButton action={action} />
+        <CustomElement element={element()} />
+      </Shell>
+    );
+    await act(async () => setSession('session-taken'));
+    await settle();
+    fireEvent.click(document.getElementById('more')!);
+    fireEvent.click(await screen.findByTestId('more'));
+    await settle();
+
+    expect(posts).toEqual([]);
+    expect(spies.toasts).toEqual([
+      'common.status.error.openElsewhere',
+      'common.status.error.openElsewhere'
+    ]);
+
+    // Attached again (a reload, a return to the chat): the buttons work.
+    spies.superseded = false;
+    fireEvent.click(document.getElementById('more')!);
+    await settle();
+    expect(posts).toEqual([['more', 'session-taken']]);
   });
 });

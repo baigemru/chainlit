@@ -2,12 +2,19 @@ import { useCallback, useEffect, useRef } from 'react';
 import { useRecoilValue } from 'recoil';
 import { toast } from 'sonner';
 
-import { currentThreadIdState, sessionIdState } from '@chainlit/react-client';
+import {
+  currentThreadIdState,
+  sessionIdState,
+  useChatTransport
+} from '@chainlit/react-client';
 
 import { useTranslation } from '@/components/i18n/Translator';
 
 /** How long a click waits for the session before it is told there is none. */
 export const SESSION_WAIT_MS = 8000;
+
+/** One toast for the takeover and for every click after it (`App`). */
+export const OPEN_ELSEWHERE = 'common.status.error.openElsewhere';
 
 export interface SessionHandleOptions {
   /**
@@ -38,6 +45,11 @@ export interface SessionHandleOptions {
  * - multiply: one wait per instance (one timer, one toast), and a call
  *   with a ``key`` already waiting joins it -- a paid action pressed three
  *   times while connecting is one request, one charge.
+ *
+ * A window another one took the conversation from (close 4409) still holds
+ * the handle, and the session behind it is alive: a click would run -- and
+ * charge -- with its answer drawn in the other window. Such a call is not
+ * sent; the person is told where the chat is.
  */
 export function useSessionHandle({
   wait = true,
@@ -45,6 +57,7 @@ export function useSessionHandle({
 }: SessionHandleOptions = {}) {
   const sessionId = useRecoilValue(sessionIdState);
   const threadId = useRecoilValue(currentThreadIdState);
+  const transport = useChatTransport();
   const { t } = useTranslation();
 
   // Read in render, not after it: a call from a child's effect in the same
@@ -106,6 +119,11 @@ export function useSessionHandle({
       call: (sessionId: string) => T,
       key?: string
     ): T | Promise<T | undefined> | undefined => {
+      // Read at the click: nothing here renders the connection's state.
+      if (wait && transport.getSnapshot().superseded) {
+        toast.info(say.current(OPEN_ELSEWHERE), { id: OPEN_ELSEWHERE });
+        return undefined;
+      }
       if (latest.current) return call(latest.current);
       if (!wait) return undefined;
       const joined = key ? pending.current.get(key) : undefined;
@@ -128,6 +146,6 @@ export function useSessionHandle({
       if (key) pending.current.set(key, run);
       return run;
     },
-    [handle, wait]
+    [handle, wait, transport]
   );
 }

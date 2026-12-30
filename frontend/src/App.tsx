@@ -15,10 +15,12 @@ import {
 
 import { ThemeProvider } from './components/ThemeProvider';
 import { Loader } from '@/components/Loader';
+import { useTranslation } from '@/components/i18n/Translator';
 import { Toaster } from '@/components/ui/sonner';
 
 import { pickDefaultProfile, useDeviceKey } from '@/hooks/use-mobile';
 import { setAppPages } from '@/hooks/useOpenHref';
+import { OPEN_ELSEWHERE } from '@/hooks/useSessionHandle';
 
 import { userEnvState } from 'state/user';
 
@@ -38,6 +40,7 @@ function App() {
   const userEnv = useRecoilValue(userEnvState);
   const { attach, descriptor, chatProfile, setChatProfile } = useChatSession();
   const { superseded } = useChatData();
+  const { t } = useTranslation();
   const device = useDeviceKey();
 
   const configLoaded = !!config;
@@ -88,8 +91,8 @@ function App() {
   // conversation, and the composer is already locked because of it.
   useEffect(() => {
     if (!superseded) return;
-    toast.info('This chat was opened in another window.');
-  }, [superseded]);
+    toast.info(t(OPEN_ELSEWHERE), { id: OPEN_ELSEWHERE });
+  }, [superseded, t]);
 
   useEffect(() => {
     if (
